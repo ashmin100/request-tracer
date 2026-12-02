@@ -1,0 +1,464 @@
+<title>요청 추적기 계획</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 선임·심사위원에게 보여 주는 계획서
+   IDEA 실제로 쓸 수 있는 관측 도구 화면을 그대로 보여 준다(LangSmith 실행 트리, X-Ray 서비스 지도, Jaeger 요약 줄)
+   PICTURE 첫 화면은 클릭되는 앱 목업: 왼쪽 메뉴, 추적 요약, 미니맵, 실행 트리+타임라인, 오른쪽 상세 패널
+   COLOUR 흰 바탕, 먹 #101418, 구간 종류색 파랑(LLM) 초록(도구) 보라(파싱) 호박(저장) 회색(HTTP), 원인 빨강
+   TYPE Figtree 800 + Noto Sans KR, 숫자·식별자 JetBrains Mono
+   LAYOUT 노트북: 제목 한 줄 + 앱 전체 폭 / 폰: 제목, 앱(메뉴는 위 가로 탭, 패널은 아래로) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1015);--ink:light-dark(#101418,#e9edf2);--mute:light-dark(#566070,#a3adba);--line:light-dark(#e2e6eb,#252b34);--panel:light-dark(#f5f7f9,#141920);--side:light-dark(#0f141b,#0a0d12);--sideink:#c9d1db;--blue:#1f63f0;--green:#0f9a5a;--amber:#d99a00;--violet:#7a4dff;--slate:light-dark(#8b95a3,#6f7a88);--red:#e2302a;--redt:light-dark(#b3231d,#ff8f89);--sel:light-dark(#eaf1ff,#16233b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR","Figtree",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+h1{font:800 clamp(30px,4vw,46px)/1.1 "Figtree","Noto Sans KR",sans-serif;letter-spacing:-.02em;margin:0 0 10px}
+h2{font:800 clamp(22px,2.6vw,30px)/1.2 "Figtree","Noto Sans KR",sans-serif;letter-spacing:-.01em;margin:0 0 8px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:72ch}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.9em}
+.mute{color:var(--mute);font-size:14px}
+.head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:end;margin-bottom:22px}
+.lead{font-size:18px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.fact{border-top:3px solid var(--ink);padding-top:6px}
+.fact b{display:block;font:800 22px/1.15 "Figtree","Noto Sans KR",sans-serif}
+.fact span{font-size:14px;color:var(--mute)}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);box-shadow:0 18px 40px -28px rgba(10,20,40,.35)}
+.nav{background:var(--side);color:var(--sideink);padding:14px 10px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.logo{font:800 16px Figtree,sans-serif;color:#fff;padding:4px 10px 14px;display:flex;gap:8px;align-items:center}
+.logo i{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--blue),var(--green));display:block}
+.nav button{all:unset;cursor:pointer;padding:9px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:8px}
+.nav button:hover{background:rgba(255,255,255,.07)}
+.nav button[aria-selected=true]{background:rgba(255,255,255,.13);color:#fff;font-weight:600}
+.nav button:focus-visible{outline:2px solid var(--blue)}
+.nav small{font-size:12px;opacity:.7}
+.nav .env{margin-top:auto;padding:10px;font-size:12px;opacity:.75;line-height:1.5}
+.main{display:flex;flex-direction:column;min-height:640px}
+.crumb{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
+.crumb b{color:var(--ink)}
+.search{margin-left:auto;border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-width:180px;color:var(--mute)}
+.view{flex:1;display:flex;flex-direction:column}
+.tsum{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.tsum .t{font:800 18px/1.2 "Figtree","Noto Sans KR",sans-serif}
+.st{font:600 12px/1 Figtree,sans-serif;padding:4px 8px;border-radius:999px;background:color-mix(in srgb,var(--amber) 18%,transparent);color:light-dark(#8a5d00,#ffcd5c)}
+.kv{font-size:13px;color:var(--mute);white-space:nowrap}
+.kv b{color:var(--ink);font:600 14px "JetBrains Mono",monospace;margin-left:4px}
+.mini{position:relative;height:30px;margin:10px 16px 2px;background:var(--panel);border-radius:6px;overflow:hidden}
+.mini i{position:absolute;height:3px;border-radius:2px}
+.mini s{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--red) 14%,transparent);border-left:1px solid var(--red);border-right:1px solid var(--red);text-decoration:none}
+.ticks{display:flex;justify-content:space-between;margin:0 16px 6px;font:12px "JetBrains Mono",monospace;color:var(--mute)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 320px;flex:1;border-top:1px solid var(--line)}
+.tree{padding:6px 0 10px;border-right:1px solid var(--line)}
+.thead{display:grid;grid-template-columns:minmax(200px,40%) minmax(0,1fr) 64px;gap:10px;padding:4px 16px 6px;font-size:12px;color:var(--mute)}
+.r{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(200px,40%) minmax(0,1fr) 64px;gap:10px;align-items:center;width:100%;padding:5px 16px;font-size:13px;border-left:3px solid transparent}
+.r:hover{background:var(--panel)}
+.r:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.r.on{background:var(--sel);border-left-color:var(--blue)}
+.r.hot .d{color:var(--redt);font-weight:600}
+.nm{display:flex;align-items:center;gap:6px;overflow:hidden}
+.nm .g{flex:none;align-self:stretch;border-left:1px solid var(--line);margin-left:7px}
+.nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k{flex:none;font:600 11px/1 Figtree,"Noto Sans KR",sans-serif;padding:3px 5px;border-radius:4px;color:#fff}
+.chip{flex:none;font:11px "JetBrains Mono",monospace;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+.cz{flex:none;width:8px;height:8px;border-radius:50%;background:var(--red)}
+.lane{position:relative;height:18px;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
+.lane i{position:absolute;top:4px;height:10px;border-radius:3px}
+.lane u{position:absolute;top:1px;width:2px;height:16px;background:var(--ink)}
+.d{text-align:right;font:12px "JetBrains Mono",monospace;color:var(--ink);white-space:nowrap}
+.side{background:var(--panel);display:flex;flex-direction:column}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{all:unset;cursor:pointer;padding:10px 14px;font-size:14px;color:var(--mute);border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-weight:600}
+.pane{padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.cause{all:unset;box-sizing:border-box;cursor:pointer;display:block;border-left:4px solid var(--red);background:var(--bg);padding:10px 12px;border-radius:0 8px 8px 0}
+.cause:hover{box-shadow:0 0 0 1px var(--line)}
+.cause b{display:block;font-size:14px;line-height:1.45}
+.cause span{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.cause em{font-style:normal;display:block;margin-top:6px;font-size:12px;color:var(--mute)}
+.sw{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:4px;margin-right:4px}
+.eg{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 120px 56px;gap:12px;align-items:center;width:100%;padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.eg:hover{background:var(--panel)}
+.eg.on{background:var(--sel);box-shadow:inset 3px 0 0 var(--red)}
+.eg b{display:block;font-family:"JetBrains Mono",monospace;font-size:13px;overflow-wrap:anywhere}
+.eg span.mute{display:block;font-size:12px}
+.spark{display:flex;align-items:flex-end;gap:2px;height:26px}
+.spark i{flex:1;background:var(--red);opacity:.75;border-radius:1px}
+.ebody{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.chain{display:flex;flex-direction:column;gap:0;margin:8px 0}
+.chain div{position:relative;padding:6px 0 10px 22px;font-size:13px;border-left:2px solid var(--red);margin-left:6px}
+.chain div::before{content:"";position:absolute;left:-7px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--red)}
+.chain div:last-child{border-left-color:transparent}
+.swal{display:inline-block;font:600 11px/1 Figtree,"Noto Sans KR",sans-serif;padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--amber) 22%,transparent);color:light-dark(#7a5200,#ffd06a);white-space:nowrap}
+.cause .rid{display:inline-block}
+.rid{display:inline-block;font:600 12px/1 Figtree,sans-serif;padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--red) 13%,transparent);color:var(--redt);margin-right:6px;white-space:nowrap}
+.attrs{width:100%;border-collapse:collapse;font-size:13px}
+.attrs td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.attrs td:first-child{color:var(--mute);width:44%;padding-right:8px;font-family:"JetBrains Mono",monospace;font-size:12px;overflow-wrap:anywhere}
+.attrs td:last-child{font-family:"JetBrains Mono",monospace;font-size:12px;overflow-wrap:anywhere}
+.note{font-size:12px;color:var(--mute);border:1px dashed var(--line);border-radius:6px;padding:8px}
+.vl{border-top:1px solid var(--line);padding:10px 16px 14px}
+.vlh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:13px}
+.fig{position:relative;height:110px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.pad{padding:14px 16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chips span{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.chips span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hist{display:flex;align-items:flex-end;gap:3px;height:110px;border-bottom:1px solid var(--line)}
+.hist i{flex:1;background:var(--slate);border-radius:2px 2px 0 0}
+.hist i.sl{background:var(--red)}
+.hax{display:flex;justify-content:space-between;font:12px "JetBrains Mono",monospace;color:var(--mute);margin:4px 0 14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.num{text-align:right;font-family:"JetBrains Mono",monospace;font-size:13px;white-space:nowrap}
+.scroll{overflow-x:auto}
+.heat{border-radius:4px}
+.map{position:relative;height:380px}
+.map>svg{position:absolute;inset:0;width:100%;height:100%}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font:800 24px/1.1 "Figtree",sans-serif}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi small{font-size:12px;color:var(--redt)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.hb{display:grid;grid-template-columns:140px minmax(0,1fr) 32px;gap:8px;align-items:center;font-size:13px;padding:4px 0}
+.hb i{display:block;height:10px;background:var(--red);border-radius:2px}
+.metro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0 8px}
+.stn{position:relative;padding-top:34px;padding-right:12px}
+.stn::before{content:"";position:absolute;top:12px;left:0;right:0;height:8px;background:var(--c)}
+.stn::after{content:"";position:absolute;top:4px;left:0;width:24px;height:24px;border-radius:50%;background:var(--bg);border:5px solid var(--c)}
+.stn p{font-size:14px;color:var(--mute)}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);margin:2px 4px 2px 0;white-space:nowrap}
+.pill.real{border-color:var(--green);color:light-dark(#0b7a47,#4fd394);font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}
+.box p{font-size:14px;margin:0}
+.box.ask{border-left:4px solid var(--amber)}
+.time{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:16px}
+.slot{border-left:3px solid var(--c);padding:2px 12px 8px}
+.slot b{font:800 17px/1.2 "JetBrains Mono",monospace;display:block;white-space:nowrap}
+.slot p{font-size:14px;margin:4px 0 0}
+.lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
+.ln{border-top:6px solid var(--c);padding-top:10px}
+.ln p{font-size:14px}
+hr{border:0;border-top:1px solid var(--line);margin:0}
+@media(max-width:1000px){.body{grid-template-columns:1fr}.tree{border-right:0}.side{border-top:1px solid var(--line)}.head{grid-template-columns:1fr}.time{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.nav{flex-direction:row;overflow-x:auto;padding:8px}.nav .logo,.nav .env{display:none}.nav button{white-space:nowrap}.nav small{display:none}.search{display:none}.thead{display:none}.r{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"n d" "l l";row-gap:4px}.r .nm{grid-area:n}.r .lane{grid-area:l}.r .d{grid-area:d}.two,.grid3,.grid2,.lanes{grid-template-columns:1fr}.metro{grid-template-columns:1fr}.stn{padding:0 0 14px 40px}.stn::before{top:0;bottom:0;left:8px;right:auto;width:8px;height:auto}.stn::after{top:2px;left:0}.time{grid-template-columns:1fr 1fr}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}.hb{grid-template-columns:110px minmax(0,1fr) 28px}}
+@media(prefers-reduced-motion:no-preference){.r,.cause,.nav button{transition:background .15s}}
+</style>
+
+<main>
+<header class="band"><div class="wrap">
+  <div class="head">
+    <div>
+      <p class="mute">AI 바이브 코딩 컨테스트 출품작 · 계획서와 화면 디자인 · 12-02 기준 · 오늘 자정 제출</p>
+      <h1>요청 한 건을 끝까지 보고, 느린 이유를 자동으로 붙이는 사내 요청 추적기</h1>
+      <p class="lead">브라우저 → 웹 서버 → AI 서버 → 사내 모델까지 한 추적 번호로 잇고, 실제로 겪은 원인 14가지를 규칙으로 만들어 느린 구간과 오류에 이름을 붙인다. 개발자는 어디서 왜 느리고 실패했는지를, 보안 담당자는 데이터가 회사 밖으로 어디까지 나갔는지를 같은 기록으로 본다. 아래 화면은 눌러 볼 수 있다.</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>원인 규칙 14개</b><span>AI 10 + 공통 4</span></div>
+      <div class="fact"><b>화면 7개</b><span>목록·한 건·오류·데이터 보안·지도·비교·현황</span></div>
+      <div class="fact"><b>실제 AI 서버</b><span>웹 서버·브라우저는 시연용</span></div>
+      <div class="fact"><b>사내 설치</b><span>추적 데이터가 밖으로 안 나감</span></div>
+    </div>
+  </div>
+
+  <div class="app">
+    <nav class="nav" role="tablist" aria-label="화면">
+      <div class="logo"><i></i>요청 추적기</div>
+      <button role="tab" data-v="list">요청 목록 <small>1,284</small></button>
+      <button role="tab" data-v="trace" aria-selected="true">요청 한 건</button>
+      <button role="tab" data-v="err">오류 <small>5종 · 38건</small></button>
+      <button role="tab" data-v="sec">데이터 보안</button>
+      <button role="tab" data-v="map">서비스 지도</button>
+      <button role="tab" data-v="cmp">회차 비교</button>
+      <button role="tab" data-v="ovr">현황</button>
+      <div class="env">개발 서버 · 표본 100%<br>원문 저장 꺼짐</div>
+    </nav>
+    <div class="main">
+      <div class="crumb"><span>요청 목록</span>›<b id="crumb">첨부 요약 질문</b><span class="search">trace id · 채팅방 id 검색</span></div>
+
+      <section class="view" id="v-trace">
+        <div class="tsum">
+          <span class="t">첨부 요약 질문</span><span class="st">느림 · 원인 4</span>
+          <span class="kv">전체<b>63.6s</b></span><span class="kv">평소<b>24.5s</b></span><span class="kv">서비스<b>4</b></span><span class="kv">구간<b>12</b></span><span class="kv">토큰<b>21.4k / 2.2k</b></span><span class="kv">시작<b>10:42:24</b></span>
+        </div>
+        <div class="mini" id="mini" aria-label="전체 타임라인 미니맵"></div>
+        <div class="ticks"><span>0s</span><span>16s</span><span>32s</span><span>48s</span><span>63.6s</span></div>
+        <div class="body">
+          <div class="tree">
+            <div class="thead"><span>구간</span><span>타임라인</span><span style="text-align:right">시간</span></div>
+            <div id="rows"></div>
+            <div class="vl">
+              <div class="vlh"><b>같은 시각 사내 모델 서버</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기 &nbsp;음영 = 이 요청</span></div>
+              <div class="fig" id="vfig"></div>
+            </div>
+          </div>
+          <aside class="side">
+            <div class="tabs" role="tablist"><button role="tab" data-p="causes" aria-selected="true">원인 4</button><button role="tab" data-p="span">구간 상세</button></div>
+            <div class="pane" id="p-causes"></div>
+            <div class="pane" id="p-span" hidden></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view pad" id="v-list" hidden>
+        <div class="chips"><span class="on">AI 서버</span><span>최근 1시간</span><span class="on">5초 이상</span><span>오류만</span><span>원인 있음</span></div>
+        <div class="vlh"><b>응답 시간 분포</b><span class="mute">빨강 = 원인 규칙에 걸린 요청</span></div>
+        <div class="hist" id="hist"></div>
+        <div class="hax"><span>0s</span><span>15s</span><span>30s</span><span>45s</span><span>60s+</span></div>
+        <div class="scroll"><table class="stack"><thead><tr><th>시작</th><th>질문 종류</th><th>모델</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody id="list"></tbody></table></div>
+      </section>
+
+      <section class="view pad" id="v-err" hidden>
+        <div class="chips"><span class="on">최근 24시간</span><span>새 오류만</span><span>삼킨 오류 포함</span><span>AI 서버</span></div>
+        <div class="ebody">
+          <div>
+            <div class="vlh" style="margin-bottom:4px"><b>오류 묶음</b><span class="mute">같은 종류는 메시지의 숫자·경로를 지우고 하나로 묶음</span></div>
+            <div id="egs"></div>
+          </div>
+          <div class="box" id="edet" style="background:var(--panel)"></div>
+        </div>
+      </section>
+
+      <section class="view pad" id="v-sec" hidden>
+        <div class="vlh" style="margin-bottom:10px"><b>데이터가 어디로 나갔나 · 최근 24시간</b><span class="mute">요청 단위로만 집계, 사용자별 열람 기록은 만들지 않음</span></div>
+        <div class="kpis">
+          <div class="kpi"><span>회사 밖으로 나간 호출</span><b>214</b><small>외부 모델 162 · 웹 검색 52</small></div>
+          <div class="kpi"><span>사내 모델만 쓴 요청</span><b>83.3%</b></div>
+          <div class="kpi"><span>추적 기록에서 지운 민감 값</span><b>37</b></div>
+          <div class="kpi"><span>원문 저장</span><b>꺼짐</b></div>
+        </div>
+        <div class="two">
+          <div class="scroll"><table><thead><tr><th>나간 곳</th><th>종류</th><th class="num">호출</th><th class="num">보낸 글자</th></tr></thead><tbody>
+            <tr><td>외부 모델 A</td><td>LLM</td><td class="num">118</td><td class="num">1.92M</td></tr>
+            <tr><td>외부 모델 B</td><td>LLM</td><td class="num">44</td><td class="num">0.61M</td></tr>
+            <tr><td>웹 검색 API</td><td>검색어</td><td class="num">52</td><td class="num">2.1k</td></tr>
+            <tr><td>사내 모델 서버</td><td>LLM · 사내</td><td class="num">1,071</td><td class="num">—</td></tr>
+          </tbody></table></div>
+          <div>
+            <b style="font-size:14px">Collector 에서 지운 값 (저장 전)</b>
+            <div id="pii" style="margin-top:8px"></div>
+            <div class="note" style="margin-top:10px">추적 기록에 이메일·전화번호·주민번호·API 키 모양의 값이 들어오면 저장 전에 지우고 개수만 남긴다. 무엇이 지워졌는지는 남기지 않는다.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view pad" id="v-map" hidden>
+        <div class="vlh"><b>서비스 지도 · 최근 1시간</b><span class="mute">원 둘레 빨강 비율 = 원인에 걸린 요청 비율 · 선 위 = 평균 지연</span></div>
+        <div class="map" id="map"></div>
+      </section>
+
+      <section class="view pad" id="v-cmp" hidden>
+        <div class="vlh" style="margin-bottom:8px"><b>같은 질문 4회 · 구간별 초</b><span class="mute">칸 색이 진할수록 그 구간의 최솟값보다 오래 걸림</span></div>
+        <div class="scroll"><table><thead><tr><th>회차</th><th class="num">준비</th><th class="num">파싱</th><th class="num">도구 안 LLM</th><th class="num">ES 저장</th><th class="num">메인 LLM</th><th class="num">답 붙잡기</th><th class="num">전체</th></tr></thead><tbody id="cmp"></tbody></table></div>
+        <p class="mute" style="margin-top:10px">가장 크게 갈린 구간: <b id="cmpTop"></b></p>
+      </section>
+
+      <section class="view pad" id="v-ovr" hidden>
+        <div class="kpis">
+          <div class="kpi"><span>오늘 요청</span><b>1,284</b></div>
+          <div class="kpi"><span>AI 서버 p50</span><b>8.2s</b></div>
+          <div class="kpi"><span>AI 서버 p90</span><b>31.5s</b><small>어제보다 +4.1s</small></div>
+          <div class="kpi"><span>원인 걸린 요청</span><b>7.1%</b></div>
+        </div>
+        <div class="two">
+          <div><b style="font-size:14px">원인 규칙별 오늘 발생 수</b><div id="rules" style="margin-top:8px"></div></div>
+          <div class="scroll"><table><thead><tr><th>서비스</th><th class="num">p50</th><th class="num">p90</th><th class="num">오류율</th></tr></thead><tbody>
+            <tr><td>웹 서버</td><td class="num">0.21s</td><td class="num">0.64s</td><td class="num">0.2%</td></tr>
+            <tr><td>AI 서버</td><td class="num">8.2s</td><td class="num">31.5s</td><td class="num">1.4%</td></tr>
+            <tr><td>사내 모델 호출</td><td class="num">3.9s</td><td class="num">14.8s</td><td class="num">0.6%</td></tr>
+            <tr><td>ES 쓰기</td><td class="num">0.04s</td><td class="num">0.9s</td><td class="num">0.1%</td></tr>
+          </tbody></table></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <p class="mute" style="margin-top:10px">화면의 숫자는 디자인용 예시다. 원인 문구와 수치는 사내 첨부 처리 실험에서 실제로 관측한 값을 빌렸다.</p>
+</div></header>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>화면 설계: 무엇을 어디서 참고했나</h2>
+  <p>이미 검증된 관측 도구의 화면 문법을 빌리고, 우리만 가진 것(원인 규칙, 사내 모델 서버 상태, 원문 미저장)을 얹는다. 참고 화면은 각 제품의 공개 화면 기준이고, 세부 배치는 구현하며 다듬는다.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>가져온 것</th><th>참고</th><th>우리 화면에서</th></tr></thead><tbody>
+    <tr><td data-l="가져온 것">실행 트리 + 오른쪽 상세 패널, 구간마다 종류·토큰·시간</td><td data-l="참고">LangSmith</td><td data-l="우리 화면에서">요청 한 건: 메인 LLM → 도구 → 도구 안 LLM 이 들여쓰기로, 누르면 오른쪽에 속성</td></tr>
+    <tr><td data-l="가져온 것">추적 요약 줄, 타임라인 미니맵</td><td data-l="참고">Jaeger</td><td data-l="우리 화면에서">전체·평소·서비스 수·구간 수·토큰을 한 줄에, 미니맵에 원인 구간 음영</td></tr>
+    <tr><td data-l="가져온 것">서비스 지도, 응답 시간 분포</td><td data-l="참고">AWS X-Ray</td><td data-l="우리 화면에서">서버 간 평균 지연과 원인 비율, 목록 위 분포 그래프에서 느린 요청 바로 고르기</td></tr>
+    <tr><td data-l="가져온 것">오류 묶기(같은 종류를 한 줄로), 처음·마지막 발생, 추이</td><td data-l="참고">Sentry</td><td data-l="우리 화면에서">오류 화면: 메시지의 숫자·경로를 지워 묶고, 오류가 이어진 경로와 자동 분석. 도구가 삼킨 오류도 따로 표시</td></tr>
+    <tr><td data-l="가져온 것">민감 값 찾아 지우기, 외부 호출 현황</td><td data-l="참고">Datadog Sensitive Data Scanner, LangSmith 데이터 마스킹</td><td data-l="우리 화면에서">데이터 보안 화면: 외부 모델·웹 검색으로 나간 호출, 저장 전에 지운 민감 값 개수. 사람 단위 열람 기록은 만들지 않음</td></tr>
+    <tr><td data-l="가져온 것">원인 자동 분석</td><td data-l="참고">Datadog LLM Observability</td><td data-l="우리 화면에서">원인 카드: 실제로 겪은 사내 원인 이름 + 근거 수치 + 해당 구간으로 이동</td></tr>
+    <tr><td data-l="가져온 것">같은 시각 인프라 지표 겹쳐 보기</td><td data-l="참고">Datadog APM</td><td data-l="우리 화면에서">타임라인 아래 사내 모델 서버 처리 중·대기 요청 수, 요청 구간 음영</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>요청이 지나는 길과 붙이는 방법</h2>
+  <p>OpenTelemetry(서버·언어와 무관한 추적 표준)로 각 서버가 같은 추적 번호를 <code>traceparent</code> 헤더로 넘긴다. AI 서버는 실제 서비스 코드에 붙이고, 코드가 없는 웹 서버·브라우저는 같은 구조의 시연용으로 만든다.</p>
+  <div class="metro">
+    <div class="stn" style="--c:var(--slate)"><h3>브라우저</h3><p>질문 입력, fetch 스트리밍. 브라우저용 OTel SDK</p><span class="pill">시연용</span></div>
+    <div class="stn" style="--c:var(--violet)"><h3>웹 서버 (Spring)</h3><p>인증 흉내 + DB 조회 1번 후 AI 서버로 중계. Java agent, 코드 수정 없음</p><span class="pill">시연용</span></div>
+    <div class="stn" style="--c:var(--green)"><h3>AI 서버 (FastAPI)</h3><p>에이전트 이벤트를 구간으로: 준비, 메인 LLM, 도구, 도구 안 LLM, 파싱, ES 저장, 답 붙잡기</p><span class="pill real">실제 서비스 코드</span><span class="pill">별도 worktree·별도 포트</span></div>
+    <div class="stn" style="--c:var(--blue)"><h3>사내 모델 · ES</h3><p>모델 호출은 평소 동작 그대로. 모델 서버 지표 읽기는 담당자 승인 뒤</p><span class="pill real">실제</span></div>
+  </div>
+  <div class="grid3">
+    <div class="box"><h3>Collector</h3><p>모든 서버가 여기로만 보낸다. 원문 속성 지우기, 나중에 Langfuse 로 갈래 하나 추가</p></div>
+    <div class="box"><h3>Jaeger</h3><p>추적 저장·조회. docker 없이 실행 파일 하나로 띄움(메모리 저장)</p></div>
+    <div class="box"><h3>분석 API + 화면</h3><p>저장소를 아는 곳은 조회 모듈 하나. 규칙 엔진, 모델 서버 지표 수집, 회차 비교, 서비스 지도 집계</p></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>원인 규칙 14개: 실제로 겪은 일에서 나왔다</h2>
+  <p>규칙 하나 = 파이썬 함수 하나 + 걸리는 예·안 걸리는 예 테스트. "평소"는 같은 구간 이름·같은 모델의 최근 중앙값이다.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>현상</th><th>원인</th><th>규칙</th></tr></thead><tbody id="rtab"></tbody></table></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>오늘 일정: 자정까지, 언제 멈춰도 시연 가능한 순서</h2>
+  <p>기능은 줄이지 않는다. 끝에서 끝까지 이어지는 줄기를 먼저 세운 뒤 살을 붙인다.</p>
+  <div class="time">
+    <div class="slot" style="--c:var(--ink)"><b>11:00</b><p>약속 고정: 구간 이름·속성, 분석 API 응답 형식을 코드로</p></div>
+    <div class="slot" style="--c:var(--green)"><b>11:30</b><p>네 갈래 동시 작업, Jaeger·Collector 띄우기</p></div>
+    <div class="slot" style="--c:var(--blue)"><b>16:00</b><p>이어 붙이기: 브라우저 → Spring → 실제 AI 서버가 한 추적</p></div>
+    <div class="slot" style="--c:var(--amber)"><b>18:00</b><p>원인 재현 스위치별 요청 → 화면에 원인 확인, 화면 다듬기</p></div>
+    <div class="slot" style="--c:var(--violet)"><b>20:00</b><p>시연 영상·캡처·흐름도</p></div>
+    <div class="slot" style="--c:var(--red)"><b>22:00</b><p>신청서, AI 작성 비율 계산, 제출(자정 전)</p></div>
+  </div>
+  <div class="lanes">
+    <div class="ln" style="--c:var(--green)"><h3>AI 서버</h3><p>실제 aichatter 별도 worktree: 이벤트 → 구간 변환, 첫 토큰·토큰·저장 대기·답 붙잡기, 원인 재현 스위치</p></div>
+    <div class="ln" style="--c:var(--violet)"><h3>웹·브라우저</h3><p>시연용 Spring(Java agent·H2), 브라우저 화면(OTel web), 추적 번호 이어 붙이기</p></div>
+    <div class="ln" style="--c:var(--amber)"><h3>분석 API</h3><p>Jaeger 조회 모듈, 규칙 14개(테스트 먼저), 모델 서버 지표 수집, 회차 비교, 서비스 지도 집계, 오류 묶기·분석</p></div>
+    <div class="ln" style="--c:var(--blue)"><h3>화면</h3><p>이 페이지의 여섯 화면을 실제 데이터로</p></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>시작 전에 정할 것 3가지</h2>
+  <div class="grid3">
+    <div class="box ask"><h3>ES 연결 대상</h3><p>실제 AI 서버는 모델 호출마다 사용량을 ES 에 쓴다. 공용 ES 를 가리키면 시연 요청이 공용 집계에 섞이므로, 주소의 서버 구분만 확인한다(값·자격증명은 열지 않음).</p></div>
+    <div class="box ask"><h3>에이전트 4개 동시 실행</h3><p>네 갈래를 동시에 만들기 위함. 토큰 사용량이 평소보다 몇 배 많다.</p></div>
+    <div class="box ask"><h3>JDK 를 프로젝트 폴더에만</h3><p>컨테이너에 java 가 없다. 시스템 설치 없이 폴더 안에 풀고, Spring 의존성과 Java agent jar 를 받는다.</p></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>요청 추적기 다음에 더할 기능</h2>
+  <div class="grid2">
+    <div class="box"><h3>스킬 점검</h3><p>외부 스킬 링크나 직접 만든 스킬을 넣으면 읽고 검사만 한다. 막지 않고, 위험한 부분과 이유, 회사 기준에 맞게 고친 버전을 준다. 업무별·인기 추천은 외부 사이트 정보만. 사내 사용 기록은 모으지 않는다.</p></div>
+    <div class="box"><h3>리팩터링 검토</h3><p>코드를 넣으면 긴 함수, 겹치는 코드, 정리 안 된 부분을 코드 지도 위에 표시해 검토하기 좋게 정리한다. 요청 추적기와 데이터로 잇지 않는다.</p></div>
+  </div>
+</div></section>
+</main>
+
+<script>
+{
+const KC={http:['HTTP','var(--slate)','#56606e'],llm:['LLM','var(--blue)','#1f5ae0'],tool:['도구','var(--green)','#0a7343'],es:['ES','var(--amber)','#875c00'],parse:['파싱','var(--violet)','#6438e8'],hold:['대기','var(--red)','#c0221c'],agent:['에이전트','var(--slate)','#56606e']};
+const T=63.6;
+const S=[
+ {n:'POST /api/chat',sv:'웹 서버',k:'http',a:0,b:63.6,d:0,at:{'http.route':'/api/chat','service.name':'demo-spring','db 조회':'1회 · 12ms'}},
+ {n:'POST /chat',sv:'AI 서버',k:'http',a:0.3,b:63.5,d:1,at:{'service.name':'aichatter','http.route':'/chat','app.request.id':'req_8c1…'}},
+ {n:'agent.prepare',k:'agent',a:0.3,b:1.1,d:2,at:{'app.agent.name':'main','도구 수':'14'}},
+ {n:'chat 사내모델',tag:'메인',k:'llm',a:1.1,b:6.0,d:2,ft:1.4,tok:'8.1k/96',at:{'gen_ai.request.model':'사내모델','gen_ai.usage.input_tokens':'8,104','gen_ai.usage.output_tokens':'96','app.llm.ttft_ms':'300','gen_ai.response.finish_reasons':'tool_calls'}},
+ {n:'execute_tool read_file',k:'tool',a:6.0,b:42.0,d:2,c:['R2'],at:{'gen_ai.tool.name':'read_file','app.tool.status':'ok','app.tool.output_chars':'6,210','app.file.ext':'pptx','app.file.bytes':'24.9MB'}},
+ {n:'file.download',k:'http',a:6.0,b:6.4,d:3,at:{'http.status_code':'200','size':'24.9MB'}},
+ {n:'parse pptx',k:'parse',a:6.4,b:19.5,d:3,c:['R4'],at:{'app.file.ext':'pptx','app.file.bytes':'24.9MB','app.file.chars':'18,402','평소 MB 당':'0.17s'}},
+ {n:'chat 사내모델',tag:'도구 안',k:'llm',a:19.5,b:26.8,d:3,ft:20.4,tok:'9.8k/640',at:{'app.agent.layer':'in_tool','gen_ai.usage.input_tokens':'9,812','gen_ai.usage.output_tokens':'640','app.llm.ttft_ms':'900'}},
+ {n:'es.write 사용량',k:'es',a:26.8,b:42.0,d:3,c:['R2'],at:{'db.operation':'index','대상':'토큰 사용량','평소':'0.04s'}},
+ {n:'chat 사내모델',tag:'메인',k:'llm',a:42.0,b:61.2,d:2,ft:43.1,tok:'3.5k/1.4k',c:['R1'],at:{'gen_ai.usage.input_tokens':'3,520','gen_ai.usage.output_tokens':'1,412','app.llm.tokens_per_sec':'49','평소 tok/s':'83','gen_ai.response.finish_reasons':'stop'}},
+ {n:'stream.hold',k:'hold',a:61.2,b:63.5,d:2,c:['R5'],at:{'이유':'답변 근거 확인','app.guard.retry_count':'0'}},
+ {n:'stream.first_chunk_to_user',k:'http',a:63.5,b:63.6,d:2,at:{'event':'stream.first_chunk_to_user'}}];
+const CA=[
+ {id:'R2',t:'도구 결과 반환 전 저장 대기 15.2초',e:'파일 읽기 도구 안에서 요약 LLM 이 끝난 뒤, 사용량 저장(ES 쓰기)이 끝날 때까지 도구가 멈춰 있음',ev:'근거: es.write 15.2s · 평소 0.04s',s:8},
+ {id:'R4',t:'파싱 13.1초 (24.9MB pptx)',e:'같은 형식 평소 MB 당 0.17초의 3배 이상',ev:'근거: parse pptx 13.1s · 24.9MB',s:6},
+ {id:'R1',t:'LLM 생성 속도 49 tok/s (평소 83의 59%)',e:'같은 시각 사내 모델 서버 처리 중 6건, 대기 2건',ev:'근거: 출력 1,412 토큰 ÷ 18.1s',s:9},
+ {id:'R5',t:'답 검증으로 2.3초 붙잡음',e:'마지막 LLM 끝 → 사용자 첫 글자 사이',ev:'근거: stream.hold 2.3s',s:10}];
+const $=id=>document.getElementById(id);
+let sel=4;
+const rows=()=>{$('rows').innerHTML=S.map((s,i)=>{const[kl,kc]=KC[s.k];const l=s.a/T*100,w=Math.max((s.b-s.a)/T*100,.5);
+const g='<span class="g"></span>'.repeat(s.d);
+return `<button class="r${s.c?' hot':''}${i===sel?' on':''}" data-i="${i}" aria-pressed="${i===sel}"><span class="nm">${g}<span class="k" style="background:${KC[s.k][2]}">${kl}</span><span>${s.n}${s.tag?' · '+s.tag:''}</span>${s.tok?`<span class="chip">${s.tok}</span>`:''}${s.c?'<i class="cz" title="원인"></i>':''}</span><span class="lane"><i style="left:${l}%;width:${w}%;background:${kc}"></i>${s.ft?`<u style="left:${s.ft/T*100}%" title="첫 토큰"></u>`:''}</span><span class="d">${(s.b-s.a).toFixed(1)}s</span></button>`}).join('')};
+const span=()=>{const s=S[sel];const[kl,kc]=KC[s.k];
+$('p-span').innerHTML=`<div><span class="k" style="background:${KC[s.k][2]}">${kl}</span> <b>${s.n}${s.tag?' · '+s.tag:''}</b></div><div class="mono" style="font-size:13px">${s.a.toFixed(1)}s → ${s.b.toFixed(1)}s · ${(s.b-s.a).toFixed(1)}s${s.sv?' · '+s.sv:''}</div>${s.c?`<div>${s.c.map(c=>`<span class="rid">${c}</span>`).join('')}</div>`:''}<table class="attrs">${Object.entries(s.at).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table><div class="note">프롬프트·답변·첨부 원문은 저장하지 않는다. 설정으로 켤 때만 앞 200자.</div>`};
+const tab=p=>{document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===p));$('p-causes').hidden=p!=='causes';$('p-span').hidden=p!=='span'};
+$('p-causes').innerHTML=CA.map(c=>`<button class="cause" data-s="${c.s}"><b><span class="rid">${c.id}</span>${c.t}</b><span>${c.e}</span><em>${c.ev} · 구간으로 이동 →</em></button>`).join('');
+const pick=i=>{sel=i;rows();span();tab('span')};
+$('rows').addEventListener('click',e=>{const b=e.target.closest('.r');if(b)pick(+b.dataset.i)});
+$('p-causes').addEventListener('click',e=>{const b=e.target.closest('.cause');if(b)pick(+b.dataset.s)});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.p)});
+rows();span();
+$('mini').innerHTML=S.map((s,i)=>`<i style="left:${s.a/T*100}%;width:${Math.max((s.b-s.a)/T*100,.4)}%;top:${3+i*2}px;background:${KC[s.k][1]}"></i>`).join('')+S.filter(s=>s.c&&s.k!=='tool').map(s=>`<s style="left:${s.a/T*100}%;width:${(s.b-s.a)/T*100}%"></s>`).join('');
+const run=[3,3,4,5,6,6,6,6,5,5,6,6,6,5,4,4,3,3,2,2],wait=[0,0,0,1,2,2,1,0,0,1,1,2,2,1,0,0,0,0,0,0];
+const v=$('vfig');
+const draw=()=>{const W=v.clientWidth,H=v.clientHeight;if(!W)return;const m={l:26,r:6,t:12,b:18},iw=W-m.l-m.r,ih=H-m.t-m.b,mx=8;
+const x=i=>m.l+i/(run.length-1)*iw,y=n=>m.t+ih-n/mx*ih;
+const path=a=>a.map((n,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(n).toFixed(1)).join('');
+const s0=x(3),s1=x(16);
+v.innerHTML=`<svg role="img" aria-label="사내 모델 서버 처리 중·대기 요청 수"><rect x="${s0}" y="${m.t}" width="${s1-s0}" height="${ih}" fill="var(--red)" opacity=".08"/>${[0,4,8].map(n=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(n)}" y2="${y(n)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(n)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${n}</text>`).join('')}<path d="${path(run)}" fill="none" stroke="var(--blue)" stroke-width="2.5"/><path d="${path(wait)}" fill="none" stroke="var(--amber)" stroke-width="2.5"/><text x="${m.l}" y="${H-3}" font-size="12" fill="var(--mute)">10:41:20</text><text x="${W-m.r}" y="${H-3}" font-size="12" fill="var(--mute)" text-anchor="end">10:42:40</text></svg>`};
+const ro=new ResizeObserver(draw);ro.observe(v);
+const hv=[30,96,142,160,131,98,74,52,40,31,24,19,15,12,10,8,7,6,5,5,4,4,3,3,6];
+const hm=Math.max(...hv);
+$('hist').innerHTML=hv.map((n,i)=>`<i class="${i>=8?'sl':''}" style="height:${n/hm*100}%" title="${(i*2.5).toFixed(1)}s 대 ${n}건"></i>`).join('');
+const L=[['10:42:24','첨부 요약','사내모델','63.6s','23.6k',['R2','R4','R1','R5']],['10:39:02','엑셀 표 질문','사내모델','3m 12s','41.0k',['R8']],['10:31:47','이미지 질문','사내모델','58.0s','19.3k',['R6']],['10:28:10','일반 질문','외부 모델','27.6s','6.2k',['R10']],['10:25:55','첨부 요약','사내모델','24.5s','22.9k',[]]];
+$('list').innerHTML=L.map(r=>`<tr><td data-l="시작" class="mono">${r[0]}</td><td data-l="질문 종류">${r[1]}</td><td data-l="모델">${r[2]}</td><td data-l="전체" class="num">${r[3]}</td><td data-l="토큰" class="num">${r[4]}</td><td data-l="원인">${r[5].map(b=>`<span class="rid">${b}</span>`).join('')||'<span class="mute">없음</span>'}</td></tr>`).join('');
+const CM=[['1회',[0.8,12.9,6.9,0.4,10.1,0.6]],['2회',[0.8,13.1,7.3,15.2,24.1,2.3]],['3회',[0.9,12.7,7.0,0.5,19.9,0.8]],['4회',[0.8,13.0,7.1,0.6,12.2,0.7]]];
+const CN=['준비','파싱','도구 안 LLM','ES 저장','메인 LLM','답 붙잡기'];
+const mins=CN.map((_,j)=>Math.min(...CM.map(r=>r[1][j]))),maxs=CN.map((_,j)=>Math.max(...CM.map(r=>r[1][j])));
+const spr=maxs.map((m,j)=>m-mins[j]);const top=spr.indexOf(Math.max(...spr));
+$('cmp').innerHTML=CM.map(r=>{const tot=r[1].reduce((a,b)=>a+b,0)+ (r[0]==='2회'?0:0);return `<tr><td>${r[0]}</td>${r[1].map((v,j)=>{const k=spr[j]?((v-mins[j])/Math.max(...spr)):0;return `<td class="num"><span class="heat" style="padding:2px 6px;background:color-mix(in srgb,var(--red) ${Math.round(k*45)}%,transparent)">${v.toFixed(1)}</span></td>`}).join('')}<td class="num"><b>${tot.toFixed(1)}</b></td></tr>`}).join('');
+$('cmpTop').textContent=`${CN[top]} (${mins[top].toFixed(1)}s ~ ${maxs[top].toFixed(1)}s)`;
+const RC=[['R5 답 붙잡기',31],['R1 생성 속도 저하',23],['R2 저장 대기',14],['R4 큰 파일 파싱',9],['R6 답 되돌림',6],['C1 느린 DB 쿼리',4]];
+const rm=RC[0][1];
+$('rules').innerHTML=RC.map(r=>`<div class="hb"><span>${r[0]}</span><span><i style="width:${r[1]/rm*100}%"></i></span><span class="num">${r[1]}</span></div>`).join('');
+const mp=$('map');
+const N=[['브라우저','시연용',220,'0.2%','var(--slate)',0],['웹 서버','시연용',220,'0.5%','var(--violet)',.01],['AI 서버','실제',212,'7.1%','var(--green)',.07],['사내 모델','실제',640,'4.8%','var(--blue)',.05],['ES','실제',418,'2.9%','var(--amber)',.03],['파일 서버','실제',96,'1.0%','var(--slate)',.01]];
+const E=[[0,1,'0.4s'],[1,2,'8.4s'],[2,3,'3.9s'],[2,4,'0.31s'],[2,5,'0.6s']];
+const drawMap=()=>{const W=mp.clientWidth,H=mp.clientHeight;if(!W)return;const narrow=W<640;
+const P=narrow?[[.5,.07],[.5,.27],[.5,.5],[.2,.86],[.5,.86],[.8,.86]]:[[.07,.5],[.27,.5],[.5,.5],[.86,.16],[.86,.5],[.86,.84]];
+const pt=i=>[P[i][0]*W,P[i][1]*H];const R=narrow?24:30;
+const arc=(cx,cy,r,f)=>{const a=f*2*Math.PI-Math.PI/2,x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);return `M${cx},${cy-r} A${r},${r} 0 ${f>.5?1:0} 1 ${x.toFixed(1)},${y.toFixed(1)}`};
+mp.innerHTML=`<svg role="img" aria-label="서비스 지도">${E.map(([a,b,l])=>{const[x1,y1]=pt(a),[x2,y2]=pt(b);const mx=(x1+x2)/2,my=(y1+y2)/2;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--line)" stroke-width="3"/><text x="${mx}" y="${my-6}" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${l}</text>`}).join('')}${N.map((n,i)=>{const[x,y]=pt(i);const f=Math.max(n[5]*3,.02);return `<circle cx="${x}" cy="${y}" r="${R}" fill="var(--bg)" stroke="${n[4]}" stroke-width="6"/><path d="${arc(x,y,R,f)}" fill="none" stroke="var(--red)" stroke-width="6"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--ink)">${n[2]}</text><text x="${x}" y="${y+R+18}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${n[0]}</text><text x="${x}" y="${y+R+34}" text-anchor="middle" font-size="12" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${n[1]} · 원인 ${n[3]}</text>`}).join('')}</svg>`};
+const ro2=new ResizeObserver(drawMap);ro2.observe(mp);
+const EG=[
+ {m:'context length exceeded: &lt;N&gt; &gt; 131072 tokens',sv:'AI 서버 · chat 사내모델',n:12,sp:[0,1,0,2,1,0,3,2,1,0,1,1],r:'R9',f:'09:12',l:'10:38',an:'모델 입력이 한도를 넘었다. 12건 중 11건이 같은 요청 안에서 read_file 결과가 연달아 쌓인 뒤 발생.',ch:['read_file × 10 · 결과 합 25만 자','chat 사내모델 · 입력 한도 초과','사용자에게 오류 응답'],ev:'직전 도구 결과 합 중앙값 248,000자',sw:0},
+ {m:'pandas KeyError: &lt;col&gt;',sv:'AI 서버 · execute_tool analyze_table',n:9,sp:[1,0,0,1,2,1,0,0,2,1,1,0],r:'R8',f:'08:40',l:'10:39',an:'표 분석 도구 오류를 결과 문자열로 바꿔 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.',ch:['analyze_table 1차 KeyError','도구 오류 삼킴 → 재시도','3회 실패 후 다른 도구로 답'],ev:'오류 구간 시간 합 2분 32초 · 요청의 79%',sw:1},
+ {m:'LLM stream timeout: no chunk for 120s',sv:'AI 서버 · chat 사내모델',n:5,sp:[0,0,1,0,0,2,0,0,1,0,1,0],r:'R7',f:'09:51',l:'10:31',an:'첫 토큰 없이 120초가 지났다. 5건 모두 입력에 이미지가 있고, 최대 원본 11MB.',ch:['read_image 원본 4장 첨부','chat 사내모델 · 첫 토큰 없음','120초 타임아웃'],ev:'입력 이미지 4장 · 최대 11MB',sw:0},
+ {m:'FileServer 404: &lt;path&gt;',sv:'AI 서버 · file.download',n:7,sp:[2,1,0,0,0,1,1,0,0,1,1,0],r:'C4',f:'07:05',l:'10:20',an:'파일 서버 404 가 도구 오류 → 메인 LLM 의 "파일을 찾을 수 없음" 답으로 이어졌다.',ch:['file.download 404','read_file 오류','메인 LLM 이 안내 문구로 답'],ev:'7건 모두 같은 채팅방 3개',sw:0},
+ {m:'ES write timeout after &lt;N&gt;s',sv:'AI 서버 · es.write 사용량',n:5,sp:[0,0,0,0,0,0,3,2,0,0,0,0],r:'R2',f:'10:05',l:'10:12',an:'7분 사이에 몰려 났다. 같은 시각 사용량 저장 대기(R2)가 함께 걸린 요청 4건.',ch:['es.write 사용량 15s','도구 종료 지연','응답 전체 지연'],ev:'10:05-10:12 집중 · 같은 시각 R2 4건',sw:0}];
+let es=0;
+const ren=()=>{const mx=Math.max(...EG.flatMap(e=>e.sp));$('egs').innerHTML=EG.map((e,i)=>`<button class="eg${i===es?' on':''}" data-e="${i}"><span><b>${e.m}</b><span class="mute">${e.sv} ${e.sw?'· <span class="swal">삼킨 오류</span>':''}</span></span><span class="spark">${e.sp.map(n=>`<i style="height:${Math.max(n/mx*100,6)}%"></i>`).join('')}</span><span class="num">${e.n}건</span></button>`).join('');
+const e=EG[es];$('edet').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="rid">${e.r}</span><span class="mute">처음 ${e.f} · 마지막 ${e.l}</span></div><h3 style="margin-top:8px">자동 분석</h3><p style="font-size:14px">${e.an}</p><b style="font-size:13px">오류가 이어진 경로</b><div class="chain">${e.ch.map(c=>`<div>${c}</div>`).join('')}</div><p class="mute" style="margin:0">${e.ev}</p><div class="note" style="margin-top:10px">메시지는 숫자·경로·사용자 입력을 지운 형태만 저장한다. 원문은 해당 요청의 구간에서 길이 제한으로만 본다.</div>`};
+$('egs').addEventListener('click',ev=>{const b=ev.target.closest('.eg');if(b){es=+b.dataset.e;ren()}});
+ren();
+const PI=[['API 키 모양',14],['이메일',11],['전화번호',8],['주민등록번호 모양',3],['카드번호 모양',1]];
+$('pii').innerHTML=PI.map(r=>`<div class="hb"><span>${r[0]}</span><span><i style="width:${r[1]/PI[0][1]*100}%;background:var(--amber)"></i></span><span class="num">${r[1]}</span></div>`).join('');
+const views=['list','trace','err','sec','map','cmp','ovr'],crumbs={list:'최근 요청',trace:'첨부 요약 질문',err:'오류',sec:'데이터 보안',map:'서비스 지도',cmp:'회차 비교',ovr:'현황'};
+document.querySelector('.nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;views.forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);document.querySelectorAll('.nav button').forEach(x=>x.setAttribute('aria-selected',x===b));$('crumb').textContent=crumbs[b.dataset.v];drawMap();draw()});
+const R=[['R1','같은 입력인데 61.7초 vs 41.8초','모델 서버 생성 속도가 그 1분만 49 tok/s(평소 77-90)','출력 토큰 ÷ 생성 시간이 같은 모델 중앙값의 70% 미만'],
+['R2','같은 입력인데 63.6초 vs 24.5초','도구가 사용량 저장(ES)을 기다리며 15초 막힘','도구 안 마지막 LLM 끝 → 도구 끝 빈 시간 ≥ 2초, 그 사이 ES 쓰기'],
+['R3','동시 요약 5개 중 작은 것이 19초','큰 요청과 함께 모델 서버 대기열에서 기다림(추정)','첫 토큰 시간 ≥ 예상치 3배 + 같은 시각 대기 요청 > 0'],
+['R4','파일 읽기 하나가 12-15초','24.9MB pptx 파싱','파싱이 MB 당 평소의 3배 이상 또는 10초 이상'],
+['R5','답 첫 글자가 늦게 보임','답 검증 동안 최종 답을 붙잡아 둠','마지막 LLM 끝 → 사용자 첫 조각 ≥ 1초'],
+['R6','이미지 질문이 2배 느림','답변 근거 확인이 답을 2번 되돌림','도구 없는 메인 LLM 연속 2번 + 되돌림 이벤트'],
+['R7','120초 동안 응답 없음','큰 이미지 원본을 여러 장 함께 넘김','첫 토큰 없이 타임아웃 + 입력에 이미지'],
+['R8','엑셀 요약이 3분 넘게','요약 질문에 표 분석 도구를 골라 3번 실패','같은 도구 오류 2번 이상 + 오류 시간 합이 30% 이상'],
+['R9','모델 한도 초과 오류','큰 시트를 10번 읽어 입력이 넘침','오류 메시지에 context length + 직전 도구 결과 크기'],
+['R10','에이전트 준비 27초','서버별 차이(조사 중)','준비 구간이 평소 중앙값의 5배 이상'],
+['C1','느린 DB 쿼리','웹 서버 공통','DB 구간 ≥ 500ms 또는 평소 5배'],
+['C2','외부 호출 대기','공통','외부 호출이 부모 시간의 50% 이상'],
+['C3','평소보다 느림','공통','같은 이름 구간 최근 중앙값의 3배 이상'],
+['C4','오류 연쇄','공통','자식 오류가 부모 오류로 이어진 경로 강조']];
+$('rtab').innerHTML=R.map(r=>`<tr><td data-l="#"><span class="rid">${r[0]}</span></td><td data-l="현상">${r[1]}</td><td data-l="원인">${r[2]}</td><td data-l="규칙">${r[3]}</td></tr>`).join('');
+}
+</script>

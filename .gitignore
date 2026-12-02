@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.tools/
+build/
+.gradle/
+target/
+log/
+*.log
+.env
