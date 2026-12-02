@@ -1,0 +1,66 @@
+{
+  "_note": "손으로 만든 Jaeger 조회 API(legacy JSON) 형식. 실제 Jaeger 2.23.0 응답으로 다시 확인할 것",
+  "data": [
+    {
+      "traceID": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spans": [
+        {
+          "traceID": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanID": "a000000000000001",
+          "operationName": "POST /api/chat",
+          "references": [],
+          "startTime": 1764640000000000,
+          "duration": 5000000,
+          "tags": [
+            {"key": "span.kind", "type": "string", "value": "server"},
+            {"key": "http.route", "type": "string", "value": "/api/chat"}
+          ],
+          "logs": [],
+          "processID": "p1",
+          "warnings": null,
+          "flags": 1
+        },
+        {
+          "traceID": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanID": "b000000000000002",
+          "operationName": "chat qwen",
+          "references": [
+            {"refType": "CHILD_OF", "traceID": "4bf92f3577b34da6a3ce929d0e0e4736", "spanID": "a000000000000001"}
+          ],
+          "startTime": 1764640001000000,
+          "duration": 3000000,
+          "tags": [
+            {"key": "span.kind", "type": "string", "value": "client"},
+            {"key": "gen_ai.request.model", "type": "string", "value": "qwen"},
+            {"key": "gen_ai.usage.input_tokens", "type": "int64", "value": 8104},
+            {"key": "gen_ai.usage.output_tokens", "type": "int64", "value": 96},
+            {"key": "app.llm.ttft_ms", "type": "float64", "value": 300.5},
+            {"key": "error", "type": "bool", "value": true},
+            {"key": "otel.status_code", "type": "string", "value": "ERROR"},
+            {"key": "otel.status_description", "type": "string", "value": "context length 140213 > 131072"}
+          ],
+          "logs": [
+            {"timestamp": 1764640001300000, "fields": [{"key": "event", "type": "string", "value": "first_token"}]},
+            {"timestamp": 1764640003900000, "fields": [
+              {"key": "event", "type": "string", "value": "exception"},
+              {"key": "exception.type", "type": "string", "value": "BadRequestError"},
+              {"key": "exception.message", "type": "string", "value": "context length 140213 > 131072"}
+            ]}
+          ],
+          "processID": "p2",
+          "warnings": null,
+          "flags": 1
+        }
+      ],
+      "processes": {
+        "p1": {"serviceName": "demo-spring", "tags": []},
+        "p2": {"serviceName": "aichatter", "tags": [{"key": "telemetry.sdk.language", "type": "string", "value": "python"}]}
+      },
+      "warnings": null
+    }
+  ],
+  "total": 0,
+  "limit": 0,
+  "offset": 0,
+  "errors": null
+}
