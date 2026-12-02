@@ -56,6 +56,17 @@ button{font:inherit;color:inherit}
 .seg button:last-child{border-right:0}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .seg button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.blwrap{position:relative}
+.blbtn{cursor:pointer;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);padding:3px 10px;font-size:12px}
+.blbtn:hover,.blbtn[aria-expanded=true]{border-color:var(--mute)}
+.blbtn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.blpop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:540px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(16,20,24,.14)}
+.blrow{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:start}
+.blrow .bl{padding-top:2px}
+.blpop .grp{flex-direction:column;gap:4px}
+.blpop .seg{flex-wrap:nowrap}
+.blpop p{margin:0;font-size:12px}
+#blRange{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .bbar input[type=datetime-local]{font:12px var(--mono);border:1px solid var(--line);border-radius:6px;padding:1px 4px;background:var(--bg);color:var(--ink)}
 .grp{display:inline-flex;flex-wrap:wrap;gap:2px 10px}
 .grp label{display:inline-flex;gap:4px;align-items:center;white-space:nowrap;color:var(--ink)}

@@ -1366,8 +1366,16 @@ ROUTES.overview = async (r, token) => {
 /* ---------- 평소 기준 컨트롤 ---------- */
 const toLocalInput = us => { if (!us) return ''; const d = new Date(us / 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 let customOpen = false; // 「직접」 입력 칸이 열려 있는지. 유효한 기간이 들어오기 전까지는 이전 선택을 그대로 쓴다
+// 줄에 보이는 버튼 글자. 비교 묶음은 짧은 이름으로 줄인다
+const BL_SHORT = {route: '같은 경로', model: '같은 모델', file_ext: '같은 첨부 형식'};
+function blSummary() {
+  const per = BL.window !== 'custom' ? windowLabel(BL.window) : BL.from_us ? `${fmtShort(BL.from_us)} ~ ${fmtShort(BL.to_us)}` : '직접';
+  const grp = BL.groups.length ? BL.groups.map(k => BL_SHORT[k]).join('+') : '같은 구간';
+  return `평소: ${per} · ${grp} · ${fmtInt(BL.max)}건`;
+}
 function renderBaselineBar() {
   const custom = customOpen || BL.window === 'custom';
+  $('blBtnText').textContent = blSummary();
   $('blWin').innerHTML = BL_WINDOWS.map(([v, l]) => `<button type="button" data-w="${v}" aria-pressed="${BL.window === v}">${esc(l)}</button>`).join('')
     + `<button type="button" data-w="custom" aria-pressed="${custom}">직접</button>`;
   $('blRange').hidden = !custom;
@@ -1410,6 +1418,15 @@ $('blGroups').addEventListener('change', e => {
   BL.groups = BL_GROUPS.map(([k]) => k).filter(k => (k === c.dataset.g ? c.checked : BL.groups.includes(k)));
   applyBaseline();
 });
+// 버튼을 누르면 작은 창이 열린다. 바깥을 누르거나 Esc 로 닫는다. 값을 바꿔도 창은 열어 둔다(여러 개를 연달아 바꾸게)
+function blOpen(on) {
+  $('blPop').hidden = !on;
+  $('blBtn').setAttribute('aria-expanded', on);
+  if (on) ($('blPop').querySelector('#blWin button[aria-pressed=true]') || $('blPop').querySelector('button')).focus();
+}
+$('blBtn').addEventListener('click', () => blOpen($('blPop').hidden));
+document.addEventListener('mousedown', e => { if (!$('blPop').hidden && !e.target.closest('.blwrap')) blOpen(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('blPop').hidden) { blOpen(false); $('blBtn').focus(); } });
 renderBaselineBar();
 
 /* ---------- 시작 ---------- */
