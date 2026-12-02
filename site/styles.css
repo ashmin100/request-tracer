@@ -274,7 +274,7 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .r.on{background:var(--sel);border-left-color:var(--blue)}
 .r.hot .d{color:var(--redt);font-weight:600}
-.r.bad .nm>span:not(.g){color:var(--redt)}
+.r.bad .nm>span:not(.g):not(.k):not(.cr):not(.chip){color:var(--redt)}
 .nm{display:flex;align-items:center;gap:6px;overflow:hidden}
 .nm .g{flex:none;align-self:stretch;border-left:1px solid var(--line);margin-left:7px}
 .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
