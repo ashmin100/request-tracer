@@ -36,7 +36,7 @@ form, section {
   margin-bottom: 16px;
 }
 label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
-textarea, select {
+textarea, select, input[type="text"] {
   width: 100%;
   font: inherit;
   color: inherit;
@@ -64,3 +64,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 #status.error { color: var(--error); }
 #tools { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 #answer { white-space: pre-wrap; word-break: break-word; font: inherit; margin: 12px 0 0; min-height: 3em; }
+h2 { font-size: 18px; margin: 32px 0 4px; }
+label.gap { margin-top: 12px; }
+#pc-status.error { color: var(--error); }
+#pc-result { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; }
+#pc-result dt { color: var(--muted); }
+#pc-result dd { margin: 0; }

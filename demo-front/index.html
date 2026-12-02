@@ -54,7 +54,25 @@
       <ul id="tools"></ul>
       <pre id="answer"></pre>
     </section>
+
+    <h2>업로드 전 검사</h2>
+    <p class="hint">글을 올리기 전에 금지어와 개인정보가 들어 있는지 AI 서버가 검사한다.</p>
+    <form id="precheck-form">
+      <label for="pc-title">제목</label>
+      <input id="pc-title" type="text" value="분기 실적 정리 (대외비)">
+      <label for="pc-content" class="gap">본문</label>
+      <textarea id="pc-content" rows="4" required>담당자 연락처는 010-0000-0000 이고, 메일은 demo@example.com 이다.
+이 자료는 대외비이므로 외부에 공유하지 않는다.</textarea>
+      <div class="actions">
+        <button type="submit" id="pc-send">검사</button>
+      </div>
+    </form>
+    <section>
+      <div class="meta"><span id="pc-status">대기</span></div>
+      <dl id="pc-result"></dl>
+    </section>
   </main>
   <script src="app.js"></script>
+  <script src="precheck.js"></script>
 </body>
 </html>

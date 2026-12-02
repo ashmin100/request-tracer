@@ -27,6 +27,24 @@ public class DemoSettings {
         return env("AI_AUTHORIZATION", null);
     }
 
+    /** 채팅 요청의 skills 필드. DEMO_SKILLS="이름,이름" (비면 넣지 않는다) */
+    public java.util.List<String> skills() {
+        return java.util.Arrays.stream(env("DEMO_SKILLS", "").split(","))
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .toList();
+    }
+
+    /** 업로드 전 검사의 금지어 목록(쉼표 구분). */
+    public String blockWords() {
+        return env("DEMO_BLOCK_WORDS", "기밀,대외비");
+    }
+
+    /** 업로드 전 검사에서 걸리면 차단으로 볼지. */
+    public boolean precheckBlock() {
+        return Boolean.parseBoolean(env("DEMO_PRECHECK_BLOCK", "false"));
+    }
+
     public String model() {
         return env("AI_MODEL", "default");
     }

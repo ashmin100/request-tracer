@@ -149,6 +149,9 @@ public class ChatController {
         if (fileId != null) {
             body.put("file_id", List.of(fileId));
         }
+        if (!settings.skills().isEmpty()) {
+            body.put("skills", settings.skills());
+        }
         return body;
     }
 
