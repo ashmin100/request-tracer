@@ -58,11 +58,12 @@ def test_detail_has_query_answer_and_span_io():
     with client() as c:
         d = c.get(f"/api/traces/{R1}").json()
         assert (d["query"], d["answer"]) == ("안녕", "안녕하세요")
+        assert d["chatroom_id"] == "room-a"
         llm_span = next(s for s in d["spans"] if s["name"] == "chat qwen")
         assert llm_span["io"]["input"][0]["content"] == "안녕"
         assert next(s for s in d["spans"] if s["name"] == "POST /chat")["io"] is None
         h = c.get(f"/api/traces/{R4}").json()
-        assert (h["query"], h["answer"]) == (None, None)
+        assert (h["query"], h["answer"], h["chatroom_id"]) == (None, None, None)
 
 
 def test_list_query_preview_and_text_search():
@@ -85,8 +86,10 @@ def test_threads_list_and_one_thread():
         assert set(a) == {"chatroom_id", "requests", "first_us", "last_us", "total_ms", "tokens_in", "tokens_out",
                           "errors", "causes", "last_query_preview"}
         assert [r["chatroom_id"] for r in c.get("/api/threads", params={"q": "환율"}).json()] == ["room-b"]
-        one = c.get("/api/threads/room-a").json()
+        body = c.get("/api/threads/room-a").json()
+        assert body["chatroom_id"] == "room-a"
+        one = body["requests"]
         assert [r["trace_id"] for r in one] == [R1, R2]  # 시간순
         assert one[0]["query"] == "안녕" and one[1]["error"] is True
         assert len(one[1]["answer_preview"]) <= 200 and one[1]["tokens_in"] == 5000
-        assert c.get("/api/threads/no-such-room").json() == []
+        assert c.get("/api/threads/no-such-room").json() == {"chatroom_id": "no-such-room", "requests": []}

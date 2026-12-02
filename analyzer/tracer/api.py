@@ -146,6 +146,7 @@ class TraceDetail(BaseModel):
     prechecks: list[Precheck]
     skills_used: list[str]  # agent.run 의 app.skills.used, 없으면 구간들의 app.skill.name
     tokens: TraceTokens
+    chatroom_id: str | None  # app.chatroom.id(「이 대화 보기」 링크용)
     query: str | None  # 질문 원문(개발 서버에서만)
     answer: str | None  # 답변 원문(개발 서버에서만)
     baseline: BaselineInfo
@@ -217,6 +218,11 @@ class ThreadRequest(BaseModel):
     tokens_out: int
     causes: list[str]
     error: bool
+
+
+class Thread(BaseModel):
+    chatroom_id: str
+    requests: list[ThreadRequest]
 
 
 class CompareRequest(BaseModel):
@@ -492,7 +498,7 @@ def build_router() -> APIRouter:
             response.headers["Cache-Control"] = "no-store"
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
                            in_progress=t.in_progress, incomplete=t.incomplete, skills_used=skills_used(t),
-                           tokens=tokens_with_usual(t, b), query=query_of(t), answer=answer_of(t),
+                           tokens=tokens_with_usual(t, b), query=query_of(t), answer=answer_of(t), chatroom_id=chatroom_of(t),
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
@@ -582,21 +588,21 @@ def build_router() -> APIRouter:
             ))
         return sorted(out, key=lambda r: -r.last_us)
 
-    @r.get("/api/threads/{chatroom_id}", response_model=list[ThreadRequest])
+    @r.get("/api/threads/{chatroom_id}", response_model=Thread)
     async def thread(request: Request, chatroom_id: str, from_: FromQ = None, to: ToQ = None,
-                     bp: BaselineQ = DEFAULT_BASELINE) -> list[ThreadRequest]:
+                     bp: BaselineQ = DEFAULT_BASELINE) -> Thread:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
         ts = sorted((t for t in await a.search(start_us=start, end_us=end, limit=1000) if chatroom_of(t) == chatroom_id),
                     key=lambda t: t.start_us)
         causes = await a.causes_for(ts, bp)
-        return [ThreadRequest(
+        return Thread(chatroom_id=chatroom_id, requests=[ThreadRequest(
             trace_id=t.trace_id, started_us=t.start_us, query=query_of(t), answer_preview=preview(answer_of(t), 200),
             total_ms=a.total_ms(t), tokens_in=_tokens(t, "gen_ai.usage.input_tokens"),
             tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
             causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
             error=any(s.error for s in t.spans) and not is_cancelled(t),
-        ) for t in ts]
+        ) for t in ts])
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
