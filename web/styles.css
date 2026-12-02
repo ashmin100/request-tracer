@@ -430,3 +430,10 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .tcomp .tcl{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--mute)}
 .tcomp .tcl b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .tcomp .tcl .sw{width:10px;height:10px;border-radius:3px;vertical-align:-1px}
+
+/* 구간 상세: 패널은 화면 높이 안에서 스크롤, 긴 입력·출력 글은 칸 안에서 스크롤 */
+.side .pane{max-height:calc(100vh - 120px);overflow-y:auto;overscroll-behavior:contain}
+.side .pane .msg{max-height:260px;overflow-y:auto}
+.devd{border-top:1px solid var(--line);padding-top:8px}
+.devd summary{cursor:pointer;font-size:13px;color:var(--mute)}
+.devd[open] summary{margin-bottom:6px}

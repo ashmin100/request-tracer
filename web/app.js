@@ -739,9 +739,10 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       <div class="dist" id="spDist" hidden></div>
       ${kindHtml(s)}
       ${ioHtml(s, anyIo)}
-      <b style="font-size:13px">속성</b>
-      ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : '<p class="mute">속성 없음</p>'}
+      ${attrs.length || evs.length ? `<details class="devd"><summary>개발자용 세부 기록 ${esc(fmtInt(attrs.length + evs.length))}개 펼치기</summary>` : ''}
+      ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : ''}
       ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`+${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
+      ${attrs.length || evs.length ? '</details>' : ''}
 `;
     loadDist(s);
   };
