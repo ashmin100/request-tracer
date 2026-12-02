@@ -6,6 +6,7 @@ Jaeger 상태는 응답 헤더 X-Jaeger-Status(ok|down)와 /healthz 로 알린�
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
@@ -34,7 +35,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -167,6 +168,52 @@ class SpanStat(BaseModel):
     p90_ms: float
     error_ratio: float
     tps_p50: float | None
+
+
+class DistBin(BaseModel):
+    lo_ms: float
+    hi_ms: float
+    n: int
+
+
+class SpanDistribution(BaseModel):
+    name: str
+    count: int
+    p50_ms: float | None
+    p90_ms: float | None
+    min_ms: float | None
+    max_ms: float | None
+    bins: list[DistBin]
+    basis: str  # 무엇과 비교했는지 한 줄
+    note: str | None
+
+
+DIST_BINS = 20
+GROUP_LABELS = {"route": "같은 경로", "model": "같은 모델", "file_ext": "같은 형식"}
+
+
+def dist_bins(ds: list[float]) -> list[DistBin]:
+    """최댓값/최솟값이 20배를 넘으면 로그 간격, 아니면 같은 간격 20칸."""
+    lo, hi = min(ds), max(ds)
+    if hi == lo:
+        return [DistBin(lo_ms=round(lo, 1), hi_ms=round(hi, 1), n=len(ds))]
+    if lo > 0 and hi / lo > 20:
+        edges = [lo * (hi / lo) ** (i / DIST_BINS) for i in range(DIST_BINS + 1)]
+        pos = [math.log(v / lo) / math.log(hi / lo) for v in ds]
+    else:
+        edges = [lo + (hi - lo) * i / DIST_BINS for i in range(DIST_BINS + 1)]
+        pos = [(v - lo) / (hi - lo) for v in ds]
+    n = [0] * DIST_BINS
+    for p in pos:
+        n[min(int(p * DIST_BINS), DIST_BINS - 1)] += 1
+    return [DistBin(lo_ms=round(edges[i], 1), hi_ms=round(edges[i + 1], 1), n=n[i]) for i in range(DIST_BINS)]
+
+
+def window_label(bp: BaselineParams) -> str:
+    if bp.from_us is not None:
+        return "지정 기간"
+    h = bp.window_hours or DEFAULT_WINDOW_HOURS
+    return f"최근 {h // 24}일" if h > 24 and h % 24 == 0 else f"최근 {h}시간"
 
 
 class ServiceStat(BaseModel):
@@ -660,6 +707,44 @@ def build_router() -> APIRouter:
                                                       for s in spans) / len(spans), 4),
                                 tps_p50=round(percentile(tps, 0.5), 1) if tps else None))
         return sorted(out, key=lambda s: -s.count)
+
+    @r.get("/api/stats/spans/distribution", response_model=SpanDistribution)
+    async def span_distribution(request: Request, name: str, service: str | None = None, model: str | None = None,
+                                trace_id: Annotated[str | None, Query(description="보고 있는 요청: 비교 조건 값을 여기서 정하고 표본에서 뺀다")] = None,
+                                bp: BaselineQ = DEFAULT_BASELINE) -> SpanDistribution:
+        """같은 이름 구간의 시간 분포. 표본은 평소 값처럼 실패(오류·4xx/5xx)·진행 중·중단된 요청을 뺀다."""
+        a = an(request)
+        target: dict[str, str] = {}  # 비교 조건 중 값이 정해진 것만 적용한다
+        if trace_id is not None:
+            t = await _get(a, trace_id)
+            ref = min((s for s in t.spans if s.name == name), key=lambda s: s.start_us, default=None)
+            vals = span_group_values(ref, route_of(t)) if ref else {"route": route_of(t)}
+            target = {g: v for g in bp.group if (v := vals.get(g)) is not None}
+        if bp.from_us is not None:
+            start, end = bp.from_us, bp.to_us
+        else:
+            end = a.now_us()
+            start = end - (bp.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
+        ds = []
+        for t in await a.search(service=service, start_us=start, end_us=end, limit=bp.max_traces):
+            if t.in_progress or t.trace_id == trace_id or is_cancelled(t):
+                continue
+            route = route_of(t) if "route" in target else None
+            for s in t.spans:
+                if s.name != name or http_failed(s) or s.in_progress or s.incomplete or is_asgi_internal(s) \
+                        or (service and s.service != service) or (model and not (is_llm(s) and model_of(s) == model)):
+                    continue
+                vals = span_group_values(s, route)
+                if all(vals[g] == v for g, v in target.items()):
+                    ds.append(s.duration_us / 1000)
+        conds = [GROUP_LABELS[g] for g in GROUPS if g in target or (g == "model" and model)]
+        basis = " · ".join([window_label(bp), *conds, f"{len(ds)}건"])
+        if not ds:
+            return SpanDistribution(name=name, count=0, p50_ms=None, p90_ms=None, min_ms=None, max_ms=None, bins=[],
+                                    basis=basis, note="비교할 기록이 없습니다")
+        return SpanDistribution(name=name, count=len(ds), p50_ms=round(percentile(ds, 0.5), 1),
+                                p90_ms=round(percentile(ds, 0.9), 1), min_ms=round(min(ds), 1),
+                                max_ms=round(max(ds), 1), bins=dist_bins(ds), basis=basis, note=None)
 
     @r.get("/api/metrics/llm", response_model=list[MetricPoint])
     async def llm_metrics(request: Request, from_: FromQ = None, to: ToQ = None) -> list[MetricPoint]:
