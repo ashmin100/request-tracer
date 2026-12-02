@@ -7,16 +7,27 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from typing import Any
+
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from tracer.api import Analyzer, build_router
 from tracer.metrics import MetricsCollector
+from tracer.redact import redact_obj
 from tracer.store import JaegerTraceStore, TraceStore
 
 DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+class RedactingJSONResponse(JSONResponse):
+    """모든 API 응답을 내보내기 직전에 비밀 값을 지운다(Collector 를 거치지 않은 예전 데이터·로그 대비)."""
+
+    def render(self, content: Any) -> bytes:
+        return super().render(redact_obj(content))
 
 
 def create_app(store: TraceStore | None = None, web_dir: Path | None = None) -> FastAPI:
@@ -34,7 +45,7 @@ def create_app(store: TraceStore | None = None, web_dir: Path | None = None) -> 
         if hasattr(store, "aclose"):
             await store.aclose()
 
-    app = FastAPI(title="요청 추적기 분석 API", lifespan=lifespan)
+    app = FastAPI(title="요청 추적기 분석 API", lifespan=lifespan, default_response_class=RedactingJSONResponse)
     app.state.analyzer = Analyzer(store, collector)
     app.include_router(build_router())
     web = web_dir or Path(os.getenv("TRACER_WEB_DIR", DEFAULT_WEB_DIR))

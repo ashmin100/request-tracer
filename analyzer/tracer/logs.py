@@ -17,6 +17,8 @@ from typing import Iterator
 
 from pydantic import BaseModel
 
+from tracer.redact import redact_text
+
 MAX_LINES = 500
 MAX_LINE_CHARS = 500
 MAX_BYTES_PER_FILE = 64 * 1024 * 1024  # 파일당 읽는 상한(끝에서부터). 넘으면 truncated
@@ -28,17 +30,6 @@ _TS = re.compile(
     r"^\[?(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:[.,](\d{1,6}))?\s*(Z|[+-]\d{2}:?\d{2})?\]?"
 )
 _LEVEL = re.compile(r"(?<![A-Za-z])(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL)(?![A-Za-z])", re.I)
-_REDACT = [
-    re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+"),  # 이메일
-    re.compile(r"(?:\+82[ .-]?|\b0)1[016789][ .-]?\d{3,4}[ .-]?\d{4}\b"),  # 휴대전화
-    re.compile(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-4]\d{6}\b"),  # 주민등록번호
-    re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+"),  # JWT
-    re.compile(r"(?i)\bbearer\s+[\w.~+/=-]{8,}"),
-    re.compile(r"(?i)\b(?:sk|pk|rk|tvly|ghp|gho|ghs|glpat|xox[abpr])[-_][A-Za-z0-9_-]{16,}"
-               r"|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}"),  # API 키 모양
-    re.compile(r"(?i)\"(?:password|passwd|secret|token|api[_-]?key|access_token|authorization)\"\s*:\s*\"[^\"]*\""),
-    re.compile(r"(?i)\b(?:password|passwd|secret|token|api[_-]?key|access_token)\s*[=:]\s*[^\s,;&\"']+"),
-]
 
 
 class LogLine(BaseModel):
@@ -109,9 +100,7 @@ def check_files(files: list[str]) -> str | None:
 
 
 def redact_line(text: str) -> str:
-    for p in _REDACT:
-        text = p.sub("[REDACTED]", text)
-    return text
+    return redact_text(text)
 
 
 def parse_line(text: str) -> tuple[int | None, str | None]:
