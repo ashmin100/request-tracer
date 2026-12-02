@@ -76,16 +76,21 @@ def _finding(rule: dict[str, Any], path: str, lineno: int, line: str, start: int
 def line_rules(path: str, lineno: int, line: str, context: str, decode: bool = True) -> list[Finding]:
     """한 줄에 패턴 규칙을 건다. context: script | md_text | md_code | hook_command | mcp_command | config."""
     hits: dict[str, Finding] = {}
+    inner: list[Finding] = []
     for rule, pats in _compiled():
         applies = rule["applies_to"]
         if context not in applies and "any" not in applies:
+            continue
+        if "paths" in rule and not any(PurePosixPath(path).match(g) for g in rule["paths"]):
             continue
         if any(u in hits for u in rule.get("unless_same_line", [])):
             continue
         m = next((m for p in pats if (m := p.search(line))), None)
         if m:
             hits[rule["id"]] = _finding(rule, path, lineno, line, m.start(), m.end())
-    out = list(hits.values())
+            if "rescan_as" in rule:
+                inner += line_rules(path, lineno, m.group(1), rule["rescan_as"], decode=False)
+    out = list(hits.values()) + inner
     if decode and context != "md_text":
         out += _base64_rescan(path, lineno, line)
     return out

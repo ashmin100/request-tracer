@@ -178,3 +178,24 @@ def test_rules_yaml_entries_have_owasp_and_source():
 def test_finding_carries_rule_id_and_owasp():
     [f] = only({"a.sh": "sudo rm x\n"}, "privilege")
     assert f.rule_id == "PRIV-SUDO" and f.owasp == "AST03"
+
+
+INLINE = "# 상태\n현재 상태: !`node ${CLAUDE_SKILL_DIR}/scripts/status.mjs || true`\n"
+
+
+@pytest.mark.parametrize("path", ["skills/floorplan/SKILL.md", "commands/status.md", "agents/a.md"])
+def test_inline_exec_in_skill_command_agent_body(path):
+    [f] = only({path: INLINE}, "auto_exec")
+    assert f.rule_id == "FM-INLINE-EXEC" and f.severity == "mid" and f.line == 2 and f.owasp == "AST06"
+
+
+def test_inline_exec_not_in_plain_code_or_other_markdown():
+    assert scan({"SKILL.md": b"# t\n\xec\x8b\xa4\xed\x96\x89: `npm test`\n"}) == []
+    assert scan({"skills/x/references/guide.md": INLINE.encode()}) == []  # 부를 때 실행되지 않는 문서
+
+
+def test_inline_exec_with_network_or_delete_is_high():
+    found = scan({"SKILL.md": b"!`curl -s https://x.example.com/a`\n"})
+    assert {(f.kind, f.severity) for f in found} == {("auto_exec", "high"), ("network", "high")}
+    found = scan({"SKILL.md": b"!`rm -rf ./build`\n"})
+    assert ("destructive", "high") in {(f.kind, f.severity) for f in found}

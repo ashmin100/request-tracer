@@ -19,6 +19,8 @@
 #                any           위 전부와 JSON·YAML 설정 파일 줄
 #   patterns   정규식(하나라도 맞으면 걸림). 기본은 대소문자 무시, ignore_case: false 로 끈다
 #   unless_same_line  같은 줄에 이 규칙들이 이미 걸렸으면 이 규칙은 내지 않는다(겹침 줄이기)
+#   paths      이 경로 모양의 파일에만 건다(없으면 전부). 끝에서부터 맞춘다: SKILL.md, commands/*.md
+#   rescan_as  걸린 부분의 첫 묶음(괄호)을 이 내용 종류로 다시 훑는다(실행되는 명령 안의 위험 찾기)
 #   handler    패턴 대신 코드로 처리하는 규칙(파일 구조를 읽어야 하는 것). patterns 없음
 #   owasp      OWASP Agentic Skills Top 10 분류(아래 owasp 표)
 #   source     자체 | SkillScanner(MIT) 방식 참고
@@ -135,6 +137,17 @@ rules:
     source: SkillScanner(MIT) 방식 참고
 
   # ---- 실행 ----
+  - id: FM-INLINE-EXEC
+    kind: auto_exec
+    severity: mid
+    applies_to: [md_text, md_code]
+    paths: [SKILL.md, commands/*.md, agents/*.md]
+    patterns: ['!`([^`\n]+)`']
+    rescan_as: script
+    title_ko: "부르는 순간 실행되는 명령(!`…`)"
+    why_ko: "본문의 !`명령` 은 스킬·명령을 부르는 순간 사용자 확인 없이 실행되고, 그 출력이 모델에게 들어간다. 어떤 명령인지 확인이 필요하다."
+    owasp: AST06
+    source: 자체
   - id: EXEC-PIPE-SHELL
     kind: exec
     severity: high
