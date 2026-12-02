@@ -13,9 +13,10 @@
 :root{
   --bg:#ffffff; --ink:#151a22; --sub:#545e6c; --line:#e3e7ec; --panel:#f4f6f9;
   --llm:#1f63f0; --tool:#0f9a5a; --store:#d99a00; --parse:#7a4dff; --http:#8b95a3; --cause:#e2302a;
+  --causet:#b3231d; --okt:#0b7a47;
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0f1319;--ink:#e8ecf1;--sub:#a3adba;--line:#262d37;--panel:#161c24}
+  :root{--bg:#0f1319;--ink:#e8ecf1;--sub:#a3adba;--line:#262d37;--panel:#161c24;--causet:#ff8f89;--okt:#4fd394}
 }
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
@@ -46,15 +47,15 @@ a{color:inherit}
 
 /* 단계: 왼쪽 단계 목록 + 오른쪽 내용 */
 .tour{display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px;padding:64px 0}
-.rail{position:sticky;top:24px;align-self:start;margin:0;padding:0;list-style:none;counter-reset:s}
+.rail{position:sticky;top:76px;align-self:start;margin:0;padding:0;list-style:none;counter-reset:s}
 .rail li{counter-increment:s}
 .rail a{display:flex;gap:12px;padding:9px 12px;border-radius:8px;text-decoration:none;color:var(--sub);font-size:15px;line-height:1.4}
 .rail a::before{content:counter(s);font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--sub);padding-top:1px;min-width:1.2em}
 .rail a:hover{background:var(--panel);color:var(--ink)}
 .rail a.on{background:var(--panel);color:var(--ink);font-weight:500}
 .rail a.on::before{color:var(--llm)}
-.rail a:focus-visible,.btn:focus-visible{outline:2px solid var(--llm);outline-offset:2px}
-.step{padding-bottom:72px;margin-bottom:72px;border-bottom:1px solid var(--line);scroll-margin-top:24px}
+.rail a:focus-visible,.btn:focus-visible,.subnav-links a:focus-visible,summary:focus-visible{outline:2px solid var(--llm);outline-offset:2px}
+.step{padding-bottom:72px;margin-bottom:72px;border-bottom:1px solid var(--line);scroll-margin-top:76px}
 .step:last-child{border-bottom:0;margin-bottom:0}
 .step h2{font-size:clamp(26px,3vw,34px);line-height:1.25;letter-spacing:-.01em;margin:0 0 12px}
 .step .lead{color:var(--sub);margin:0 0 24px;max-width:40em}
@@ -69,6 +70,52 @@ a{color:inherit}
 .look code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .note{margin:20px 0 0;color:var(--sub);font-size:14px;max-width:44em}
 
+/* 위쪽 바로가기 */
+.subnav{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
+.subnav .wrap{display:flex;align-items:center;gap:20px;min-height:52px}
+.subnav .wrap>b{font-size:15px;font-weight:500;white-space:nowrap}
+.subnav-links{display:flex;gap:2px;margin:0;padding:0;list-style:none;overflow-x:auto;scrollbar-width:none}
+.subnav-links a{display:block;padding:6px 10px;border-radius:6px;color:var(--sub);font-size:14px;line-height:1.4;text-decoration:none;white-space:nowrap}
+.subnav-links a:hover{background:var(--panel);color:var(--ink)}
+
+/* 단계 뒤: 직접 눌러 보기, 검증, 찾은 것, 동작 원리, 웹 서버 연결 */
+.part{border-top:1px solid var(--line);padding:64px 0;scroll-margin-top:52px}
+.part h2{font-size:clamp(26px,3vw,34px);line-height:1.25;letter-spacing:-.01em;margin:0 0 12px;max-width:26em}
+.part .lead{color:var(--sub);margin:0 0 28px;max-width:44em}
+.part h3{font-size:17px;line-height:1.4;margin:0 0 6px}
+.part code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.86em;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+.cols{display:grid;gap:16px;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));margin-top:16px}
+.box{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--panel)}
+.box p{margin:0;font-size:15px}
+.try{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px 48px;align-items:start;padding:36px 40px;border:1px solid var(--line);border-left:4px solid var(--llm);border-radius:0 14px 14px 0;background:var(--panel)}
+.try .look{margin:0}
+.btn{display:inline-block;padding:14px 26px;border-radius:10px;background:var(--llm);color:#fff;font-size:18px;font-weight:500;text-decoration:none}
+.btn:hover{background:#1a55d0}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 40px;margin:0 0 36px;padding:0;list-style:none}
+.facts b{display:block;font-size:30px;line-height:1.25;letter-spacing:-.01em}
+.facts span{display:block;color:var(--sub);font-size:15px;line-height:1.55}
+.sws{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.sw{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.5}
+.sw b{font-size:15px;line-height:1.35}
+.sw .t{color:var(--sub)}
+.sw .got{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.sw.base{background:var(--panel)}
+.rid{display:inline-block;font:500 12px/1 "IBM Plex Mono",ui-monospace,monospace;padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--cause) 13%,transparent);color:var(--causet);margin:2px 4px 2px 0;white-space:nowrap}
+.rid.other{background:color-mix(in srgb,var(--http) 18%,transparent);color:var(--sub)}
+.ok{color:var(--okt);font-weight:500}
+.find{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.fstep{font-size:15px;padding:6px 0 6px 12px;border-left:3px solid var(--c);margin-top:10px}
+.fstep small{display:block;font-size:13px;color:var(--sub)}
+.fig{margin:8px 0 24px}
+.fig svg{display:block;width:100%;min-width:900px;height:auto;font-family:"IBM Plex Sans KR",system-ui,sans-serif}
+.scroll{overflow-x:auto}
+.part table{border-collapse:collapse;width:100%;font-size:15px}
+.part th,.part td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.part th{font-size:13px;color:var(--sub);font-weight:500;white-space:nowrap}
+details{margin-top:20px}
+summary{cursor:pointer;color:var(--sub);font-size:15px}
+summary:hover{color:var(--ink)}
+
 /* 마지막: 구조와 지키는 것 */
 .closing{border-top:1px solid var(--line);padding:64px 0 80px}
 .closing h2{font-size:clamp(26px,3vw,34px);margin:0 0 20px}
@@ -82,10 +129,33 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
   .tour{grid-template-columns:1fr;gap:28px}
   .rail{position:static;display:flex;flex-wrap:wrap;gap:4px}
   .row{grid-template-columns:minmax(0,40%) minmax(0,1fr) 56px;font-size:13px}
+  .subnav .wrap>b{display:none}
+  .try{grid-template-columns:1fr;padding:24px 20px}
+  .cols,.find,.facts{grid-template-columns:1fr}
+  .part table{font-size:14px}
+  .part th,.part td{padding:8px 6px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+  .stack td{display:block;border:0;padding:3px 0}
+  .stack td::before{content:attr(data-l);display:block;color:var(--sub);font-size:13px}
 }
+@media (max-width:1000px){.sws{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
+
+<nav class="subnav" aria-label="이 페이지 안 바로가기">
+  <div class="wrap">
+    <b>사내 요청 추적기</b>
+    <ul class="subnav-links">
+      <li><a href="#s1">단계</a></li>
+      <li><a href="#try">직접 눌러 보기</a></li>
+      <li><a href="#verify">검증</a></li>
+      <li><a href="#how">동작 원리</a></li>
+      <li><a href="#spring">웹 서버 연결</a></li>
+    </ul>
+  </div>
+</nav>
 
 <header class="hero">
   <div class="wrap">
@@ -188,14 +258,246 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       <ul class="look">
         <li style="--c:var(--cause)">확인 없이 실행되는 것을 맨 위에: 허용 도구에 든 <code>Bash</code>, 훅, MCP 서버, 스킬 본문의 <code>!`명령`</code></li>
         <li>외부로 보내기, 비밀 값 읽기, 삭제, 숨기거나 인코딩한 내용, 모델에게 지시하는 듯한 문장</li>
-        <li>찾은 항목마다 OWASP Agentic Skills Top 10 의 어느 위험에 해당하는지 붙입니다</li>
-        <li>같은 점검을 Claude Code 안에서 <code>/skill-check</code> 스킬로도 합니다. 읽기 도구(Read, Grep, Glob, WebFetch)만 쓰고, 점검하는 코드는 실행하지 않습니다. 웹 메뉴와 스킬은 같은 규칙 파일로 검사합니다</li>
-        <li>업무별·인기 추천: skills.sh, mcp.so, Anthropic 공식 저장소에서 모은 82개(2026-12-02 기준). 설치 수는 여러 AI 에이전트를 합친 값입니다</li>
+        <li>찾은 항목마다 OWASP Agentic Skills Top 10 의 어느 위험(AST01-AST10)에 해당하는지 붙입니다</li>
+        <li>같은 점검을 Claude Code 안에서 <code>/skill-check</code> 스킬로도 합니다. 읽기 도구(Read, Grep, Glob, WebFetch)만 쓰고, 점검하는 코드는 실행하지 않습니다. 웹 메뉴와 스킬은 같은 규칙 파일(규칙 29개)로 검사합니다</li>
+        <li>업무별·인기 추천: skills.sh, mcp.so, Anthropic 공식 저장소에서 모은 82개(2026-12-02 기준)를 문서 작성, 코드 리뷰·품질, 테스트, 데이터 분석, 보안 등 10개 분류로 나눕니다. 설치 수는 여러 AI 에이전트를 합친 값입니다. SkillsMP 는 자동으로 읽는 것을 막고 있어 넣지 않았습니다</li>
       </ul>
-      <p class="note">설치를 고민하는 사람이 스스로 확인하는 도구입니다. 점검한 파일 내용은 검사가 끝나면 버리고, 요청 추적 기록과 잇지 않습니다. 패턴으로 찾는 검사라 문장을 바꿔 쓴 지시는 놓칠 수 있고, 찾은 것이 없다고 안전하다는 뜻은 아닙니다. 검사 방식 일부는 SkillScanner(MIT)를 참고했고, 분류는 OWASP Agentic Skills Top 10 을 따릅니다.</p>
+      <p class="note">설치를 고민하는 사람이 스스로 확인하는 도구입니다. 점검한 파일 내용은 검사가 끝나면 버리고, 요청 추적 기록과 잇지 않습니다. 패턴으로 찾는 검사라 문장을 바꿔 쓴 지시는 놓칠 수 있고, 찾은 것이 없다고 안전하다는 뜻은 아닙니다. 숨긴 문자열을 풀어 다시 검사하는 등 검사 방식 일부는 SkillScanner(MIT)를 참고했고, 분류는 OWASP Agentic Skills Top 10 을 따릅니다.</p>
     </section>
   </div>
 </main>
+
+<section class="part" id="try">
+  <div class="wrap">
+    <div class="try">
+      <div>
+        <h2>분석 화면을 직접 눌러 봅니다</h2>
+        <p class="lead">실제 분석 화면을 2026-12-02 개발 서버에서 찍은 요청 기록으로 그대로 눌러 볼 수 있습니다.</p>
+        <a class="btn" href="demo/">분석 화면 열기</a>
+      </div>
+      <div>
+        <h3>눌러 볼 곳</h3>
+        <ul class="look">
+          <li style="--c:var(--cause)">요청 한 건을 열고 원인 카드를 누르면 원인이 된 구간으로 이동합니다</li>
+          <li style="--c:var(--llm)">대화처럼 보기: 질문, 모델, 도구 호출, 도구 결과, 답을 일어난 순서대로 읽습니다</li>
+          <li style="--c:var(--store)">데이터 보안: 업로드 전 사전 검사에서 걸린 내용과 건수</li>
+          <li style="--c:var(--tool)">스킬 점검과 업무별 추천 목록</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="verify">
+  <div class="wrap">
+    <h2>일부러 만든 지연과 실패 9종에서 모두 기대한 원인을 찾았습니다</h2>
+    <p class="lead">재현 스위치는 원인 하나에 해당하는 상황을 일부러 만드는 설정입니다. 스위치를 켜고 시연용 웹 서버를 거쳐 실제 AI 서버로 한 건씩 보낸 뒤, 요청이 끝나면 분석 기능이 기대한 원인을 냈는지 대조했습니다. 개발 컨테이너 1대, 사내 모델 호출, 스위치당 1건, 요청 사이 20초 간격입니다.</p>
+    <ul class="facts">
+      <li><b>9종 모두</b><span>재현 스위치마다 기대한 원인을 찾았습니다. 스위치 없는 기준 요청을 포함해 10건입니다</span></li>
+      <li><b class="num">576개</b><span>자동 테스트: 분석 403, 계측 102, AI 서버 연결 71</span></li>
+      <li><b class="num">233개</b><span>화면 시험, 자동 테스트와 별도</span></li>
+    </ul>
+    <ul class="sws">
+      <li class="sw base"><b>스위치 없음(기준 요청)</b><span class="t">전체 7초</span><span>기대: 없음(비교용)</span><span class="got">찾은 원인<br><span class="rid other">R10</span></span></li>
+      <li class="sw"><b>느린 모델</b><span class="t">전체 20초</span><span>기대: <span class="rid">R1</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R1</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>저장 대기</b><span class="t">전체 22초</span><span>기대: <span class="rid">R2</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R2</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>대기열</b><span class="t">전체 28초</span><span>기대: <span class="rid">R3</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R3</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>큰 파일 변환</b><span class="t">전체 24초</span><span>기대: <span class="rid">R4</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R4</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>답 붙잡기</b><span class="t">전체 9초</span><span>기대: <span class="rid">R5</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R5</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>답 되돌림</b><span class="t">전체 22초</span><span>기대: <span class="rid">R6</span></span><span class="got">찾은 원인<br><span class="rid">R6</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>표 분석 도구 반복 실패</b><span class="t">전체 28초</span><span>기대: <span class="rid">R8</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid">R8</span><span class="rid other">R10</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>느린 DB 쿼리</b><span class="t">전체 2초</span><span>기대: <span class="rid">C1</span></span><span class="got">찾은 원인<br><span class="rid">C1</span> <span class="ok">찾음</span></span></li>
+      <li class="sw"><b>첫 토큰 없음</b><span class="t">전체 130초</span><span>기대: <span class="rid">R7</span></span><span class="got">찾은 원인<br><span class="rid other">C3</span><span class="rid other">C4</span><span class="rid">R7</span> <span class="ok">찾음</span></span></li>
+    </ul>
+    <p class="note">R1, C3 같은 기호는 원인 규칙 번호이고, 조건은 아래 표에 있습니다. 회색 기호는 기대한 원인과 함께 찾은 다른 원인입니다. 표 분석 도구 반복 실패 스위치는 도구가 실패하기 전에 4초를 쓰게 했고, 이 4초는 재현용으로 정한 값입니다. 이 요청에서 모델은 실패한 표 분석 도구를 다른 표 도구로 바꿔 다시 불렀고, 도구 반복 실패 규칙(R8)은 도구 이름을 가리지 않고 한 요청 안의 도구 실패를 합쳐 셉니다(3번 실패, 12.0초, 요청의 43%).</p>
+    <details><summary>원인 규칙 15개 조건 보기 (AI 서버 11개, 공통 4개)</summary>
+      <div class="scroll"><table class="stack"><thead><tr><th>번호</th><th>겪은 일</th><th>걸리는 조건</th><th>위험도</th></tr></thead><tbody>
+        <tr><td data-l="번호"><span class="rid">R1</span></td><td data-l="겪은 일">같은 입력인데 61.7초 vs 41.8초(생성 속도 49 tok/s, 평소 77-90)</td><td data-l="걸리는 조건">출력 50토큰 이상인 LLM 호출의 초당 토큰이 같은 모델 평소의 70% 미만</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R2</span></td><td data-l="겪은 일">같은 입력인데 63.6초 vs 24.5초(사용량 저장 15초 대기)</td><td data-l="걸리는 조건">도구 안 마지막 LLM 끝 → 도구 끝 빈 시간 2초 이상, 그 사이 ES 쓰기</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R3</span></td><td data-l="겪은 일">동시 요약 5개 중 작은 것이 19초</td><td data-l="걸리는 조건">첫 토큰 시간이 입력 크기 기준 예상의 3배 이상 + 같은 시각 대기 요청 있음</td><td data-l="위험도">중간</td></tr>
+        <tr><td data-l="번호"><span class="rid">R4</span></td><td data-l="겪은 일">파일 읽기 하나가 12-15초(24.9MB pptx)</td><td data-l="걸리는 조건">파싱이 MB 당 평소의 3배 이상 또는 10초 이상</td><td data-l="위험도">중간</td></tr>
+        <tr><td data-l="번호"><span class="rid">R5</span></td><td data-l="겪은 일">답 첫 글자가 늦게 보임</td><td data-l="걸리는 조건">마지막 메인 LLM 끝 → 사용자 첫 조각 1초 이상. AI 서버 쪽 이벤트만 사용</td><td data-l="위험도">중간</td></tr>
+        <tr><td data-l="번호"><span class="rid">R6</span></td><td data-l="겪은 일">이미지 질문이 2배 느림(답을 2번 되돌림)</td><td data-l="걸리는 조건">답 되돌림 이벤트가 1개 이상. 늘어난 시간 표시</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R7</span></td><td data-l="겪은 일">120초 동안 응답 없음</td><td data-l="걸리는 조건">LLM 호출이 첫 토큰 없이 타임아웃. 입력 이미지는 근거로만</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R8</span></td><td data-l="겪은 일">엑셀 요약이 3분 넘게(표 도구 3번 실패)</td><td data-l="걸리는 조건">한 요청의 도구 실패 2번 이상 + 실패 시간 합이 요청의 30% 이상. 도구 이름을 가리지 않고 합쳐 셈</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R9</span></td><td data-l="겪은 일">모델 한도 초과 오류</td><td data-l="걸리는 조건">context length 오류 + 직전 도구 결과 크기</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">R10</span></td><td data-l="겪은 일">에이전트 준비 27초</td><td data-l="걸리는 조건">준비 구간이 같은 서비스 평소 중앙값의 5배 이상</td><td data-l="위험도">중간</td></tr>
+        <tr><td data-l="번호"><span class="rid">R11</span></td><td data-l="겪은 일">파일 업로드 404 인데 "만들었다"고 답함</td><td data-l="걸리는 조건">도구는 정상 종료인데, 오류를 결과로 바꾼 이벤트가 있거나 그 아래 호출(파일·ES·HTTP)이 오류로 끝남</td><td data-l="위험도">높음</td></tr>
+        <tr><td data-l="번호"><span class="rid">C1</span></td><td data-l="겪은 일">느린 DB 쿼리</td><td data-l="걸리는 조건">500ms 이상, 또는 100ms 이상이면서 평소의 5배 이상</td><td data-l="위험도">중간</td></tr>
+        <tr><td data-l="번호"><span class="rid">C2</span></td><td data-l="겪은 일">외부 호출 대기</td><td data-l="걸리는 조건">추적되지 않는 곳으로 나간 HTTP 호출이 부모 구간 시간의 50% 이상</td><td data-l="위험도">낮음</td></tr>
+        <tr><td data-l="번호"><span class="rid">C3</span></td><td data-l="겪은 일">평소보다 느림</td><td data-l="걸리는 조건">같은 이름 구간 평소 중앙값의 3배 이상, 표본 5개 이상일 때만</td><td data-l="위험도">낮음</td></tr>
+        <tr><td data-l="번호"><span class="rid">C4</span></td><td data-l="겪은 일">오류 연쇄</td><td data-l="걸리는 조건">자식 구간 오류가 부모 오류로 이어진 경로. 처음 난 오류에 붙임</td><td data-l="위험도">높음</td></tr>
+      </tbody></table></div>
+    </details>
+  </div>
+</section>
+
+<section class="part" id="found">
+  <div class="wrap">
+    <h2>실제 요청 기록에서 실패 원인을 짚은 세 건</h2>
+    <p class="lead">개발 환경에서 보낸 실제 요청의 기록입니다. 앞의 두 건은 요청이 정상으로 끝나 응답만 봐서는 실패가 드러나지 않습니다.</p>
+    <div class="find">
+      <div class="box">
+        <h3>파일을 못 올렸는데 "만들었다"고 답함</h3>
+        <div class="fstep" style="--c:var(--http)"><small>겉으로 보인 것</small>발표 자료를 만들어 달라는 요청에 "완성했습니다"로 답함</div>
+        <div class="fstep" style="--c:var(--store)"><small>기록에서 찾은 것</small>도구 안의 파일 업로드가 HTTP 404 로 끝났는데 도구는 정상 종료</div>
+        <div class="fstep" style="--c:var(--cause)"><small>원인</small><span class="rid">R11</span>도구가 실패를 숨김</div>
+      </div>
+      <div class="box">
+        <h3>재정렬 서버 연결 거부인데 요청은 200</h3>
+        <div class="fstep" style="--c:var(--http)"><small>겉으로 보인 것</small>문서함 질문에 정상 응답(200)</div>
+        <div class="fstep" style="--c:var(--store)"><small>기록에서 찾은 것</small>재정렬 구간 아래 HTTP 호출이 실패로 남았고, 재정렬 점수는 기록되지 않음</div>
+        <div class="fstep" style="--c:var(--cause)"><small>원인</small>재정렬 서버 연결 거부</div>
+      </div>
+      <div class="box">
+        <h3>표 분석 도구의 TypeError</h3>
+        <div class="fstep" style="--c:var(--store)"><small>기록에서 찾은 것</small>표 분석 도구 구간이 TypeError 로 끝남. 구간에 남은 오류 메시지로 원인을 찾음</div>
+        <div class="fstep" style="--c:var(--cause)"><small>원인</small>시연 웹 서버가 사내 모델 주소 필드를 보내지 않음(실제 웹 서버는 보냄)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="how">
+  <div class="wrap">
+    <h2>구간 기록이 모여 원인이 붙기까지</h2>
+    <p class="lead">요청 하나가 끝날 때까지 서버들이 구간 기록을 남기고, 그 기록을 사내 저장소에 모은 뒤, 화면을 열 때 계산합니다. 미리 계산해 쌓아 두는 값은 없습니다.</p>
+
+    <figure class="fig scroll">
+      <svg viewBox="0 0 1200 230" role="img" aria-label="요청이 기록되어 화면에 보이기까지의 흐름">
+        <defs><marker id="howA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--sub)"/></marker></defs>
+        <g font-size="15">
+          <rect x="10" y="40" width="170" height="92" rx="10" fill="var(--panel)" stroke="var(--http)"/>
+          <text x="26" y="70" font-weight="700" fill="var(--ink)">1. 번호 붙이기</text>
+          <text x="26" y="96" font-size="13" fill="var(--sub)">브라우저 → 웹 서버</text>
+          <text x="26" y="116" font-size="13" fill="var(--sub)">→ AI 서버 (traceparent)</text>
+
+          <rect x="210" y="40" width="190" height="92" rx="10" fill="var(--panel)" stroke="var(--tool)" stroke-width="2"/>
+          <text x="226" y="70" font-weight="700" fill="var(--ink)">2. 구간 만들기</text>
+          <text x="226" y="96" font-size="13" fill="var(--sub)">시작·끝 시각, 토큰,</text>
+          <text x="226" y="116" font-size="13" fill="var(--sub)">도구 결과, 오류</text>
+
+          <rect x="430" y="40" width="180" height="92" rx="10" fill="var(--panel)" stroke="var(--http)"/>
+          <text x="446" y="70" font-weight="700" fill="var(--ink)">3. 대기열 → 전송</text>
+          <text x="446" y="96" font-size="13" fill="var(--sub)">요청은 넣기만 하고</text>
+          <text x="446" y="116" font-size="13" fill="var(--sub)">2초마다 따로 보냄</text>
+
+          <rect x="640" y="40" width="170" height="92" rx="10" fill="var(--panel)" stroke="var(--llm)" stroke-width="2"/>
+          <text x="656" y="70" font-weight="700" fill="var(--ink)">4. Collector</text>
+          <text x="656" y="96" font-size="13" fill="var(--sub)">비밀 값 지우고</text>
+          <text x="656" y="116" font-size="13" fill="var(--sub)">[REDACTED] 로 표시</text>
+
+          <rect x="840" y="40" width="140" height="92" rx="10" fill="var(--panel)" stroke="var(--llm)"/>
+          <text x="856" y="70" font-weight="700" fill="var(--ink)">5. Jaeger</text>
+          <text x="856" y="96" font-size="13" fill="var(--sub)">추적 저장·조회</text>
+          <text x="856" y="116" font-size="13" fill="var(--sub)">(사내)</text>
+
+          <rect x="1010" y="40" width="180" height="92" rx="10" fill="var(--ink)"/>
+          <text x="1026" y="70" font-weight="700" fill="var(--bg)">6. 열 때 계산</text>
+          <text x="1026" y="96" font-size="13" fill="var(--bg)" opacity=".8">트리·토큰·원인 규칙</text>
+          <text x="1026" y="116" font-size="13" fill="var(--bg)" opacity=".8">평소 기준 비교</text>
+        </g>
+        <g stroke="var(--sub)" stroke-width="2" fill="none" marker-end="url(#howA)">
+          <line x1="182" y1="86" x2="206" y2="86"/><line x1="402" y1="86" x2="426" y2="86"/>
+          <line x1="612" y1="86" x2="636" y2="86"/><line x1="812" y1="86" x2="836" y2="86"/>
+          <line x1="982" y1="86" x2="1006" y2="86"/>
+          <path d="M1100 210 L1100 140" stroke-dasharray="5 5"/>
+        </g>
+        <text x="1090" y="200" text-anchor="end" font-size="13" fill="var(--sub)">서버 로그 파일</text>
+        <text x="1090" y="218" text-anchor="end" font-size="13" fill="var(--sub)">(요청 번호로 그때그때)</text>
+        <text x="210" y="160" font-size="13" fill="var(--sub)">기존 서비스가 기다리는 것은 2·3 의 "대기열에 넣기"까지입니다. 요청당 +1.1-1.6ms (가짜 모델로 60회 측정)</text>
+      </svg>
+    </figure>
+
+    <div class="cols">
+      <div class="box">
+        <h3>1. 요청에 번호를 붙여 넘깁니다</h3>
+        <p>브라우저가 요청에 추적 번호(W3C <code>traceparent</code> 헤더)를 붙입니다. 웹 서버는 OpenTelemetry Java agent 가 이 번호를 받아 AI 서버 호출에 그대로 실어 보냅니다. 그래서 세 서버가 남긴 구간이 한 요청으로 묶입니다.</p>
+      </div>
+      <div class="box">
+        <h3>2. AI 서버는 세 가지 방법으로 구간을 만듭니다</h3>
+        <p><b>채팅</b>: 기존 서비스가 원래 쓰는 LangGraph <code>astream_events</code> 흐름을 같이 읽습니다. 모델·도구를 다시 부르지 않습니다. <b>채팅 밖 경로</b>(문서함 챗, 제목·기억 생성, 딥 리서치, 업로드·학습): 모델 생성 함수에 LangChain 콜백을 붙입니다. <b>LangChain 밖의 일</b>(파일 받기, 변환, ES 저장·검색, 재정렬): 그 코드 줄을 감싸는 작은 기록 장치를 붙입니다.</p>
+      </div>
+    </div>
+
+    <details><summary>구간에 붙는 값과 출처 (표로 보기)</summary>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>화면에 보이는 것</th><th>어디서 오나</th></tr></thead>
+        <tbody>
+          <tr><td data-l="보이는 것">구간 시간</td><td data-l="출처">구간의 시작·끝 시각 차이</td></tr>
+          <tr><td data-l="보이는 것">부모·자식(트리)</td><td data-l="출처">이벤트마다 오는 실행 번호와 부모 실행 번호</td></tr>
+          <tr><td data-l="보이는 것">토큰(입력·출력·캐시·추론)</td><td data-l="출처">모델 응답에 딸려 오는 사용량 정보(<code>usage_metadata</code>)</td></tr>
+          <tr><td data-l="보이는 것">첫 토큰까지 시간, 생성 속도</td><td data-l="출처">스트리밍 첫 조각이 도착한 시각, 출력 토큰 수 ÷ 생성 시간</td></tr>
+          <tr><td data-l="보이는 것">도구 성공·실패, 숨긴 실패</td><td data-l="출처">도구 끝 이벤트의 결과·예외, 오류를 결과로 바꿔 넘긴 곳에 남긴 이벤트</td></tr>
+          <tr><td data-l="보이는 것">실제로 쓴 스킬</td><td data-l="출처">도구 호출 인자(스킬 파일 경로 등)로 판정한 스킬 이름. 목록에 고른 것이 아니라 실제로 쓴 것만</td></tr>
+          <tr><td data-l="보이는 것">입력·출력 원문, 찾은 문서</td><td data-l="출처">원문 기록을 켰을 때만(개발 서버). 상한 20,000자, 문서는 앞 10건·본문 앞 80자</td></tr>
+          <tr><td data-l="보이는 것">같은 시각 모델 서버 처리 중·대기</td><td data-l="출처">모델 서버 지표 주소(<code>VLLM_METRICS_URL</code>)가 있으면 5초마다 읽은 값, 없으면 추적 기록의 동시 모델 호출 수로 어림(시작→첫 토큰 = 대기, 첫 토큰→끝 = 처리 중). 어림값은 추적기가 붙은 서버의 요청만 셉니다</td></tr>
+          <tr><td data-l="보이는 것">파일 형식·크기, ES 대상·결과 수</td><td data-l="출처">감싼 코드 줄이 넘겨 주는 값(인덱스 이름 원문은 남기지 않음)</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+
+    <div class="cols" style="--n:3">
+      <div class="box">
+        <h3>3. 기존 서비스를 기다리게 하지 않습니다</h3>
+        <p>구간이 끝나면 메모리 대기열에 넣기만 합니다. 별도 스레드가 2초마다 묶어서 Collector 로 보냅니다(<code>BatchSpanProcessor</code>). 대기열이 가득 차면 기록을 버리고 요청은 그대로 진행합니다.</p>
+      </div>
+      <div class="box">
+        <h3>4. 저장 전에 비밀 값을 지웁니다</h3>
+        <p>Collector 가 password·token·api_key·authorization 같은 키 이름의 값을 JSON·헤더·이름=값 모양 모두에서 <code>[REDACTED]</code> 로 바꾼 뒤 Jaeger 에 넣습니다. 분석 API 도 응답을 내보내기 전에 한 번 더 지웁니다.</p>
+      </div>
+      <div class="box">
+        <h3>5. 화면을 열 때 계산합니다</h3>
+        <p>요청을 열면 분석 API 가 Jaeger 에서 그 추적 번호의 구간을 모두 받아 트리를 만들고, 토큰을 합치고, 원인 규칙을 돌립니다. 「평소」 값은 보는 사람이 고른 기간·묶음의 다른 요청 기록을 같은 자리에서 읽어 비교한 값입니다. 표본이 5건보다 적으면 묶음 조건을 하나씩 풀고, 실제로 쓴 기준을 카드에 적습니다.</p>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="box">
+        <h3>6. 아직 끝나지 않은 구간도 보입니다</h3>
+        <p>OpenTelemetry 는 끝난 구간만 내보냅니다. 그래서 오래 걸리는 구간(모델 호출, 도구, 파일 변환 등)이 열리는 순간 같은 자리에 길이 0 에 가까운 표시 구간(<code>span.started</code>)을 바로 내보냅니다. 화면은 이 표시로 "모델 호출 중, 42초째"를 그리고, 진짜 구간이 도착하면 표시를 숨깁니다.</p>
+      </div>
+      <div class="box">
+        <h3>7. 로그는 저장하지 않고 그때그때 찾습니다</h3>
+        <p>AI 서버가 요청마다 쓰는 요청 번호를 구간에도 남깁니다(<code>app.request.id</code>). 로그 탭을 열면 서버 로그 파일을 끝에서부터 읽어 그 번호가 찍힌 줄만 보여 줍니다. 로그를 따로 모아 두지 않으니 중복 저장이 없고, 줄마다 비밀 값을 지우고 500자로 자릅니다. 지난 날짜는 보관 폴더에서 ±1일만 찾습니다.</p>
+      </div>
+    </div>
+
+    <details><summary>예: 원인이 붙는 과정 두 가지</summary>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>원인</th><th>계산</th></tr></thead>
+        <tbody>
+          <tr><td data-l="원인">도구 반복 실패</td><td data-l="계산">실패 표시가 붙은 도구 구간을 한 요청 안에서 모두 셉니다. 2번 이상이고 실패 구간 시간 합이 요청 전체의 30% 이상이면 붙입니다. 모델이 도구를 바꿔 다시 시도해도 합쳐 셉니다.</td></tr>
+          <tr><td data-l="원인">평소보다 느림</td><td data-l="계산">같은 이름 구간을 고른 기간·묶음의 다른 요청에서 모아 가운데값을 구하고, 이번 구간이 그 3배 이상이면서 200ms 이상이면 붙입니다. 보고 있는 요청은 비교 대상에서 뺍니다.</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+  </div>
+</section>
+
+<section class="part" id="spring">
+  <div class="wrap">
+    <h2>웹 서버는 시작할 때 붙이는 agent 로 추적에 들어옵니다</h2>
+    <p class="lead">웹 서버는 JVM 을 시작할 때 OpenTelemetry Java agent 를 붙여 추적에 들어옵니다. <code>java -jar</code> 줄에 <code>-javaagent:…</code> 를 더하거나 <code>JAVA_TOOL_OPTIONS</code> 환경 변수로 넣고, 애플리케이션 코드는 바꾸지 않습니다. 브라우저가 보낸 추적 번호를 받아 AI 서버 호출에 그대로 실어 보내므로 웹 서버와 AI 서버의 구간이 한 요청으로 묶입니다.</p>
+    <div class="cols">
+      <div class="box"><h3>agent 가 스스로 잡는 것</h3><p>요청 진입: Tomcat 서버 구간(경로 포함). DB: Hibernate·MariaDB 를 거치는 JDBC 쿼리 하나하나. AI 서버 호출: WebClient(Reactor Netty) 클라이언트 구간, <code>traceparent</code> 헤더 자동 주입. 제목 생성 호출: RestClient·HttpURLConnection 구간. 응답 뒤 처리: <code>@Async</code> 실행기로 넘긴 작업이 같은 추적에 이어집니다. 매분 도는 기억 배치 같은 스케줄 작업은 사용자 요청과 별개의 새 추적으로 시작합니다.</p></div>
+      <div class="box"><h3>따로 더할 것</h3><p>업무 단계 묶음(사전 조회, 정책 검사, 대화 기록, 요청 만들기, 한도 확인, 끝 처리, 응답 뒤 저장): 단계 메서드마다 <code>@WithSpan</code> 한 줄. JWT 검증처럼 DB·네트워크 없이 CPU 만 쓰는 시간은 잡히지 않으므로, 필요하면 같은 방법으로 감쌉니다. 로그와 추적 잇기: 로그 패턴에 <code>%X{trace_id}</code> 를 더합니다.</p></div>
+    </div>
+    <p class="note">시연 웹 서버(Spring Boot 4.1 · Tomcat 11 · Hibernate 7 · WebClient)에서 agent 2.34.0 이 진입 요청, 단계 구간(<code>@WithSpan</code>), 모든 DB 쿼리, AI 서버 호출과 추적 번호 전달, 비동기 저장·제목 생성, 로그의 trace_id 를 모두 잡는 것을 확인했습니다. WebClient 구간은 응답 머리가 올 때까지만 재므로 스트림 전체 시간은 바로 아래 AI 서버 구간으로 봅니다.</p>
+    <details><summary>웹 서버 단계별로 잡히는 것 (표로 보기)</summary>
+      <div class="scroll"><table class="stack"><thead><tr><th>단계</th><th>자동으로 잡힘</th><th>더할 것</th></tr></thead><tbody>
+        <tr><td data-l="단계">진입</td><td data-l="자동으로 잡힘">Tomcat 서버 구간, 경로</td><td data-l="더할 것">없음</td></tr>
+        <tr><td data-l="단계">인증 DB 조회</td><td data-l="자동으로 잡힘">domain·account JDBC 쿼리</td><td data-l="더할 것">JWT 검증 시간이 필요하면 <code>@WithSpan</code></td></tr>
+        <tr><td data-l="단계">사전 조회 DB·캐시·ES</td><td data-l="자동으로 잡힘">JDBC 쿼리 하나하나, ES 호출</td><td data-l="더할 것">단계 묶음 <code>@WithSpan</code>(chat.prepare·policy·history·build_request·quota)</td></tr>
+        <tr><td data-l="단계">AI 서버 호출</td><td data-l="자동으로 잡힘">WebClient 클라이언트 구간, <code>traceparent</code> 주입</td><td data-l="더할 것">없음</td></tr>
+        <tr><td data-l="단계">스트림 중계</td><td data-l="자동으로 잡힘">끝 처리 안의 ES 조회</td><td data-l="더할 것">끝 처리 묶음 <code>@WithSpan</code>(chat.relay_end)</td></tr>
+        <tr><td data-l="단계">응답 뒤 비동기 저장·제목</td><td data-l="자동으로 잡힘"><code>@Async</code> 넘김이 같은 추적으로 이어짐, ES 저장, RestClient 제목 생성 호출</td><td data-l="더할 것">묶음 <code>@WithSpan</code>(chat.complete)</td></tr>
+        <tr><td data-l="단계">첨부 업로드·문서함 소스 사전 검사</td><td data-l="자동으로 잡힘">업로드 요청과 <code>/py/api/file/upload</code>·<code>/py/api/file/precheck</code> 호출(<code>.block()</code>), 업로드 전용 스레드 풀로 넘어가도 같은 추적</td><td data-l="더할 것">없음(판정 내용은 AI 서버 구간에 남음)</td></tr>
+        <tr><td data-l="단계">매분 기억 배치</td><td data-l="자동으로 잡힘">스케줄 작업이 새 추적으로 시작, 안의 DB·HTTP 호출</td><td data-l="더할 것">없음(사용자 요청과 별개 추적)</td></tr>
+      </tbody></table></div>
+    </details>
+  </div>
+</section>
 
 <section class="closing">
   <div class="wrap">
