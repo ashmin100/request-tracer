@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import functools
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Iterator
@@ -17,6 +18,7 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 
+from reqtrace._inflight import emit_marker
 from reqtrace._text import error_text
 from reqtrace.otel_setup import get_tracer
 from reqtrace.span_builder import current_builder
@@ -58,8 +60,11 @@ async def _parent_context_async() -> otel_context.Context | None:
 @contextmanager
 def _run_span(name: str, attributes: dict | None, kind: SpanKind, parent) -> Iterator[Span]:
     attrs = {k: v for k, v in (attributes or {}).items() if v is not None}
-    with get_tracer().start_as_current_span(name, context=parent, kind=kind, attributes=attrs,
-                                            record_exception=False, set_status_on_exception=False) as s:
+    tracer = get_tracer()
+    parent = parent if parent is not None else otel_context.get_current()
+    with tracer.start_as_current_span(name, context=parent, kind=kind, attributes=attrs,
+                                      record_exception=False, set_status_on_exception=False) as s:
+        emit_marker(tracer, s, parent, name)
         try:
             yield s
         except BaseException as e:
@@ -140,3 +145,37 @@ def tool_error_swallowed(tool: str, error_type: str) -> None:
 def stream_first_chunk() -> None:
     """답 글자를 사용자에게 처음 보냈다(답 블록마다 한 번)."""
     _mark("stream.first_chunk_to_user", {})
+
+
+# ── 금지어·개인정보 사전 검사 ─────────────────────────────
+_PRECHECK_WORDS_MAX = 20
+_PRECHECK_WORD_CHARS = 50
+
+
+def precheck_span(source: str, text_chars: int | None = None):
+    """업로드 전 금지어·개인정보 검사 구간(content.precheck). 결과는 record_precheck 로 남긴다.
+
+    차단은 정책 결과라 span 을 ERROR 로 만들지 않는다. 호출하는 쪽이 차단 예외를 블록 밖에서 다시 던진다.
+    """
+    return span("content.precheck", {"app.precheck.source": source, "app.precheck.text_chars": text_chars})
+
+
+def record_precheck(span_: Span, block_words, pii_counts: dict | None, blocked: bool) -> None:
+    """검사 결과를 span 에 남긴다. 개인정보는 종류별 건수만, 검출된 값·원문은 싣지 않는다.
+
+    block_words: 걸린 금지어({단어: 횟수} 또는 단어 목록). 최대 20개, 단어당 50자.
+    pii_counts: {개인정보 종류: 건수}
+    """
+    if not span_.is_recording():
+        return
+    words = [str(w) for w in block_words or []]
+    pii = {str(k): int(v or 0) for k, v in (pii_counts or {}).items()}
+    attrs = {
+        "app.precheck.blocked": bool(blocked),
+        "app.precheck.block_word_count": len(words),
+        "app.precheck.block_words": [w[:_PRECHECK_WORD_CHARS] for w in words[:_PRECHECK_WORDS_MAX]],
+        "app.precheck.pii_total": sum(pii.values()),
+    }
+    for kind, count in pii.items():
+        attrs[f"app.precheck.pii.{re.sub(r'[^0-9A-Za-z_가-힣]+', '_', kind)}"] = count
+    span_.set_attributes(attrs)

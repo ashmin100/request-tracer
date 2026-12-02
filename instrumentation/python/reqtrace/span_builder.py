@@ -22,6 +22,7 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 
+from reqtrace._inflight import emit_marker
 from reqtrace._text import PREVIEW_MAX_CHARS, char_len, content_enabled, error_text
 from reqtrace.otel_setup import get_tracer
 
@@ -95,6 +96,7 @@ class SpanBuilder:
             return
         parent = trace.set_span_in_context(self._root) if self._root is not None else self._outer
         self._phases[name] = self._tracer.start_span(name, context=parent, attributes=_clean(attrs))
+        emit_marker(self._tracer, self._phases[name], parent, name)
 
     def end(self, name: str) -> None:
         span = self._phases.pop(name, None)
@@ -146,6 +148,7 @@ class SpanBuilder:
         if self._root is None:
             self._root = self._tracer.start_span(self._root_name, context=self._outer,
                                                  attributes=_clean(self._root_attrs))
+            emit_marker(self._tracer, self._root, self._outer, self._root_name)
         return self._root
 
     def _parent(self, parent_ids: list) -> tuple[otel_context.Context, _Run | None]:
@@ -158,6 +161,7 @@ class SpanBuilder:
     def _start(self, event: dict, name: str, kind: str, span_kind: SpanKind, attrs: dict, agent: str) -> _Run:
         ctx, _ = self._parent(event.get("parent_ids"))
         span = self._tracer.start_span(name, context=ctx, kind=span_kind, attributes=_clean(attrs))
+        emit_marker(self._tracer, span, ctx, name)
         run = _Run(span=span, kind=kind, agent=agent)
         self._runs[str(event["run_id"])] = run
         return run

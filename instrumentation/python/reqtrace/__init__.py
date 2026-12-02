@@ -8,6 +8,8 @@ from reqtrace.spans import (
     file_download,
     guard_retry,
     parse,
+    precheck_span,
+    record_precheck,
     span,
     stream_first_chunk,
     stream_hold,
@@ -17,5 +19,5 @@ from reqtrace.spans import (
 
 __all__ = [
     "NoopBuilder", "SpanBuilder", "aspan", "current_builder", "es_write", "file_download", "get_tracer", "guard_retry",
-    "parse", "setup_tracing", "span", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "traced",
+    "parse", "precheck_span", "record_precheck", "setup_tracing", "span", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "traced",
 ]
