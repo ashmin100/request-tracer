@@ -48,3 +48,18 @@ def test_error_and_4xx_5xx_spans_excluded_from_samples():
         ))
     b = Baseline.from_traces(traces)
     assert b.samples["duration:aichatter:POST /chat"] == [10000.0] * 5
+
+
+def test_outgoing_calls_keyed_by_target():
+    from tracer.spans import duration_key
+
+    a = sp("POST", 0, 1, kind="client", attrs={"server.address": "127.0.0.1", "server.port": 8101})
+    b = sp("POST", 0, 1, kind="client", attrs={"url.full": "http://127.0.0.1:18101/api/chat/text-stream"})
+    c = sp("GET", 0, 1, kind="client", attrs={"http.url": "https://api.example.com/v1/x"})
+    d = sp("POST", 0, 1, kind="client")
+    srv = sp("POST /chat", 0, 1, kind="server", attrs={"server.address": "127.0.0.1", "server.port": 8101})
+    assert duration_key(a) == "duration:aichatter:POST@127.0.0.1:8101"
+    assert duration_key(b) == "duration:aichatter:POST@127.0.0.1:18101"
+    assert duration_key(c) == "duration:aichatter:GET@api.example.com:443"
+    assert duration_key(d) == "duration:aichatter:POST"
+    assert duration_key(srv) == "duration:aichatter:POST /chat"

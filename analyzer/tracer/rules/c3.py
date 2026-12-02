@@ -4,7 +4,7 @@
 """
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_asgi_internal
+from tracer.spans import duration_key, is_asgi_internal
 
 RULE_ID = "C3"
 
@@ -15,7 +15,7 @@ def check(ctx: RuleContext) -> list[Cause]:
         if is_asgi_internal(s):
             continue
         ms = s.duration_us / 1000
-        base, source = ctx.baseline.value(f"duration:{s.service}:{s.name}")
+        base, source = ctx.baseline.value(duration_key(s))
         if source != "data" or not base or ms < ctx.cfg["min_ms"] or ms < base * ctx.cfg["ratio"]:
             continue
         out.append(ctx.cause(RULE_ID, s.span_id,

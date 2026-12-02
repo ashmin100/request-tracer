@@ -1,7 +1,7 @@
 """C1 느린 DB 쿼리: DB span ≥ 500ms 또는 평소 중앙값 5배."""
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_db, text
+from tracer.spans import duration_key, is_db, text
 
 RULE_ID = "C1"
 
@@ -10,7 +10,7 @@ def check(ctx: RuleContext) -> list[Cause]:
     out = []
     for s in filter(is_db, ctx.trace.spans):
         ms = s.duration_us / 1000
-        base, source = ctx.baseline.value(f"duration:{s.service}:{s.name}")
+        base, source = ctx.baseline.value(duration_key(s))
         rel = source == "data" and base and ms >= base * ctx.cfg["ratio"]
         if ms < ctx.cfg["abs_ms"] and not rel:
             continue

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from urllib.parse import urlsplit
 from typing import Any
 
 from tracer.model import Span, Trace
@@ -63,6 +64,36 @@ def http_failed(s: Span) -> bool:
     if code is None:
         code = num(s, "http.status_code")
     return code is not None and code >= 400
+
+
+_ADDR_KEYS = ("server.address", "server.port", "url.full", "http.url")
+
+
+def call_target(s: Span) -> str | None:
+    """나가는 호출의 대상 호스트:포트. 대상 정보가 없으면 None."""
+    host, port = text(s, "server.address"), text(s, "server.port")
+    if host:
+        return f"{host}:{port}" if port else host
+    url = text(s, "url.full") or text(s, "http.url")
+    if url:
+        try:
+            u = urlsplit(url)
+            if u.hostname:
+                p = u.port or {"http": 80, "https": 443}.get(u.scheme)
+                return f"{u.hostname}:{p}" if p else u.hostname
+        except ValueError:
+            return None
+    return None
+
+
+def duration_key(s: Span) -> str:
+    """평소 값 키. 나가는 호출은 같은 이름이라도 대상마다 시간이 다르므로 대상까지 넣는다."""
+    key = f"duration:{s.service}:{s.name}"
+    if s.kind == "client" or any(k in s.attrs for k in _ADDR_KEYS):
+        target = call_target(s) if s.kind != "server" else None
+        if target:
+            key += f"@{target}"
+    return key
 
 
 def tool_name(s: Span) -> str:

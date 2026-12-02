@@ -10,7 +10,7 @@ from typing import Any, Iterable, Literal
 import yaml
 
 from tracer.model import Trace
-from tracer.spans import gen_tps, http_failed, is_llm, is_parse, median, model_of, num, text, ttft_ms
+from tracer.spans import duration_key, gen_tps, http_failed, is_llm, is_parse, median, model_of, num, text, ttft_ms
 
 CONFIG_PATH = Path(__file__).parent / "rules" / "config.yaml"
 MB = 1024 * 1024
@@ -42,7 +42,7 @@ class Baseline:
             for s in t.spans:
                 if http_failed(s):  # 바로 실패한 요청(401 등)은 "평소"가 아니다
                     continue
-                samples[f"duration:{s.service}:{s.name}"].append(s.duration_us / 1000)
+                samples[duration_key(s)].append(s.duration_us / 1000)
                 if is_llm(s):
                     model = model_of(s)
                     tps = gen_tps(s)

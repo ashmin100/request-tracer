@@ -40,3 +40,15 @@ def test_does_not_fire_on_asgi_internal_spans():
 def test_does_not_fire_with_four_samples():
     t = tr(*base_spans(5), sp("es.search", 1, 2.2, parent="run"))
     assert only(run_rules(t, Baseline({"duration:aichatter:es.search": [300.0] * 4}), []), "C3") == []
+
+
+def test_fast_calls_to_other_target_do_not_set_usual():
+    # 18101 로 간 빠른 호출(2ms)은 8101 로 간 호출의 평소 값이 아니다
+    fast = [tr(*base_spans(5), sp("POST", 0.1, 0.102, parent="run", kind="client",
+                                  attrs={"url.full": "http://127.0.0.1:18101/x"}), trace_id=f"f{i}") for i in range(5)]
+    t = tr(*base_spans(5), sp("POST", 0.1, 0.37, parent="run", kind="client",
+                              attrs={"server.address": "127.0.0.1", "server.port": 8101}))
+    assert only(run_rules(t, Baseline.from_traces(fast), []), "C3") == []
+    same = [tr(*base_spans(5), sp("POST", 0.1, 0.102, parent="run", kind="client",
+                                  attrs={"server.address": "127.0.0.1", "server.port": 8101}), trace_id=f"s{i}") for i in range(5)]
+    assert only(run_rules(t, Baseline.from_traces(same), []), "C3")
