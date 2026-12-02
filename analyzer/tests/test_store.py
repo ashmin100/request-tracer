@@ -114,19 +114,39 @@ async def test_search_passes_v3_params():
     assert ts == sorted(ts, key=lambda t: t.start_us, reverse=True)
 
 
-async def test_search_defaults_time_window_and_filters_errors():
-    seen = {}
+async def test_search_without_service_queries_each_service_and_merges():
+    """서비스 없이 한 번에 찾으면 Jaeger 자기 trace(service=jaeger)가 개수 제한을 다 채운다.
+    그래서 서비스마다 따로 찾아 합친다."""
+    asked = []
 
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v3/services":
+            return httpx.Response(200, json={"services": ["jaeger", "demo-spring", "tracer-selftest"]})
+        params = dict(req.url.params)
+        asked.append(params.get("query.service_name"))
+        assert "query.start_time_min" in params and "query.start_time_max" in params
+        # 두 서비스가 같은 trace 를 돌려줘도(서비스를 건너는 trace) 한 번만 센다
+        return httpx.Response(200, json=load("jaeger_v3_search.json"))
+
+    ts = await _store(handler).search(limit=3)
+    assert sorted(asked) == ["demo-spring", "tracer-selftest"]
+    assert len(ts) == 3
+    assert len({t.trace_id for t in ts}) == 3
+    assert ts == sorted(ts, key=lambda t: t.start_us, reverse=True)
+    everything = await _store(handler).search(limit=100)
+    assert len(everything) == 4
+
+
+async def test_search_filters_errors():
     def handler(req):
-        seen.update(dict(req.url.params))
+        if req.url.path == "/api/v3/services":
+            return httpx.Response(200, json={"services": ["demo-spring"]})
         return httpx.Response(200, json=load("jaeger_v3_trace_error.json"))
 
     ts = await _store(handler).search(error_only=True)
-    assert "query.service_name" not in seen
-    assert "query.start_time_min" in seen and "query.start_time_max" in seen
     assert [t.trace_id for t in ts] == ["7706f84b71d8a203e72a0256a05108c2"]
     ok = _store(lambda req: httpx.Response(200, json=load("jaeger_v3_trace_ok.json")))
-    assert await ok.search(error_only=True) == []
+    assert await ok.search(service="demo-spring", error_only=True) == []
 
 
 async def test_search_no_results_404_is_empty():

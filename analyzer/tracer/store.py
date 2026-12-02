@@ -186,13 +186,17 @@ class JaegerTraceStore:
             # 오류만 볼 때는 Jaeger 쪽 거르기 대신 여기서 거르므로 넉넉히 받는다
             "query.search_depth": limit * 3 if error_only else limit,
         }
-        if service:
-            params["query.service_name"] = service
         if min_duration_us:
             params["query.duration_min"] = f"{min_duration_us}us"
-        traces = parse_otlp_traces(await self._get_json("/api/v3/traces", params))
-        if service is None:
-            traces = [t for t in traces if not all(s.service in _SELF_SERVICES for s in t.spans)]
+        # 서비스 없이 한 번에 찾으면 Jaeger 가 자기 조회 요청으로 남긴 trace(service=jaeger)가
+        # 개수 제한을 다 채운다. 그래서 서비스마다 따로 찾아 trace_id 로 합친다
+        found: dict[str, Trace] = {}
+        for svc in [service] if service else await self.services():
+            body = await self._get_json("/api/v3/traces", {**params, "query.service_name": svc})
+            for t in parse_otlp_traces(body):
+                if len(t.spans) > len(found[t.trace_id].spans if t.trace_id in found else []):
+                    found[t.trace_id] = t
+        traces = list(found.values())
         if error_only:
             traces = [t for t in traces if any(s.error for s in t.spans)]
         return sorted(traces, key=lambda t: t.start_us, reverse=True)[:limit]
