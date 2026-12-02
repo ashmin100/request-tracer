@@ -14,7 +14,9 @@ def check(ctx: RuleContext) -> list[Cause]:
         ext = text(s, "app.file.ext") or s.name.removeprefix("parse ")
         size = num(s, "app.file.bytes")
         mb = size / MB if size and size > 0 else None
-        base, source = ctx.baseline.value(f"parse_s_per_mb:{ext}", "parse_s_per_mb")
+        key = f"parse_s_per_mb:{ext}"
+        lk = ctx.lookup(key, s, "parse_s_per_mb")
+        base, source = lk.value, lk.source
         slow_abs = dur_s >= ctx.cfg["abs_s"]
         slow_rel = (
             mb is not None and base is not None and dur_s >= ctx.cfg["min_s"]
@@ -26,5 +28,5 @@ def check(ctx: RuleContext) -> list[Cause]:
         out.append(ctx.cause(RULE_ID, s.span_id, f"파싱 {dur_s:.1f}초 ({what})", seconds=round(dur_s, 2),
                              mb=round(mb, 2) if mb else None, ext=ext,
                              s_per_mb=round(dur_s / mb, 3) if mb else None,
-                             baseline_s_per_mb=base, baseline_source=source))
+                             baseline_s_per_mb=base, **ctx.baseline.evidence(lk)))
     return out

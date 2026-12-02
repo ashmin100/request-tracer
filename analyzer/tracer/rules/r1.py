@@ -14,10 +14,12 @@ def check(ctx: RuleContext) -> list[Cause]:
         if tps is None or (tokens is not None and tokens < ctx.cfg["min_output_tokens"]):
             continue
         model = model_of(s)
-        base, source = ctx.baseline.value(f"tps:{model}", "tps")
+        key = f"tps:{model}"
+        lk = ctx.lookup(key, s, "tps")
+        base = lk.value
         if not base or tps >= base * ctx.cfg["ratio"]:
             continue
         msg = f"LLM 생성 속도 {tps:.0f} tok/s (평소 {base:.0f}의 {tps / base:.0%})"
         out.append(ctx.cause(RULE_ID, s.span_id, msg, tokens_per_sec=round(tps, 1), baseline_tps=round(base, 1),
-                             baseline_source=source, output_tokens=tokens, model=model))
+                             output_tokens=tokens, model=model, **ctx.baseline.evidence(lk)))
     return out

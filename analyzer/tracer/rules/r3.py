@@ -13,7 +13,9 @@ def check(ctx: RuleContext) -> list[Cause]:
         if ttft is None:
             continue
         inp = num(s, "gen_ai.usage.input_tokens") or 0
-        per_ktok, source = ctx.baseline.value(f"ttft_per_ktok:{model_of(s)}", "ttft_ms_per_ktok")
+        key = f"ttft_per_ktok:{model_of(s)}"
+        lk = ctx.lookup(key, s, "ttft_ms_per_ktok")
+        per_ktok = lk.value
         expected = max(ctx.cfg["min_expected_ms"], (per_ktok or 0) * inp / 1000)
         if ttft < expected * ctx.cfg["ratio"]:
             continue
@@ -30,5 +32,6 @@ def check(ctx: RuleContext) -> list[Cause]:
         where = f"대기열 {waiting:.0f}건 뒤에서" if waiting > 0 else "대기열에서"
         out.append(ctx.cause(RULE_ID, s.span_id, f"LLM 서버 {where} {wait_s:.1f}초 대기",
                              ttft_ms=round(ttft), expected_ms=round(expected), waiting=waiting,
-                             queue_wait_ms=queue_ms or None, input_tokens=inp, baseline_source=source))
+                             queue_wait_ms=queue_ms or None, input_tokens=inp,
+                             **ctx.baseline.evidence(lk)))
     return out

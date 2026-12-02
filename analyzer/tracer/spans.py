@@ -96,6 +96,19 @@ def duration_key(s: Span) -> str:
     return key
 
 
+def route_of(t: Trace) -> str | None:
+    """요청 경로: 가장 먼저 시작한 SERVER span 의 method + http.route. 없으면 그 span(없으면 루트) 이름."""
+    servers = [s for s in t.spans if s.kind == "server"]
+    root = min(servers, key=lambda s: (s.start_us, -s.duration_us)) if servers else t.root()
+    if root is None:
+        return None
+    route = text(root, "http.route")
+    method = text(root, "http.request.method") or text(root, "http.method")
+    if route:
+        return f"{method} {route}" if method else route
+    return root.name
+
+
 def tool_name(s: Span) -> str:
     return text(s, "gen_ai.tool.name") or s.name.removeprefix("execute_tool ")
 

@@ -7,8 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from tracer.baseline import Baseline
-from tracer.model import MetricPoint, Trace
+from tracer.baseline import Attrs, Baseline, Lookup, span_group_values
+from tracer.model import MetricPoint, Span, Trace
 
 Severity = Literal["high", "mid", "low"]
 
@@ -27,6 +27,13 @@ class RuleContext:
     baseline: Baseline
     metrics: list[MetricPoint]
     cfg: dict[str, Any]  # 이 규칙의 config.yaml 항목
+    route: str | None = None  # 이 trace 의 요청 경로(비교 조건 route)
+
+    def target(self, span: Span) -> Attrs:
+        return span_group_values(span, self.route)
+
+    def lookup(self, key: str, span: Span, default_key: str | None = None) -> Lookup:
+        return self.baseline.lookup(key, default_key, self.target(span))
 
     def cause(self, rule_id: str, span_id: str, message: str, **evidence: Any) -> Cause:
         return Cause(span_id=span_id, rule_id=rule_id, severity=self.cfg["severity"], message=message, evidence=evidence)

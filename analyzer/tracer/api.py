@@ -11,10 +11,12 @@ import time
 from collections import Counter, defaultdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from dataclasses import dataclass
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
-from tracer.baseline import Baseline, load_config
+from tracer.baseline import DEFAULT_WINDOW_HOURS, GROUPS, WINDOWS, Baseline, load_config, span_group_values
 from tracer.compare import CompareRow, compare
 from tracer.errors import ErrorGroup, group_errors
 from tracer.metrics import MetricsCollector, estimate_from_traces
@@ -22,11 +24,60 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import gen_tps, is_asgi_internal, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, is_asgi_internal, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
-BASELINE_TTL_S = 30
+BASELINE_TTL_S = 60
+
+
+@dataclass(frozen=True)
+class BaselineParams:
+    """평소 값 선택. 기간은 from/to(직접 입력)가 있으면 그것, 없으면 window 시간."""
+    from_us: int | None
+    to_us: int | None
+    window_hours: int | None  # None = 요청에 없음(기본 168)
+    group: tuple[str, ...]
+
+
+DEFAULT_BASELINE = BaselineParams(None, None, None, ())
+
+
+def baseline_params(
+    baseline_from_us: Annotated[int | None, Query(description="평소 값 기간 시작(epoch µs). to 와 함께")] = None,
+    baseline_to_us: Annotated[int | None, Query(description="평소 값 기간 끝(epoch µs)")] = None,
+    baseline_window: Annotated[int | None, Query(description=f"평소 값 기간(시간): {WINDOWS}, 기본 168")] = None,
+    baseline_group: Annotated[str | None, Query(description="비교 조건, 쉼표로 여러 개: route,model,file_ext")] = None,
+) -> BaselineParams:
+    if (baseline_from_us is None) != (baseline_to_us is None):
+        raise HTTPException(422, "baseline_from_us 와 baseline_to_us 는 함께 줘야 한다")
+    if baseline_from_us is not None and baseline_from_us >= baseline_to_us:
+        raise HTTPException(422, "baseline_from_us 는 baseline_to_us 보다 앞이어야 한다")
+    if baseline_window is not None and baseline_window not in WINDOWS:
+        raise HTTPException(422, f"baseline_window 는 {list(WINDOWS)} 중 하나")
+    group: tuple[str, ...] = ()
+    if baseline_group is not None:
+        parts = [p.strip() for p in baseline_group.split(",")]
+        if any(p not in GROUPS for p in parts):
+            raise HTTPException(422, f"baseline_group 은 {list(GROUPS)} 를 쉼표로")
+        group = tuple(g for g in GROUPS if g in parts)
+    return BaselineParams(baseline_from_us, baseline_to_us, baseline_window, group)
+
+
+BaselineQ = Annotated[BaselineParams, Depends(baseline_params)]
+
+
+class BaselineInfo(BaseModel):
+    requested_from_us: int | None
+    requested_to_us: int | None
+    actual_earliest_us: int | None  # 실제로 읽은 기록 중 가장 이른 시각
+    traces_scanned: int
+    max_traces: int | None
+
+
+def baseline_info(b: Baseline) -> BaselineInfo:
+    return BaselineInfo(requested_from_us=b.from_us, requested_to_us=b.to_us, actual_earliest_us=b.actual_earliest_us,
+                        traces_scanned=b.traces_scanned, max_traces=b.max_traces)
 
 
 class TraceSummary(BaseModel):
@@ -61,7 +112,8 @@ class TraceDetail(BaseModel):
     total_ms: float
     root_name: str
     services: list[str]
-    usual_total_ms: float | None  # 같은 루트 이름 요청의 최근 중앙값
+    usual_total_ms: float | None  # 같은 루트 이름 요청의 평소 값
+    baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
     metrics: list[MetricPoint]
@@ -72,6 +124,8 @@ class SpanStat(BaseModel):
     name: str
     service: str
     model: str | None
+    route: str | None = None  # baseline_group 에 route 가 있을 때만
+    file_ext: str | None = None  # baseline_group 에 file_ext 가 있을 때만
     count: int
     p50_ms: float
     p90_ms: float
@@ -101,6 +155,7 @@ class Overview(BaseModel):
     error_groups: int
     jaeger: bool
     metrics_source: str
+    baseline: BaselineInfo
 
 
 class CompareRequest(BaseModel):
@@ -161,7 +216,7 @@ class Analyzer:
         self.collector = collector
         self.internal = internal_providers_from_env()
         self.config = load_config()
-        self._baseline: tuple[float, Baseline] | None = None
+        self._baselines: dict[tuple, tuple[float, Baseline]] = {}
 
     @property
     def jaeger_ok(self) -> bool:
@@ -175,17 +230,25 @@ class Analyzer:
     def metrics_source(self) -> str:
         return "vllm" if self.collector else "trace_estimate"
 
-    async def baseline(self) -> Baseline:
+    async def baseline(self, p: BaselineParams = DEFAULT_BASELINE) -> Baseline:
+        """기간별 표본은 60초 캐시한다. 비교 조건은 같은 표본 위에서 고르므로 캐시 키에 넣지 않는다."""
+        cache_key = ("range", p.from_us, p.to_us) if p.from_us is not None else ("window", p.window_hours or DEFAULT_WINDOW_HOURS)
         now = time.monotonic()
-        if self._baseline and now - self._baseline[0] < BASELINE_TTL_S:
-            return self._baseline[1]
-        cfg = self.config["baseline"]
-        end = int(time.time() * 1e6)
-        traces = await self.store.search(start_us=end - cfg["lookback_hours"] * HOUR_US, end_us=end,
-                                         limit=cfg["max_traces"])
-        b = Baseline.from_traces(traces, self.config)
-        self._baseline = (now, b)
-        return b
+        hit = self._baselines.get(cache_key)
+        if hit and now - hit[0] < BASELINE_TTL_S:
+            return hit[1].with_group(p.group)
+        if p.from_us is not None:
+            start, end = p.from_us, p.to_us
+        else:
+            end = int(time.time() * 1e6)
+            start = end - (p.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
+        max_traces = self.config["baseline"]["max_traces"]
+        traces = await self.store.search(start_us=start, end_us=end, limit=max_traces)
+        traces = [t for t in traces if start <= t.start_us <= end]
+        b = Baseline.from_traces(traces, self.config, from_us=start, to_us=end, max_traces=max_traces)
+        self._baselines = {k: v for k, v in self._baselines.items() if now - v[0] < BASELINE_TTL_S}
+        self._baselines[cache_key] = (now, b)
+        return b.with_group(p.group)
 
     def metrics_for(self, traces: list[Trace], start_us: int, end_us: int) -> list[MetricPoint]:
         if self.collector:
@@ -193,8 +256,8 @@ class Analyzer:
         step = max((end_us - start_us) // 120, 1_000_000)
         return estimate_from_traces(traces, start_us, end_us, step, self.internal)
 
-    async def causes_for(self, traces: list[Trace]) -> dict[str, list[Cause]]:
-        b = await self.baseline()
+    async def causes_for(self, traces: list[Trace], p: BaselineParams = DEFAULT_BASELINE) -> dict[str, list[Cause]]:
+        b = await self.baseline(p)
         out = {}
         for t in traces:
             pts = self.metrics_for(traces, t.start_us, t.end_us)
@@ -227,7 +290,8 @@ def build_router() -> APIRouter:
     async def list_traces(request: Request, response: Response, service: str | None = None,
                           from_: FromQ = None, to: ToQ = None, min_ms: float | None = None,
                           error: bool = False, q: str | None = None,
-                          limit: Annotated[int, Query(ge=1, le=500)] = 100) -> list[TraceSummary]:
+                          limit: Annotated[int, Query(ge=1, le=500)] = 100,
+                          bp: BaselineQ = DEFAULT_BASELINE) -> list[TraceSummary]:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
         traces = await a.store.search(service=service, start_us=start, end_us=end,
@@ -237,7 +301,7 @@ def build_router() -> APIRouter:
             ids = ("app.chatroom.id", "app.request.id")
             traces = [t for t in traces if t.trace_id.startswith(q)
                       or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
-        causes = await a.causes_for(traces)
+        causes = await a.causes_for(traces, bp)
         response.headers["X-Jaeger-Status"] = a.jaeger
         rows = []
         for t in traces:
@@ -262,7 +326,8 @@ def build_router() -> APIRouter:
 
     @r.get("/api/traces/{trace_id}", response_model=TraceDetail)
     async def get_trace(request: Request, trace_id: str,
-                        raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False) -> TraceDetail:
+                        raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False,
+                        bp: BaselineQ = DEFAULT_BASELINE) -> TraceDetail:
         a = an(request)
         t = await _get(a, trace_id)
         pad = 30_000_000
@@ -272,10 +337,10 @@ def build_router() -> APIRouter:
             nearby = await a.store.search(start_us=t.start_us - pad, end_us=t.end_us + pad, limit=200)
             nearby = [x for x in nearby if x.trace_id != t.trace_id] + [t]
             pts = a.metrics_for(nearby, t.start_us - pad, t.end_us + pad)
-        b = await a.baseline()
+        b = await a.baseline(bp)
         causes = run_rules(t, b, pts)
         root = t.root()
-        usual = b.value(f"duration:{root.service}:{root.name}")[0] if root else None
+        usual = b.value(duration_key(root), target=span_group_values(root, route_of(t)))[0] if root else None
         hidden = set() if raw else {s.span_id for s in t.spans if is_asgi_internal(s)}
         causes = [c for c in causes if c.span_id not in hidden]
         views = []
@@ -291,11 +356,12 @@ def build_router() -> APIRouter:
             ))
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
-                           spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source)
+                           spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
+                           baseline=baseline_info(b))
 
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
-    async def get_causes(request: Request, trace_id: str) -> list[Cause]:
-        return (await get_trace(request, trace_id, raw=False)).causes
+    async def get_causes(request: Request, trace_id: str, bp: BaselineQ = DEFAULT_BASELINE) -> list[Cause]:
+        return (await get_trace(request, trace_id, raw=False, bp=bp)).causes
 
     @r.get("/api/errors", response_model=list[ErrorGroup])
     async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
@@ -331,23 +397,33 @@ def build_router() -> APIRouter:
 
     @r.get("/api/stats/spans", response_model=list[SpanStat])
     async def span_stats(request: Request, name: str | None = None, model: str | None = None,
-                         service: str | None = None, from_: FromQ = None, to: ToQ = None) -> list[SpanStat]:
+                         service: str | None = None, from_: FromQ = None, to: ToQ = None,
+                         bp: BaselineQ = DEFAULT_BASELINE) -> list[SpanStat]:
         a = an(request)
-        start, end = window(from_, to, a.config["baseline"]["lookback_hours"] * HOUR_US)
+        # 기간: baseline_* 가 있으면 그것, 없으면 from/to, 둘 다 없으면 기본 168시간
+        if bp.from_us is not None:
+            start, end = bp.from_us, bp.to_us
+        elif bp.window_hours is not None or (from_ is None and to is None):
+            end = int(time.time() * 1e6)
+            start = end - (bp.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
+        else:
+            start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
         traces = await a.store.search(service=service, start_us=start, end_us=end,
                                       limit=a.config["baseline"]["max_traces"])
-        groups: dict[tuple[str, str, str | None], list[Span]] = defaultdict(list)
+        groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
         for t in traces:
+            route = route_of(t) if "route" in bp.group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
                 if (name and not s.name.startswith(name)) or (model and m != model) or (service and s.service != service):
                     continue
-                groups[(s.name, s.service, m)].append(s)
+                ext = span_group_values(s, None)["file_ext"] if "file_ext" in bp.group else None
+                groups[(s.name, s.service, m, route, ext)].append(s)
         out = []
-        for (n, svc, m), spans in groups.items():
+        for (n, svc, m, route, ext), spans in groups.items():
             ds = [s.duration_us / 1000 for s in spans]
             tps = [v for s in spans if (v := gen_tps(s))] if m else []
-            out.append(SpanStat(name=n, service=svc, model=m, count=len(ds), p50_ms=round(percentile(ds, 0.5), 1),
+            out.append(SpanStat(name=n, service=svc, model=m, route=route, file_ext=ext, count=len(ds), p50_ms=round(percentile(ds, 0.5), 1),
                                 p90_ms=round(percentile(ds, 0.9), 1),
                                 error_ratio=round(sum(s.error for s in spans) / len(spans), 4),
                                 tps_p50=round(percentile(tps, 0.5), 1) if tps else None))
@@ -365,11 +441,12 @@ def build_router() -> APIRouter:
         return a.metrics_for(traces, start, end)
 
     @r.get("/api/overview", response_model=Overview)
-    async def overview(request: Request, from_: FromQ = None, to: ToQ = None) -> Overview:
+    async def overview(request: Request, from_: FromQ = None, to: ToQ = None,
+                       bp: BaselineQ = DEFAULT_BASELINE) -> Overview:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
         traces = await a.store.search(start_us=start, end_us=end, limit=1000)
-        causes = await a.causes_for(traces)
+        causes = await a.causes_for(traces, bp)
         rule_counts: Counter[str] = Counter()
         for cs in causes.values():
             rule_counts.update({c.rule_id for c in cs})  # 요청당 규칙 1번씩
@@ -408,6 +485,7 @@ def build_router() -> APIRouter:
             cause_ratio=round(sum(bool(c) for c in causes.values()) / n_req, 4) if n_req else 0.0,
             rule_counts=dict(rule_counts.most_common()), services=sorted(services, key=lambda s: -s.requests),
             error_groups=len(group_errors(traces, causes)), jaeger=a.jaeger_ok, metrics_source=a.metrics_source,
+            baseline=baseline_info(await a.baseline(bp)),
         )
 
     return r
