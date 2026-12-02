@@ -35,7 +35,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecurityReport, SecuritySummary, internal_providers_from_env, report, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, step_label, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -120,6 +120,7 @@ class TraceSummary(BaseModel):
 
 
 class SpanView(Span):
+    label: str  # 단계 한국어 이름(spans.step_label). 모르는 이름은 원문
     depth: int
     offset_ms: float
     kind_group: str  # http | llm | tool | es | parse | image | precheck | hold | agent | db | other
@@ -542,7 +543,7 @@ def build_router() -> APIRouter:
             if s.span_id in hidden:
                 continue
             views.append(SpanView(
-                **s.model_dump(), depth=depth, offset_ms=(s.start_us - t.start_us) / 1000, kind_group=kind_group(s),
+                **s.model_dump(), label=step_label(s), depth=depth, offset_ms=(s.start_us - t.start_us) / 1000, kind_group=kind_group(s),
                 layer=layer(t, s) if is_llm(s) else None, ttft_ms=ttft_ms(s) if is_llm(s) else None,
                 tokens_in=int(v) if (v := num(s, "gen_ai.usage.input_tokens")) is not None else None,
                 tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,

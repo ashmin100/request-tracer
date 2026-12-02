@@ -6,7 +6,7 @@
 from collections import Counter
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import fmt_dur, is_failed_tool, is_tool, tool_name
+from tracer.spans import fmt_dur, is_failed_tool, is_tool, tool_label, tool_name
 
 RULE_ID = "R8"
 
@@ -22,9 +22,9 @@ def check(ctx: RuleContext) -> list[Cause]:
         return []
     tools = Counter(tool_name(s) for s in spans)
     if len(tools) == 1:
-        message = f"{next(iter(tools))} 도구 {len(spans)}회 실패에 {fmt_dur(spent / 1e6)}"
+        message = f"{tool_label(next(iter(tools)))} 도구 {len(spans)}회 실패에 {fmt_dur(spent / 1e6)}"
     else:
-        per_tool = " · ".join(f"{name} {n}회" for name, n in tools.most_common())
+        per_tool = " · ".join(f"{tool_label(name)} {n}회" for name, n in tools.most_common())
         message = f"도구 {len(spans)}회 실패에 {fmt_dur(spent / 1e6)} ({per_tool})"
     return [ctx.cause(RULE_ID, spans[0].span_id, message, tool=tools.most_common(1)[0][0], tools=dict(tools),
                       failures=len(spans), seconds=round(spent / 1e6, 1), ratio=round(spent / total, 3),

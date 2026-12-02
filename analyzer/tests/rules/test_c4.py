@@ -12,7 +12,7 @@ def test_fires_on_child_error_propagating_to_parents():
     )
     [c] = only(run_rules(t, Baseline({}), []), "C4")
     assert c.span_id == "dl"
-    assert c.message == "file.download 오류가 execute_tool read_file → POST /chat 까지 이어짐"
+    assert c.message == "파일 서버에서 내려받기 오류가 도구: 파일 읽기 → POST /chat 까지 이어짐"
     assert c.evidence["chain"] == ["dl", "tool", "root"]
 
 

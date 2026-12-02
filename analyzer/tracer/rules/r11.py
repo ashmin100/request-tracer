@@ -2,10 +2,9 @@
 (b) 그 아래 호출(파일·ES·HTTP 등, LLM 제외)이 오류(ERROR 또는 HTTP 4xx/5xx)로 끝났다."""
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import http_failed, is_cancelled, is_llm, is_tool, num, tool_name
+from tracer.spans import http_failed, is_cancelled, is_llm, is_tool, num, step_label, tool_label, tool_name
 
 RULE_ID = "R11"
-_LABEL = {"file.upload": "파일 업로드", "file.download": "파일 내려받기", "es.write": "ES 저장", "es.search": "ES 검색"}
 
 
 def _status(s) -> int | None:
@@ -28,15 +27,14 @@ def check(ctx: RuleContext) -> list[Cause]:
             child = min(failed, key=lambda s: s.start_us)
             code = _status(child)
             what = f"HTTP {code}" if code is not None else "오류"
-            label = _LABEL.get(child.name, child.name)
-            out.append(ctx.cause(RULE_ID, tool.span_id, f"도구가 오류를 결과로 넘김: {name} 안의 {label} 실패({what}) 뒤 정상 결과로 답함",
+            out.append(ctx.cause(RULE_ID, tool.span_id, f"도구가 오류를 결과로 넘김: {tool_label(name)} 도구 안의 「{step_label(child)}」 실패({what}) 뒤 정상 결과로 답함",
                                  tool=name, child_span_id=child.span_id, child_name=child.name, status_code=code,
                                  failed_children=len(failed), event=None))
             continue
         swallowed = [e for e in tool.events if e.name == "tool.error_swallowed"]
         if swallowed:
             typ = swallowed[0].attrs.get("exception.type") or "오류"
-            out.append(ctx.cause(RULE_ID, tool.span_id, f"도구가 오류를 결과로 넘김: {name} 안의 오류({typ}) 뒤 계속 진행",
+            out.append(ctx.cause(RULE_ID, tool.span_id, f"도구가 오류를 결과로 넘김: {tool_label(name)} 도구 안의 오류({typ}) 뒤 계속 진행",
                                  tool=name, child_span_id=None, child_name=None, status_code=None,
                                  failed_children=0, event="tool.error_swallowed", events=len(swallowed)))
     return out

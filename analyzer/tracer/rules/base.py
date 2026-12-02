@@ -20,6 +20,7 @@ class Cause(BaseModel):
     message: str
     evidence: dict[str, Any]
     provisional: bool = False  # 진행 중 요청의 결과(끝나면 바뀔 수 있음)
+    explain: str = ""  # 처음 보는 사람이 읽을 근거 문장(rules/explain.py). 규칙 이름은 넣지 않는다
 
 
 @dataclass(frozen=True)

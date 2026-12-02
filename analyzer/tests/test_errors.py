@@ -54,11 +54,12 @@ def test_groups_origin_errors_with_chain_buckets_and_rule():
     assert g.fingerprint == "context length <N> > <N>"
     assert g.count == 3 and g.service == "ai-server" and g.span_name == "chat qwen"
     assert g.swallowed is False and g.rule_id == "R9"
-    assert g.chain == ["chat qwen · context length <N> > <N>", "execute_tool read_file · tool failed", "POST /chat (받은 요청) · <N>"]
+    assert g.chain == ["AI 모델 호출 · context length <N> > <N>", "도구: 파일 읽기 · tool failed", "POST /chat (받은 요청) · <N>"]
     assert sum(g.buckets) == 3 and len(g.buckets) == 12
     assert set(g.trace_ids) == {"a", "b", "c"}
     assert g.first_us < g.last_us
-    assert "3건" in g.analysis and "R9" in g.analysis
+    assert "3건" in g.analysis and "R9" not in g.analysis and "규칙" not in g.analysis
+    assert "찾은 원인: 모델 입력 한도 초과." in g.analysis
 
 
 def test_swallowed_tool_errors_are_separate_groups():
@@ -72,7 +73,8 @@ def test_swallowed_tool_errors_are_separate_groups():
     [g] = group_errors([t], {})
     assert g.swallowed is True and g.count == 2
     assert g.fingerprint == "KeyError: <val>"
-    assert "결과 글로 넘겨" in g.analysis
+    assert "실패로 알리지 않고 오류 내용을 결과 글로 돌려줘" in g.analysis
+    assert "예외" not in g.analysis and "에이전트" not in g.analysis
     assert group_errors([t], {}, swallowed=False) == []
 
 
@@ -137,5 +139,5 @@ def test_chain_shows_path_for_bare_http_client_spans():
               attrs={"url.full": "http://127.0.0.1:8101/api/chat/text-stream"}),
            sp("agent.run", 0.2, 4.8, id="a", parent="c", error=True, msg="boom"))
     chain = _chain_text(t, t.spans[2], "RuntimeError")
-    assert chain[1] == "POST /api/chat/text-stream (보낸 호출)"
-    assert chain[2] == "POST /api/chat-agent/stream (받은 요청)"
+    assert chain[1] == "AI 서버로 질문 넘기기"
+    assert chain[2] == "웹 서버가 받은 채팅 질문"

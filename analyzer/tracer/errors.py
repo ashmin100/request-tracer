@@ -17,7 +17,7 @@ from tracer.precheck import is_blocked_precheck, prechecks
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
 from tracer.spans import (ancestors, display_name, fmt_dur, is_cancelled, is_db, is_es, is_http_client, is_llm, is_parse,
-                          is_tool, tool_name)
+                          is_tool, step_label, tool_name)
 
 FINGERPRINT_MAX = 200
 BUCKETS = 12
@@ -83,9 +83,12 @@ class _Acc:
 
 
 def _chain_name(s: Span) -> str:
-    """같은 주소가 보낸 쪽(client)과 받은 쪽(server)에 두 번 나오므로 어느 쪽인지 붙인다."""
-    side = {"client": " (보낸 호출)", "server": " (받은 요청)"}.get(s.kind, "")
-    return display_name(s) + side
+    """단계 한국어 이름. 이름을 모르는 HTTP 구간은 같은 주소가 보낸 쪽(client)과 받은 쪽(server)에
+    두 번 나오므로 어느 쪽인지 붙인다."""
+    label = step_label(s)
+    if label != display_name(s):
+        return label
+    return label + {"client": " (보낸 호출)", "server": " (받은 요청)"}.get(s.kind, "")
 
 
 def _chain_text(t: Trace, s: Span, fp: str) -> list[str]:
@@ -141,13 +144,14 @@ def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chain: list[str]
     reqs = len({h.trace.trace_id for h in g})
     parts = [f"{n}건, 요청 {reqs}개에서 발생했다."]
     if rule is not None:
-        parts.append(f"원인 규칙 {rule.rule_id}: {rule.message}.")
+        parts.append(f"찾은 원인: {rule.message}.")
     if handling == "cancelled":
         parts.append("사용자가 중단한 요청에서 났다. 요청 실패로 세지 않는다.")
     elif handling == "swallowed":
-        parts.append("도구 오류를 예외로 던지지 않고 결과 글로 넘겨 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.")
+        parts.append("도구 안에서 난 오류를 실패로 알리지 않고 오류 내용을 결과 글로 돌려줘, AI가 그대로 다음 단계를 이어 갔다. "
+                     "화면에는 오류가 안 보이고 시간만 길어진다.")
     elif len(chain) > 1:
-        parts.append(f"오류가 {chain[1].split(' · ')[0]} 쪽으로 이어졌다.")
+        parts.append(f"오류가 「{chain[1].split(' · ')[0]}」 쪽으로 이어졌다.")
     span_s = (max(h.ts_us for h in g) - min(h.ts_us for h in g)) / 1e6
     if n >= 3 and span_s <= 600:
         parts.append(f"{fmt_dur(span_s)} 사이에 몰려 났다.")
@@ -155,10 +159,10 @@ def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chain: list[str]
     if blocked:
         p = blocked[0]  # 가장 최근 요청의 것
         parts.append(f"사전 검사에서 차단됨(금지어 {p.block_word_count}개, 개인정보 {p.pii_total}건).")
-    tools = Counter(a.name for h in g for a in ancestors(h.trace, h.span) if is_tool(a))
+    tools = Counter(step_label(a) for h in g for a in ancestors(h.trace, h.span) if is_tool(a))
     if tools and not is_tool(g[0].span):
         name, k = tools.most_common(1)[0]
-        parts.append(f"{n}건 중 {k}건이 {name} 안에서 났다.")
+        parts.append(f"{n}건 중 {k}건이 「{name}」 안에서 났다.")
     return " ".join(parts)
 
 
