@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""소개 사이트의 정적 데모(site/demo/)를 만든다.
+
+화면은 web/ 의 index.html·app.js·styles.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
+static-api.js(같은 폴더, 손으로 관리)를 끼운다. static-api.js 가 /api/* 호출을 data/*.json 으로 돌려준다.
+data/ 는 실행할 때 분석 API 에서 새로 떠서 통째로 바꾼다. 다시 실행하면 그 시점의 최신 기록으로 갱신된다.
+
+  python3 scripts/build_site_demo.py --since "2026-12-02 15:30"
+  python3 scripts/build_site_demo.py --traces ids.txt --compare id1,id2 --compare id3,id4
+
+data/manifest.json 의 tour 에 안내(튜토리얼)가 가리킬 대표 요청 id 를 이름 붙여 남긴다(느린 요청·원인 많은 요청 등).
+평소 기준은 화면 기본값(최근 7일·같은 구간·300건)으로만 뜬다. 결과에 비밀 모양 문자열이 있으면 data/ 를 바꾸지 않고 실패한다.
+표준 라이브러리만 쓴다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from html import escape as html_escape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+OUT = ROOT / "site" / "demo"
+BL = {"baseline_window": "168", "baseline_max_traces": "300"}  # app.js 의 평소 기준 기본값
+HOUR_US = 3600 * 10**6
+LIST_LIMIT = 500  # 분석 API 목록 한 번의 상한
+LIST_CAP = 100  # 화면이 받는 목록 길이(분석 API 기본 limit)
+SKILLS = [
+    ("pdf · anthropics/skills", "https://github.com/anthropics/skills/tree/main/skills/pdf"),
+    ("playwright-cli · microsoft", "https://github.com/microsoft/playwright-cli"),
+    ("agent-browser · vercel-labs", "https://github.com/vercel-labs/agent-browser"),
+]
+KIND_LABEL = {
+    "web_search": "웹 검색", "skill_doc": "스킬로 문서 만들기", "docsbot": "문서함 챗봇", "continuation": "대화 이어 가기",
+    "table_tool_fail": "표 분석 · 도구 실패", "precheck": "사전 검사", "in_progress": "진행 중", "picked": "고른 요청",
+    "tour:slow": "가장 느린 요청", "tour:many_causes": "원인 가장 많음", "tour:hidden_tool_failure": "도구가 오류를 결과로 넘김",
+    "tour:precheck_blocked": "사전 검사 차단", "tour:in_progress": "진행 중",
+}
+SECRET_PATTERNS = [
+    ("JWT", re.compile(r"eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}")),
+    ("Bearer", re.compile(r"(?i)\bbearer\s+(?!\[REDACTED\])[\w.~+/=-]{12,}")),
+    ("tvly-", re.compile(r"\btvly-[A-Za-z0-9_-]{8,}")),
+    ("sk-", re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}")),
+    ("AKIA", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    # password=값, "password": "값". 가림 표시·빈 값·코드에서 읽어 오는 식은 뺀다
+    ("password", re.compile(
+        r"(?i)\b(?:password|passwd|pwd|secret|api_?key|access_?token|client_secret)\\?[\"']?\s*[=:]\s*\\?[\"']?"
+        r"(?!\[REDACTED\]|\*|\\?[\"']|null\b|none\b|true\b|false\b|os\.|process\.env|getenv|env\[|\$|\{|<|\(|\[|self\.|config|settings|input\(|request)"
+        r"[^\s\"',;&}\])\\]{4,}")),
+]
+
+
+class Api:
+    def __init__(self, base: str, timeout: float) -> None:
+        self.base, self.timeout, self.calls = base.rstrip("/"), timeout, 0
+
+    def get(self, path: str, params: dict | None = None, baseline: bool = True):
+        q = {**(params or {}), **(BL if baseline else {})}
+        url = f"{self.base}{path}" + (f"?{urllib.parse.urlencode(q)}" if q else "")
+        return self._send(urllib.request.Request(url, headers={"Accept": "application/json"}))
+
+    def post(self, path: str, body: dict):
+        req = urllib.request.Request(f"{self.base}{path}", data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+        return self._send(req)
+
+    def _send(self, req: urllib.request.Request):
+        self.calls += 1
+        for i in range(4):  # 분석 서버 재시작·연결 끊김은 잠시 뒤 다시. HTTP 오류 응답은 그대로 올린다
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError:
+                raise
+            except (urllib.error.URLError, ConnectionError, TimeoutError):
+                if i == 3:
+                    raise
+                time.sleep(3 * (i + 1))
+
+
+def parse_since(v: str | None, now_us: int) -> int:
+    if not v:
+        return now_us - 24 * HOUR_US
+    if re.fullmatch(r"\d+(\.\d+)?h", v):
+        return now_us - int(float(v[:-1]) * HOUR_US)
+    return int(datetime.fromisoformat(v).timestamp() * 1e6)
+
+
+def list_traces(api: Api, start: int, end: int) -> list[dict]:
+    """기간을 쪼개 가며 목록 상한(500)에 걸리지 않게 전부 읽는다."""
+    rows = api.get("/api/traces", {"from": start, "to": end, "limit": LIST_LIMIT})
+    if len(rows) < LIST_LIMIT or end - start <= 60 * 10**6:
+        return rows
+    mid = (start + end) // 2
+    out = {r["trace_id"]: r for r in list_traces(api, start, mid) + list_traces(api, mid, end)}
+    return list(out.values())
+
+
+def fault_traces(result_file: Path, in_window: dict[str, dict]) -> "OrderedDict[str, str]":
+    """원인 스위치 e2e 결과에서 스위치마다 가장 나중 trace(기간 안에 있는 것만)."""
+    found: dict[str, str] = {}
+    if result_file.exists():
+        for line in result_file.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"(\S+)\s+http=.*\btrace=([0-9a-f]{32})", line)
+            if m and m.group(2) in in_window:
+                found[m.group(1)] = m.group(2)
+    return OrderedDict(found)
+
+
+def fault_questions(script: Path) -> dict[str, str]:
+    """e2e 스크립트의 CASES 에서 스위치별 질문. 같은 질문끼리 회차 비교 묶음을 만든다."""
+    if not script.exists():
+        return {}
+    return {m.group(1): m.group(2) for m in re.finditer(r'^\s*"([a-z_]+)\|[A-Z0-9]*\|([^|]*)\|', script.read_text(encoding="utf-8"), re.M)}
+
+
+def is_web_search(d: dict) -> bool:
+    return any(s["name"].startswith("execute_tool") and "search" in str((s.get("attrs") or {}).get("gen_ai.tool.name") or s["name"]).lower()
+               for s in d.get("spans") or [])
+
+
+def makes_file(d: dict) -> bool:
+    return any(s["name"] in ("execute_tool write_file", "file.upload") for s in d.get("spans") or [])
+
+
+def kinds_of(row: dict, d: dict | None) -> list[str]:
+    k = []
+    causes = set(row.get("causes") or [])
+    if d is not None and is_web_search(d):
+        k.append("web_search")
+    if "R11" in causes or (d is not None and d.get("skills_used") and makes_file(d)):
+        k.append("skill_doc")
+    if "docsbot" in (row.get("root_name") or "").lower():
+        k.append("docsbot")
+    if "R8" in causes:
+        k.append("table_tool_fail")
+    if row.get("precheck_blocked") or row.get("precheck_hits"):
+        k.append("precheck")
+    if row.get("in_progress"):
+        k.append("in_progress")
+    return k
+
+
+def select_traces(api: Api, rows: list[dict], threads: list[dict], faults: "OrderedDict[str, str]",
+                  details: dict[str, dict], scan_limit: int) -> "OrderedDict[str, list[str]]":
+    """종류마다 가장 최근 한 건. 원인 스위치 trace 는 모두."""
+    chosen: OrderedDict[str, list[str]] = OrderedDict()
+    add = lambda tid, kind: chosen.setdefault(tid, []).append(kind) if kind not in chosen.get(tid, []) else None  # noqa: E731
+    by_id = {r["trace_id"]: r for r in rows}
+    newest = sorted(rows, key=lambda r: -r["started_us"])
+    for kind in ("precheck", "in_progress", "table_tool_fail", "docsbot"):
+        hit = next((r for r in newest if kind in kinds_of(r, None)), None)
+        if hit:
+            add(hit["trace_id"], kind)
+    # 스킬로 문서 만들기(R11 우선)·웹 검색은 상세를 봐야 안다. 채팅 요청을 최근 순으로 훑는다
+    r11 = next((r for r in newest if "R11" in (r.get("causes") or [])), None)
+    if r11:
+        add(r11["trace_id"], "skill_doc")
+    cands = [r for r in newest if "chat" in (r.get("root_name") or "").lower() and r.get("span_count", 0) >= 5]
+    for r in cands[:scan_limit]:
+        if all(any(k in v for v in chosen.values()) for k in ("web_search", "skill_doc")):
+            break
+        d = details.setdefault(r["trace_id"], api.get(f"/api/traces/{r['trace_id']}"))
+        for k in kinds_of(r, d):
+            if k in ("web_search", "skill_doc") and not any(k in v for v in chosen.values()):
+                add(r["trace_id"], k)
+    for th in threads:  # 최근 대화부터. 요청 2건 이상인 대화의 마지막 두 요청
+        if th.get("requests", 0) >= 2:
+            reqs = [x for x in sorted(th["_detail"].get("requests") or [], key=lambda x: x["started_us"]) if x["trace_id"] in by_id]
+            if len(reqs) >= 2:
+                for x in reqs[-2:]:
+                    add(x["trace_id"], "continuation")
+                break
+    for fault, tid in faults.items():
+        add(tid, f"fault:{fault}")
+    return chosen
+
+
+def tour_picks(rows: list[dict]) -> dict[str, str | None]:
+    """안내(튜토리얼)가 가리킬 대표 요청. 없으면 None."""
+    done = [r for r in rows if not r.get("in_progress") and not r.get("cancelled")]
+    first = lambda f: next((r["trace_id"] for r in rows if f(r)), None)  # noqa: E731  rows 는 최근 순
+    slow = max(done, key=lambda r: r["total_ms"])["trace_id"] if done else None
+    return {
+        "slow": slow,
+        # 원인 수가 같으면 느린 요청과 다른 요청을 고른다
+        "many_causes": max(done, key=lambda r: (len(r.get("causes") or []), r["trace_id"] != slow, r["started_us"]))["trace_id"]
+        if any(r.get("causes") for r in done) else None,
+        "hidden_tool_failure": first(lambda r: "R11" in (r.get("causes") or [])),
+        "precheck_blocked": first(lambda r: r.get("precheck_blocked")),
+        "in_progress": first(lambda r: r.get("in_progress")),
+    }
+
+
+def label_of(kinds: list[str]) -> str:
+    return " · ".join(f"원인 스위치 {k[6:]}" if k.startswith("fault:") else KIND_LABEL.get(k, k) for k in kinds)
+
+
+def compare_presets(rows: list[dict], chosen: dict, faults: dict, questions: dict, manual: list[list[str]]) -> list[dict]:
+    """같은 질문을 보낸 요청끼리 두 묶음. 원인 스위치 질문이 먼저, 없으면 질문 앞부분이 같은 요청."""
+    if manual:
+        return [{"ids": ids, "label": f"고른 {len(ids)}건"} for ids in manual]
+    out: list[dict] = []
+    by_q: dict[str, list[str]] = {}
+    for fault, tid in faults.items():
+        if questions.get(fault):
+            by_q.setdefault(questions[fault], []).append((fault, tid))
+    for q, xs in sorted(by_q.items(), key=lambda kv: -len(kv[1])):
+        if len(xs) >= 2:
+            xs = sorted(xs, key=lambda x: x[0] != "none")[:3]  # 스위치 없음(none)을 기준으로 넣는다
+            out.append({"ids": [t for _, t in xs], "label": "같은 질문 · " + " / ".join(f for f, _ in xs)})
+    if len(out) < 2:
+        groups: dict[str, list[dict]] = {}
+        for r in rows:
+            if r.get("query_preview") and not r.get("in_progress"):
+                groups.setdefault(r["query_preview"], []).append(r)
+        used = {t for c in out for t in c["ids"]}
+        ranked = sorted(groups.items(), key=lambda kv: (-sum(r["trace_id"] in chosen for r in kv[1]), -len(kv[1])))
+        for q, rs in ranked:
+            ids = [r["trace_id"] for r in sorted(rs, key=lambda r: (r["trace_id"] not in chosen, -r["started_us"]))
+                   if r["trace_id"] not in used][:3]
+            if len(ids) >= 2:
+                out.append({"ids": ids, "label": f"같은 질문 · {q[:24]}"})
+            if len(out) >= 2:
+                break
+    return out[:2]
+
+
+def secret_hits(folder: Path) -> list[str]:
+    hits = []
+    for p in sorted(folder.rglob("*")):
+        if not p.is_file() or p.suffix not in (".json", ".html"):
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        for name, rx in SECRET_PATTERNS:
+            for m in rx.finditer(text):
+                s = m.group(0)
+                hits.append(f"{p.relative_to(folder)}: {name}: {s[:12]}…({len(s)}자)")
+    return hits
+
+
+def build_index(label: str, home_url: str) -> str:
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    banner = f"""<div class="demo-banner" role="note"><b>정적 데모 · {label} 실제 개발 서버 기록</b>
+  <span class="demo-sub">분석 화면을 기록 스냅숏으로 돌린다 · 새 요청은 들어오지 않는다</span>
+  <details id="demoPicks"><summary>상세가 담긴 요청</summary><ul id="demoPickList"></ul></details>
+  {f'<a href="{html_escape(home_url)}">소개 페이지로</a>' if home_url else ''}</div>
+<div class="demo-note" id="demoNote" role="status" hidden></div>
+"""
+    style = """<style>
+.demo-banner{display:flex;align-items:center;gap:14px;height:36px;box-sizing:border-box;padding:0 16px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:13px;position:sticky;top:0;z-index:30}
+.nav{top:36px;height:calc(100vh - 36px)}
+.demo-banner a{color:inherit}
+.demo-banner .demo-sub{opacity:.75}
+.demo-banner details{position:relative}
+.demo-banner summary{cursor:pointer;text-decoration:underline}
+.demo-banner ul{position:absolute;top:calc(100% + 6px);left:0;margin:0;padding:10px 14px 10px 28px;width:min(560px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(16,20,24,.18);line-height:1.7}
+.demo-banner ul span{color:var(--mute)}
+.demo-banner > a{margin-left:auto}
+.demo-note{padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+.demo-note a{color:inherit}
+.demo-skpick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+</style>
+"""
+    for old, new in (("</head>", style + "</head>"), ("<body>\n", "<body>\n" + banner),
+                     ('<script src="app.js"></script>', '<script src="static-api.js"></script>\n<script src="app.js"></script>')):
+        if old not in html:
+            raise SystemExit(f"web/index.html 에서 끼울 자리를 찾지 못했다: {old!r}")
+        html = html.replace(old, new, 1)
+    return html
+
+
+def dump(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--analyzer", default="http://127.0.0.1:8104")
+    ap.add_argument("--since", help='기록 시작: "2026-12-02 15:30" 또는 "6h"(지금부터 거슬러). 기본 24h')
+    ap.add_argument("--traces", type=Path, help="상세를 담을 trace id 목록 파일(한 줄에 하나, # 주석). 없으면 종류별로 고른다")
+    ap.add_argument("--compare", action="append", default=[], help="회차 비교 묶음: id,id[,id]. 두 번까지")
+    ap.add_argument("--faults", type=Path, default=ROOT / "log" / "e2e" / "result.txt", help="원인 스위치 e2e 결과")
+    ap.add_argument("--label", help="안내 줄의 날짜(기본: 오늘 MM-DD)")
+    ap.add_argument("--home-url", default="../", help="안내 줄 오른쪽 링크. 빈 문자열이면 링크 없음")
+    ap.add_argument("--max-mb", type=float, default=15.0)
+    ap.add_argument("--scan", type=int, default=40, help="웹 검색·스킬 요청을 찾으려고 상세를 열어 볼 최근 채팅 요청 수")
+    ap.add_argument("--timeout", type=float, default=180)
+    a = ap.parse_args()
+
+    api = Api(a.analyzer, a.timeout)
+    now = int(time.time() * 1e6)
+    since = parse_since(a.since, now)
+    win = {"from": since, "to": now}
+    t0 = time.time()
+    print(f"기간 {datetime.fromtimestamp(since / 1e6):%m-%d %H:%M} ~ {datetime.fromtimestamp(now / 1e6):%m-%d %H:%M}")
+
+    rows = sorted(list_traces(api, since, now), key=lambda r: -r["started_us"])
+    by_id = {r["trace_id"]: r for r in rows}
+    print(f"요청 목록 {len(rows)}건")
+    fixed = {  # 화면이 기간 없이 부르는 것은 같은 기간으로 떠 둔다
+        "/api/overview": ("overview.json", win), "/api/errors": ("errors.json", win),
+        "/api/security/egress": ("security-egress.json", win), "/api/security/precheck": ("security-precheck.json", win),
+        "/api/threads": ("threads.json", win), "/api/service-map": ("service-map.json", win),
+        "/api/metrics/llm": ("metrics-llm.json", win), "/api/stats/spans": ("stats-spans.json", {}),
+        "/api/logs/sources": ("logs-sources.json", None), "/api/skills/recommend": ("skills-recommend.json", None),
+    }
+    data: dict[str, object] = {"traces.json": rows}
+    for path, (name, params) in fixed.items():
+        data[name] = api.get(path, params or {}, baseline=params is not None)
+    threads = data["threads.json"]
+    thread_files: dict[str, str] = {}
+    for i, th in enumerate(threads):
+        th["_detail"] = api.get(f"/api/threads/{urllib.parse.quote(th['chatroom_id'], safe='')}", win)
+        thread_files[th["chatroom_id"]] = f"thread/{i}.json"
+        data[thread_files[th["chatroom_id"]]] = th["_detail"]
+
+    details: dict[str, dict] = {}
+    faults = fault_traces(a.faults, by_id)
+    if a.traces:
+        ids = [x.split("#")[0].strip() for x in a.traces.read_text(encoding="utf-8").splitlines()]
+        chosen: OrderedDict[str, list[str]] = OrderedDict((i, []) for i in ids if re.fullmatch(r"[0-9a-f]{32}", i))
+        rev = {v: k for k, v in faults.items()}
+        for tid in chosen:
+            details[tid] = api.get(f"/api/traces/{tid}")
+            row = by_id.get(tid) or {"root_name": details[tid].get("root_name"), "causes": [c["rule_id"] for c in details[tid].get("causes") or []]}
+            chosen[tid] = kinds_of(row, details[tid]) + ([f"fault:{rev[tid]}"] if tid in rev else []) or ["picked"]
+    else:
+        chosen = select_traces(api, rows, threads, faults, details, a.scan)
+    for th in threads:
+        th.pop("_detail", None)
+    tour = tour_picks(rows)
+    for name, tid in tour.items():
+        if tid:
+            chosen.setdefault(tid, []).append(f"tour:{name}")
+    presets = compare_presets(rows, chosen, faults, fault_questions(ROOT / "scripts" / "e2e_faults.sh"),
+                              [c.split(",") for c in a.compare[:2]])
+
+    src = data["logs-sources.json"] or {}
+    services = src.get("services") or []
+    default_files = sorted({f for s in services for f in s.get("files_default") or []})
+    all_files = sorted({f for s in services for f in s.get("files_allowed") or []})
+    traces_meta: dict[str, dict] = {}
+    for tid, kinds in chosen.items():
+        d = details.get(tid) or api.get(f"/api/traces/{tid}")
+        meta = {"label": label_of(kinds), "kinds": kinds, "file": f"trace/{tid}.json",
+                "preview": ((by_id.get(tid) or {}).get("query_preview") or d.get("root_name") or "")[:60]}
+        data[meta["file"]] = d
+        if src.get("enabled") and all_files:
+            meta["logs"] = f"logs/{tid}.json"
+            try:
+                data[meta["logs"]] = {
+                    "default_files": default_files,
+                    "default": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(default_files), "archive": 0}, baseline=False),
+                    "all": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(all_files), "archive": 1}, baseline=False),
+                }
+            except urllib.error.HTTPError as e:
+                print(f"  로그 못 읽음 {tid[:8]}: HTTP {e.code}")
+                del meta["logs"]
+        keys = sorted({(s["name"], s.get("service") or "") for s in d.get("spans") or [] if not s.get("in_progress")})
+
+        def dist(k, tid=tid):
+            p = {"name": k[0], "trace_id": tid, **({"service": k[1]} if k[1] else {})}
+            try:
+                return f"{k[0]}\t{k[1]}", api.get("/api/stats/spans/distribution", p)
+            except urllib.error.HTTPError:
+                return f"{k[0]}\t{k[1]}", None
+        with ThreadPoolExecutor(4) as ex:
+            meta["dist"] = f"spandist/{tid}.json"  # dist/ 는 .gitignore 에 걸린다
+            data[meta["dist"]] = {k: v for k, v in ex.map(dist, keys) if v is not None}
+        traces_meta[tid] = meta
+        print(f"  {tid[:8]} {meta['label']:<28} 구간 이름 {len(keys)}개")
+
+    cmp_meta = []
+    for i, c in enumerate(presets):
+        data[f"compare/{i}.json"] = api.post("/api/compare", {"trace_ids": c["ids"]})
+        cmp_meta.append({**c, "file": f"compare/{i}.json"})
+    skills_meta = []
+    for i, (label, url) in enumerate(SKILLS):
+        data[f"skills/{i}.json"] = api.post("/api/skills/check", {"url": url})
+        skills_meta.append({"label": label, "url": url, "file": f"skills/{i}.json"})
+
+    manifest = {
+        "taken_at_us": now, "since_us": since, "label": a.label or time.strftime("%m-%d"), "list_cap": LIST_CAP,
+        "metrics_source": None, "tour": tour, "traces": traces_meta, "threads": thread_files, "compare": cmp_meta, "skills": skills_meta,
+        "files": {path: name for path, (name, _) in fixed.items()},
+    }
+    try:
+        manifest["metrics_source"] = api.get("/healthz", baseline=False).get("metrics_source")
+    except (urllib.error.URLError, ValueError):
+        pass
+
+    # 용량: 넘으면 로그 큰 요청부터 뺀다
+    size = lambda k: size_of(data[k])  # noqa: E731
+    total = sum(size(k) for k in data) + size_of(manifest)
+    limit = int(a.max_mb * 1024 * 1024)
+    for tid in sorted((t for t in traces_meta if "logs" in traces_meta[t]), key=lambda t: -size(traces_meta[t]["logs"])):
+        if total <= limit:
+            break
+        total -= size(traces_meta[tid]["logs"])
+        del data[traces_meta[tid].pop("logs")]
+        print(f"  용량 때문에 로그 뺌: {tid[:8]}")
+    data["manifest.json"] = manifest
+
+    tmp = OUT / "data.new"
+    shutil.rmtree(tmp, ignore_errors=True)
+    for name, v in data.items():
+        dump(tmp / name, v)
+    index = build_index(manifest["label"], a.home_url)
+    (tmp / "index.html.new").write_text(index, encoding="utf-8")
+    hits = secret_hits(tmp)
+    if hits:
+        print("비밀 모양 문자열이 있어 멈춘다(data/ 는 그대로):", *hits[:30], sep="\n  ", file=sys.stderr)
+        return 1
+    (tmp / "index.html.new").unlink()
+    (OUT / "index.html").write_text(index, encoding="utf-8")
+    for f in ("app.js", "styles.css"):
+        shutil.copyfile(WEB / f, OUT / f)
+    shutil.rmtree(OUT / "data", ignore_errors=True)
+    tmp.rename(OUT / "data")
+
+    mb = sum(p.stat().st_size for p in (OUT / "data").rglob("*") if p.is_file()) / 1024 / 1024
+    print("안내용 대표 요청:", ", ".join(f"{k}={(v or '없음')[:8]}" for k, v in tour.items()))
+    print(f"상세 {len(traces_meta)}건 · 대화 {len(thread_files)}개 · 비교 {len(cmp_meta)}묶음 · 스킬 {len(skills_meta)}개")
+    print(f"data/ {mb:.2f} MB · 파일 {sum(1 for p in (OUT / 'data').rglob('*') if p.is_file())}개 · API 호출 {api.calls}회 · {time.time() - t0:.0f}초")
+    return 0
+
+
+def size_of(v) -> int:
+    return len(json.dumps(v, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

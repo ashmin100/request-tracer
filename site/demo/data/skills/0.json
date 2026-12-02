@@ -1,0 +1,1 @@
+{"source":"github.com/anthropics/skills@main/skills/pdf","files_scanned":12,"summary":{"high":0,"mid":0,"low":0,"total":0},"auto_exec":[],"findings":[],"notes":["패턴 검사라 문장을 바꿔 쓴 지시는 놓칠 수 있음","파일을 실행하거나 설치하지 않고 내용만 읽었음","결과가 없다고 안전하다는 뜻은 아님. 확인 없이 실행되는 항목부터 직접 읽어 보는 것을 권함"]}
