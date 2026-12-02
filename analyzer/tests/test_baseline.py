@@ -59,7 +59,23 @@ def test_outgoing_calls_keyed_by_target():
     d = sp("POST", 0, 1, kind="client")
     srv = sp("POST /chat", 0, 1, kind="server", attrs={"server.address": "127.0.0.1", "server.port": 8101})
     assert duration_key(a) == "duration:ai-server:POST@127.0.0.1:8101"
-    assert duration_key(b) == "duration:ai-server:POST@127.0.0.1:18101"
-    assert duration_key(c) == "duration:ai-server:GET@api.example.com:443"
+    assert duration_key(b) == "duration:ai-server:POST /api/chat/text-stream@127.0.0.1:18101"
+    assert duration_key(c) == "duration:ai-server:GET /v1/x@api.example.com:443"
     assert duration_key(d) == "duration:ai-server:POST"
     assert duration_key(srv) == "duration:ai-server:POST /chat"
+
+
+def test_outgoing_calls_keyed_by_path_when_name_is_bare_method():
+    # HTTP 클라이언트 구간은 이름이 메서드뿐이라, 같은 서버의 다른 API 시간이 한 묶음으로 섞이지 않게 경로까지 넣는다
+    from tracer.spans import duration_key, display_name
+
+    chat = sp("POST", 0, 1, kind="client", attrs={"url.full": "http://127.0.0.1:8101/api/chat/text-stream"})
+    title = sp("POST", 0, 1, kind="client", attrs={"url.full": "http://127.0.0.1:8101/api/chat/chattitle-generate?x=1"})
+    by_id = sp("GET", 0, 1, kind="client", attrs={"url.full": "http://es:9200/idx/_doc/9ac620de1f2e4b7c8d9e0f1a2b3c4d5e"})
+    named = sp("execute_tool summary", 0, 1, kind="client", attrs={"url.full": "http://127.0.0.1:8101/a"})
+    assert duration_key(chat) == "duration:ai-server:POST /api/chat/text-stream@127.0.0.1:8101"
+    assert duration_key(title) == "duration:ai-server:POST /api/chat/chattitle-generate@127.0.0.1:8101"
+    assert duration_key(by_id) == "duration:ai-server:GET /idx/_doc/{id}@es:9200"
+    assert duration_key(named) == "duration:ai-server:execute_tool summary@127.0.0.1:8101"
+    assert display_name(chat) == "POST /api/chat/text-stream"
+    assert display_name(named) == "execute_tool summary"

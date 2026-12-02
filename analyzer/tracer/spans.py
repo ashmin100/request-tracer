@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from urllib.parse import urlsplit
 from typing import Any
 
@@ -86,9 +87,27 @@ def call_target(s: Span) -> str | None:
     return None
 
 
+_HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+_ID_SEGMENT = re.compile(r"^(\d+|[0-9a-fA-F-]{16,})$")
+
+
+def display_name(s: Span) -> str:
+    """HTTP 클라이언트 구간은 이름이 메서드뿐(OTel 규약)이라 경로를 붙인다. 경로 속 숫자·긴 hex 는 {id} 로."""
+    if s.name not in _HTTP_METHODS:
+        return s.name
+    url = text(s, "url.full") or text(s, "http.url")
+    try:
+        path = urlsplit(url).path if url else ""
+    except ValueError:
+        path = ""
+    if not path:
+        return s.name
+    return f"{s.name} " + "/".join("{id}" if _ID_SEGMENT.match(seg) else seg for seg in path.split("/"))
+
+
 def duration_key(s: Span) -> str:
-    """평소 값 키. 나가는 호출은 같은 이름이라도 대상마다 시간이 다르므로 대상까지 넣는다."""
-    key = f"duration:{s.service}:{s.name}"
+    """평소 값 키. 나가는 호출은 같은 이름이라도 대상·경로마다 시간이 다르므로 둘 다 넣는다."""
+    key = f"duration:{s.service}:{display_name(s)}"
     if s.kind == "client" or any(k in s.attrs for k in _ADDR_KEYS):
         target = call_target(s) if s.kind != "server" else None
         if target:
