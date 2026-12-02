@@ -212,11 +212,10 @@ const FIX_FILES = [
   [/^\/api\/stats\/spans$/, () => 'stats-spans.json'],
   [/^\/api\/metrics\/llm$/, () => 'metrics-llm.json'],
   [/^\/api\/overview$/, () => 'overview.json'],
-  [/^\/api\/tokens$/, () => 'tokens.json'],
 ];
 const FIX_EMPTY = {
   'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
-  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'tokens.json': {totals: {requests: 0}}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
+  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
 };
 async function fixture(path, body) {
   await sleep(120);
@@ -512,7 +511,7 @@ function drawTraceData(id, d, refresh) {
   if (!spans.length) return false;
   const live = d.in_progress != null ? !!d.in_progress : spans.some(s => s.in_progress);
   const oldLogs = refresh ? $('p-logs') : null;
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks), live, oldLogs, asList(d.skills_used));
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks), live, oldLogs, asList(d.skills_used), d.tokens || null);
   return live;
 }
 
@@ -551,7 +550,7 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
-function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks, live, oldLogs, skills = []) {
+function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks, live, oldLogs, skills = [], tokens = null) {
   let rows = buildTree(spans, TV.order);
   const parents = new Set(spans.map(s => s.parent_id).filter(Boolean));
   const t0 = Math.min(...spans.map(s => s.start_us));
@@ -584,11 +583,13 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       <span class="kv">${live ? '경과' : '전체'}<b>${esc(fmtMs(T / 1000))}</b></span>
       ${usual != null ? `<span class="kv" title="고른 평소 기준으로 분석 API 가 계산한 값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
       <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
-      ${tin || tout ? `<span class="kv">토큰<b>${esc(fmtK(tin))} / ${esc(fmtK(tout))}</b></span>` : ''}
+      ${tokens ? `<button type="button" class="kv kvbtn" id="tokBtn" aria-expanded="${!!TV.tokOpen}" title="토큰 자세히">토큰<b>${esc(fmtK(tokens.input))} / ${esc(fmtK(tokens.output))}</b> ${TV.tokOpen ? '▴' : '▾'}</button>`
+        : tin || tout ? `<span class="kv">토큰<b>${esc(fmtK(tin))} / ${esc(fmtK(tout))}</b></span>` : ''}
       ${skills.length ? `<span class="kv skl">스킬 ${skills.map(k => `<span class="chip sk">${esc(k)}</span>`).join(' ')}</span>` : ''}
       <span class="kv">시작<b>${esc(fmtTime(t0))}</b></span>
       <span class="tid">${esc(id)}</span>
     </div>
+    ${tokens ? `<div class="tokbox" id="tokBox"${TV.tokOpen ? '' : ' hidden'}>${tokenBox(tokens)}</div>` : ''}
     <div class="mini" aria-label="전체 타임라인 미니맵">${mini}</div>
     <div class="ticks">${ticks}</div>
     <div class="body">
@@ -680,6 +681,12 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     if (scroll) { const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`); if (b) b.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
   };
   $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true); });
+  if ($('tokBtn')) $('tokBtn').addEventListener('click', () => {
+    TV.tokOpen = !TV.tokOpen;
+    $('tokBox').hidden = !TV.tokOpen;
+    $('tokBtn').setAttribute('aria-expanded', TV.tokOpen);
+    $('tokBtn').lastChild.textContent = TV.tokOpen ? ' ▴' : ' ▾';
+  });
   $('treeSort').addEventListener('click', e => {
     const b = e.target.closest('button[data-o]');
     if (!b) return;
@@ -1025,125 +1032,26 @@ ROUTES.compare = async (r, token) => {
     ${spr[top] > 0 ? `<p class="mute" style="margin-top:10px">가장 크게 갈린 구간: <b>${esc(segLabel(keys[top]))}</b> (${esc(fmtMs(mins[top]))} ~ ${esc(fmtMs(maxs[top]))})</p>` : ''}</div>`;
 };
 
-/* ---------- 토큰 ---------- */
-const TF = {range: '24h', service: '', model: ''};
 const LAYER_LABEL = {main: '메인 LLM', in_tool: '도구 안 LLM', subagent: '서브 에이전트'};
-let tokModels = [];
-function deltaText(cur, prev) {
-  if (cur == null || !prev) return '';
-  const r = (cur - prev) / prev;
-  return `<small class="dl">이전 같은 기간 대비 ${r >= 0 ? '▲ +' : '▼ '}${esc((r * 100).toFixed(1))}%</small>`;
-}
-const money = (v, cur) => `${cur ? `${esc(cur)} ` : ''}${esc(Number(v).toLocaleString('ko-KR', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}`;
-ROUTES.tokens = async (r, token) => {
-  crumb(['토큰']);
-  const svcs = [...new Set((cache.list || []).map(t => t.service).concat(TF.service ? [TF.service] : []))].sort();
-  view.innerHTML = `<div class="pad"><div class="chips" id="tfil">
-      <select id="tSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === TF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
-      <select id="tModel" aria-label="모델"><option value="">모든 모델</option>${[...new Set(tokModels.concat(TF.model ? [TF.model] : []))].map(x => `<option value="${esc(x)}"${x === TF.model ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      ${RANGES.map(([k, l]) => `<button data-range="${k}" aria-pressed="${TF.range === k}">${l === '전체' ? '전체 기간' : `최근 ${esc(l)}`}</button>`).join('')}
-    </div><div id="tbody">${loadingHtml()}</div></div>`;
-  $('tfil').onclick = e => { const b = e.target.closest('button[data-range]'); if (b) { TF.range = b.dataset.range; route(); } };
-  $('tfil').onchange = e => { if (e.target.id === 'tSvc') TF.service = e.target.value; if (e.target.id === 'tModel') TF.model = e.target.value; route(); };
-  const p = new URLSearchParams();
-  const span = RANGES.find(x => x[0] === TF.range)[2];
-  if (span) { const now = Date.now() * 1000; p.set('from', String(now - span * 1e6)); p.set('to', String(now)); }
-  if (TF.service) p.set('service', TF.service);
-  if (TF.model) p.set('model', TF.model);
-  const d = await api(`/api/tokens?${p}`);
-  if (token !== gen) return;
-  const t = (d && d.totals) || {};
-  if (!t.requests) { $('tbody').innerHTML = await emptyHtml('이 기간에 토큰을 쓴 요청이 없습니다.'); return; }
-  const pv = d.previous || {};
-  const byModel = asList(d.by_model);
-  tokModels = [...new Set(tokModels.concat(byModel.map(m => m.model)))];
-  const sel = $('tModel');
-  if (sel) sel.innerHTML = `<option value="">모든 모델</option>${tokModels.map(x => `<option value="${esc(x)}"${x === TF.model ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
-  const pvAvg = k => (pv[k] != null && pv.requests ? pv[k] / pv.requests : null);
-  const extra = [`요청 ${fmtInt(t.requests)}건`, `LLM 호출 ${fmtInt(t.llm_calls)}회`];
-  if (t.cache_read > 0) extra.push(`캐시에서 읽은 입력 ${fmtInt(t.cache_read)}`);
-  if (t.reasoning > 0) extra.push(`추론 토큰 ${fmtInt(t.reasoning)}`);
-  const hasCost = t.cost != null;
-  const fx = d.fixed_input_estimate;
-  const topReq = asList(d.top_requests), topCall = asList(d.top_calls);
-  const reqCost = topReq.some(x => x.cost != null);
-  $('tbody').innerHTML = `
-    <div class="kpis kpis5">
-      <div class="kpi"><span>입력 토큰 합</span><b>${esc(fmtInt(t.input))}</b>${deltaText(t.input, pv.input)}</div>
-      <div class="kpi"><span>출력 토큰 합</span><b>${esc(fmtInt(t.output))}</b>${deltaText(t.output, pv.output)}</div>
-      <div class="kpi"><span>요청당 평균 입력</span><b>${esc(fmtInt(t.avg_input_per_request))}</b>${deltaText(t.avg_input_per_request, pvAvg('input'))}</div>
-      <div class="kpi"><span>요청당 평균 출력</span><b>${esc(fmtInt(t.avg_output_per_request))}</b>${deltaText(t.avg_output_per_request, pvAvg('output'))}</div>
-      ${hasCost ? `<div class="kpi"><span>비용 (외부 모델)</span><b>${money(t.cost, t.currency)}</b>${deltaText(t.cost, pv.cost)}</div>` : ''}
-    </div>
-    <p class="mute" style="margin:-6px 0 14px">${esc(extra.join(' · '))}</p>
-    <div class="vlh"><b>시간별 토큰</b><span class="mute"><i class="sw" style="background:var(--tin)"></i>입력 &nbsp;<i class="sw" style="background:var(--tout)"></i>출력 &nbsp;단위: 토큰</span></div>
-    <div class="tchart" id="tchart"><div class="ttip" id="ttip" hidden></div></div>
-    <div class="tgrid">
-      ${tokPanel('모델별', byModel.map(m => ({label: m.model, tag: m.internal ? '사내' : '외부', sub: `호출 ${fmtInt(m.llm_calls)}회${m.cost != null ? ` · ${money(m.cost, t.currency)}` : ''}`, input: m.input, output: m.output})))}
-      ${tokPanel('호출 위치별', asList(d.by_layer).map(x => ({label: LAYER_LABEL[x.layer] || x.layer, sub: `호출 ${fmtInt(x.llm_calls)}회`, input: x.input, output: x.output})))}
-      ${tokPanel('도구별 (도구 안 LLM)', asList(d.by_tool).map(x => ({label: x.tool, sub: `호출 ${fmtInt(x.llm_calls)}회`, input: x.input, output: x.output})))}
-      ${tokPanel('요청 경로별', asList(d.by_route).map(x => ({label: x.route, sub: `요청 ${fmtInt(x.requests)}건`, input: x.input, output: x.output})))}
-    </div>
-    ${fx ? `<div class="box fixed"><b>요청마다 깔리는 입력</b>
-      <p>첫 호출 입력 중앙값 <b class="mono">${esc(fmtInt(fx.median_first_call_input))}</b> 토큰 · 가장 작은 호출 입력 <b class="mono">${esc(fmtInt(fx.min_input_per_call))}</b> 토큰 · 표본 ${esc(fmtInt(fx.samples))}건</p>
-      <p class="mute">질문과 무관하게 들어가는 프롬프트·도구 설명의 크기를 짐작하는 값이다.</p></div>` : ''}
-    <div class="two" style="margin-top:16px">
-      <div><b style="font-size:14px">토큰을 많이 쓴 요청</b><div class="scroll"><table><thead><tr><th>시작</th><th>요청</th><th class="num">입력</th><th class="num">출력</th><th class="num">LLM</th>${reqCost ? '<th class="num">비용</th>' : ''}</tr></thead><tbody>
-        ${topReq.map(x => `<tr class="row" tabindex="0" data-trace="${esc(x.trace_id)}"><td class="mono">${esc(fmtTime(x.started_us))}</td><td class="nmcell">${esc(x.root_name)}</td><td class="num">${esc(fmtInt(x.input))}</td><td class="num">${esc(fmtInt(x.output))}</td><td class="num">${esc(fmtInt(x.llm_calls))}</td>${reqCost ? `<td class="num">${x.cost != null ? money(x.cost, t.currency) : '—'}</td>` : ''}</tr>`).join('') || '<tr><td colspan="6" class="mute">없음</td></tr>'}
-      </tbody></table></div></div>
-      <div><b style="font-size:14px">토큰을 많이 쓴 LLM 호출</b><div class="scroll"><table><thead><tr><th>시각</th><th>구간</th><th>위치</th><th class="num">입력</th><th class="num">출력</th></tr></thead><tbody>
-        ${topCall.map(x => `<tr class="row" tabindex="0" data-trace="${esc(x.trace_id)}" data-span="${esc(x.span_id)}"><td class="mono">${esc(fmtTime(x.started_us))}</td><td class="nmcell">${esc(x.name)}<br><span class="mute">${esc(x.model || '')}</span></td><td>${esc(LAYER_LABEL[x.layer] || x.layer || '')}</td><td class="num">${esc(fmtInt(x.input))}</td><td class="num">${esc(fmtInt(x.output))}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">없음</td></tr>'}
-      </tbody></table></div></div>
-    </div>`;
-  const ch = $('tchart');
-  onResize(ch, () => drawTokenSeries(ch, asList(d.series)));
-};
-function tokPanel(title, rows) {
-  const mx = Math.max(1, ...rows.map(x => (x.input || 0) + (x.output || 0)));
-  return `<div class="tpanel"><b>${esc(title)}</b>${rows.length ? rows.map(x => {
-    const wi = ((x.input || 0) / mx) * 100, wo = ((x.output || 0) / mx) * 100;
-    return `<div class="tb"><div class="tbl"><span title="${esc(x.label)}">${esc(x.label)}</span>${x.tag ? `<span class="tag ${x.tag === '사내' ? 'in' : 'ex'}">${esc(x.tag)}</span>` : ''}</div>
-      <div class="tbar" title="입력 ${esc(fmtInt(x.input))} · 출력 ${esc(fmtInt(x.output))}"><i style="width:${wi.toFixed(2)}%;background:var(--tin)"></i><i style="width:${wo.toFixed(2)}%;background:var(--tout)"></i></div>
-      <div class="tbv">입력 ${esc(fmtInt(x.input))} · 출력 ${esc(fmtInt(x.output))}${x.sub ? ` · ${esc(x.sub)}` : ''}</div></div>`;
-  }).join('') : '<p class="mute">없음</p>'}</div>`;
-}
-function niceMax(v) {
-  if (v <= 0) return 1;
-  const p = 10 ** Math.floor(Math.log10(v)), f = v / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
-}
-function drawTokenSeries(el, pts) {
-  const W = el.clientWidth, H = el.clientHeight;
-  if (!W) return;
-  const tip = $('ttip');
-  el.querySelectorAll('svg').forEach(x => x.remove());
-  if (!pts.length) return;
-  const m = {l: 64, r: 8, t: 10, b: 22}, iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const ymax = niceMax(Math.max(...pts.map(p => Math.max(p.input || 0, p.output || 0))));
-  const bw = iw / pts.length, gw = Math.max(Math.min(bw * .36, 14), 1.5);
-  const y = v => m.t + ih - (v / ymax) * ih;
-  const grid = [0, .25, .5, .75, 1].map(f => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(ymax * f)}" y2="${y(ymax * f)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(ymax * f) + 4}" text-anchor="end" font-size="11" fill="var(--mute)" font-family="JetBrains Mono,monospace">${esc(fmtInt(ymax * f))}</text>`).join('');
-  const bars = pts.map((p, i) => {
-    const cx = m.l + bw * i + bw / 2;
-    return `<rect x="${(cx - gw - 1).toFixed(1)}" y="${y(p.input || 0).toFixed(1)}" width="${gw.toFixed(1)}" height="${(m.t + ih - y(p.input || 0)).toFixed(1)}" fill="var(--tin)" rx="1"/>
-      <rect x="${(cx + 1).toFixed(1)}" y="${y(p.output || 0).toFixed(1)}" width="${gw.toFixed(1)}" height="${(m.t + ih - y(p.output || 0)).toFixed(1)}" fill="var(--tout)" rx="1"/>
-      <rect class="hit" data-i="${i}" x="${(m.l + bw * i).toFixed(1)}" y="${m.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent"/>`;
-  }).join('');
-  const lab = [0, Math.floor(pts.length / 2), pts.length - 1].map((i, j) => `<text x="${(j === 0 ? m.l : j === 2 ? W - m.r : m.l + bw * i + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="${['start', 'middle', 'end'][j]}" font-size="11" fill="var(--mute)" font-family="JetBrains Mono,monospace">${esc(fmtShort(pts[i].ts_us))}</text>`).join('');
-  el.insertAdjacentHTML('afterbegin', `<svg role="img" aria-label="시간별 입력·출력 토큰">${grid}${bars}${lab}</svg>`);
-  const svg = el.querySelector('svg');
-  svg.onmousemove = e => {
-    const h = e.target.closest('.hit');
-    if (!h) { tip.hidden = true; return; }
-    const p = pts[+h.dataset.i];
-    tip.innerHTML = `<b>${esc(fmtShort(p.ts_us))}</b><br>입력 ${esc(fmtInt(p.input))}<br>출력 ${esc(fmtInt(p.output))}${p.requests != null ? `<br>요청 ${esc(fmtInt(p.requests))}건` : ''}`;
-    tip.hidden = false;
-    const r = el.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    tip.style.left = `${Math.min(x + 12, W - tip.offsetWidth - 4)}px`;
-    tip.style.top = `${Math.max(e.clientY - r.top - 40, 0)}px`;
+// 요청 한 건 요약 줄의 토큰 칸을 누르면 펼치는 상자. /api/traces/{id} 의 tokens
+function tokenBox(t) {
+  const bar = (rows, label) => {
+    const mx = Math.max(1, ...rows.map(x => (x.input || 0) + (x.output || 0)));
+    return rows.map(x => `<div class="tkr"><span class="tkl" title="${esc(label(x))}">${esc(label(x))}</span>
+      <span class="tbar"><i style="width:${(((x.input || 0) / mx) * 100).toFixed(2)}%;background:var(--tin)"></i><i style="width:${(((x.output || 0) / mx) * 100).toFixed(2)}%;background:var(--tout)"></i></span>
+      <span class="tkv">입력 ${esc(fmtInt(x.input))} · 출력 ${esc(fmtInt(x.output))} · ${esc(fmtInt(x.llm_calls))}회</span></div>`).join('');
   };
-  svg.onmouseleave = () => { tip.hidden = true; };
+  const head = [`입력 <b>${esc(fmtInt(t.input))}</b>`, `출력 <b>${esc(fmtInt(t.output))}</b>`, `LLM 호출 <b>${esc(fmtInt(t.llm_calls))}</b>회`];
+  if (t.cache_read > 0) head.push(`캐시에서 읽은 입력 <b>${esc(fmtInt(t.cache_read))}</b>`);
+  if (t.reasoning > 0) head.push(`추론 <b>${esc(fmtInt(t.reasoning))}</b>`);
+  const u = t.usual_first_call_input;
+  const layers = asList(t.by_layer), tools = asList(t.by_tool);
+  return `<div class="tkh"><span>${head.join(' · ')}</span><span class="mute"><i class="sw" style="background:var(--tin)"></i>입력 <i class="sw" style="background:var(--tout)"></i>출력</span></div>
+    <div class="tkcols">
+      ${layers.length ? `<div><span class="mute">호출 위치별</span>${bar(layers, x => LAYER_LABEL[x.layer] || x.layer)}</div>` : ''}
+      ${tools.length ? `<div><span class="mute">도구별 (도구 안 LLM)</span>${bar(tools, x => x.tool)}</div>` : ''}
+    </div>
+    ${t.first_call_input != null ? `<div class="tkf">깔리는 입력: 첫 호출 입력 <b>${esc(fmtInt(t.first_call_input))}</b>${u && u.median != null ? ` · 평소 중앙값 ${esc(fmtInt(u.median))}(표본 ${esc(fmtInt(u.samples))}건)` : ''}<span class="mute"> · 질문과 무관하게 들어가는 프롬프트·도구 설명의 크기를 짐작하는 값</span></div>` : ''}`;
 }
 
 /* ---------- 현황 ---------- */

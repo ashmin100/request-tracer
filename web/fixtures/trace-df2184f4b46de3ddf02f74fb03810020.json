@@ -147,5 +147,36 @@
  "skills_used": [
   "pptx-generator",
   "<b>docx</b>"
- ]
+ ],
+ "tokens": {
+  "input": 9500,
+  "output": 940,
+  "cache_read": 2048,
+  "reasoning": 120,
+  "llm_calls": 2,
+  "by_layer": [
+   {
+    "layer": "main",
+    "llm_calls": 1,
+    "input": 6400,
+    "output": 120
+   },
+   {
+    "layer": "in_tool",
+    "llm_calls": 1,
+    "input": 3100,
+    "output": 820
+   }
+  ],
+  "by_tool": [
+   {
+    "tool": "<run_skill>",
+    "llm_calls": 1,
+    "input": 3100,
+    "output": 820
+   }
+  ],
+  "first_call_input": 6400,
+  "usual_first_call_input": null
+ }
 }
