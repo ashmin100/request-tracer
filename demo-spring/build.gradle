@@ -22,6 +22,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // 채팅방·메시지·첨부·사용 기록은 실제 서비스처럼 ES 에 둔다(Spring Data Elasticsearch).
+    implementation 'org.springframework.boot:spring-boot-starter-data-elasticsearch'
     // 시연 로그인 토큰(RS256) 발급·검증. 보안 필터 체인 자동 설정은 쓰지 않는다.
     implementation 'org.springframework.security:spring-security-oauth2-jose'
     // 단계 span(@WithSpan). 버전은 Java agent 와 맞춘다.

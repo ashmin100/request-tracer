@@ -1,8 +1,19 @@
 package dev.reqtrace.demo;
 
+import dev.reqtrace.demo.data.AiModel;
+import dev.reqtrace.demo.data.ChatFile;
+import dev.reqtrace.demo.data.ChatFileRepository;
+import dev.reqtrace.demo.data.ChatMessage;
+import dev.reqtrace.demo.data.ChatMessageLog;
+import dev.reqtrace.demo.data.ChatRoom;
+import dev.reqtrace.demo.data.Server;
+import dev.reqtrace.demo.data.TokenUsage;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -10,6 +21,8 @@ import java.util.stream.Stream;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.elasticsearch.core.IndexOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.servlet.config.annotation.AsyncSupportConfigurer;
@@ -66,24 +79,28 @@ public class DemoConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 시연 계정·모델·정책·설정·서버 주소·첨부 목록을 넣는다. 값은 DemoSettings(환경 변수)에서 온다.
+     * 시연 계정·모델·정책·설정·서버 주소·한도를 H2 에, 첨부 목록을 ES 에 넣는다. 값은 DemoSettings(환경 변수)에서 온다.
      * 비밀 값(토큰·비밀번호·API 키)은 표에 넣지 않고 요청을 만들 때 DemoSettings 에서 바로 읽는다.
      */
     @Bean
-    ApplicationRunner seedDemoData(JdbcTemplate jdbc, DemoSettings s) {
+    ApplicationRunner seedDemoData(JdbcTemplate jdbc, ElasticsearchOperations es, ChatFileRepository files,
+                                   DemoSettings s) {
         return args -> {
             long domain = s.domainId();
-            jdbc.update("MERGE INTO domains (id, name) KEY (id) VALUES (?, ?)", domain, "demo");
-            jdbc.update("MERGE INTO accounts (id, domain_id, user_type, display_name, mem_search, mem_manage) KEY (id) "
-                    + "VALUES (?, ?, 'user', NULL, FALSE, ?)", s.accountId(), domain, s.memoryManage());
-            jdbc.update("MERGE INTO ai_models (id, name, classification, is_default) KEY (id) VALUES ('default', ?, ?, TRUE)",
-                    s.model(), s.modelClassification());
+            jdbc.update("MERGE INTO Domain (id, domainName) KEY (id) VALUES (?, ?)", domain, "demo");
+            jdbc.update("MERGE INTO Account (id, domain_id, userType, userName) KEY (id) VALUES (?, ?, 'user', NULL)",
+                    s.accountId(), domain);
+            jdbc.update("MERGE INTO accountsettings (account_id, memoryEnabled, memorySearchEnabled, memorySaveEnabled) "
+                    + "KEY (account_id) VALUES (?, TRUE, FALSE, ?)", s.accountId(), s.memoryManage());
+            jdbc.update("MERGE INTO AiModel (id, modelName, modelClassification) KEY (id) VALUES (?, ?, ?)",
+                    AiModel.DEFAULT_ID, s.model(), s.modelClassification());
+            jdbc.update("MERGE INTO AiModelSpec (id, aiModel_id) KEY (id) VALUES (1, ?)", AiModel.DEFAULT_ID);
             seedServer(jdbc, 1, "AI", s.aiServerUrl());
             seedServer(jdbc, 2, "LLM", s.localModelUrl());
             seedServer(jdbc, 3, "EMBEDDING", s.localEmbeddingUrl());
             seedServer(jdbc, 4, "WEB", s.chatroomLinkUrl());
-            jdbc.update("MERGE INTO token_quotas (account_id, monthly_limit, used) KEY (account_id) VALUES (?, ?, 0)",
-                    s.accountId(), 1_000_000_000L);
+            jdbc.update("MERGE INTO TokenLimitPerTarget (id, domain_id, target_id, targetType, limitQuota) KEY (id) "
+                    + "VALUES (1, ?, ?, 'user', ?)", domain, s.accountId(), 1_000_000_000L);
 
             Map<String, String> policies = Map.of(
                     "block_word_filter", "true",
@@ -92,7 +109,7 @@ public class DemoConfig implements WebMvcConfigurer {
                     "block_word_answer_message", "답에 금지어가 있어 보여 주지 않습니다.",
                     "pii_mask", "true");
             policies.forEach((name, value) -> jdbc.update(
-                    "INSERT INTO compliance_policies (domain_id, name, policy_value) VALUES (?, ?, ?)", domain, name, value));
+                    "INSERT INTO CompliancePolicy (domain_id, name, value) VALUES (?, ?, ?)", domain, name, value));
 
             Map<String, String> prefs = new java.util.LinkedHashMap<>();
             prefs.put("embedded_model", s.embeddedModel());
@@ -102,43 +119,54 @@ public class DemoConfig implements WebMvcConfigurer {
             prefs.put("org_instruction", null);
             prefs.put("pii_mask_scope", "external");
             prefs.forEach((name, value) -> jdbc.update(
-                    "INSERT INTO system_preferences (domain_id, name, pref_value) VALUES (?, ?, ?)", domain, name, value));
+                    "INSERT INTO SystemPreferences (domain_id, settingName, settingValue) VALUES (?, ?, ?)",
+                    domain, name, value));
 
-            seedFiles(jdbc, s);
+            createIndexes(es);
+            files.saveAll(demoFiles(s));
         };
+    }
+
+    /** 시연 색인이 없으면 만든다. 이 목록 밖의 색인은 읽지도 쓰지도 않는다. */
+    private static void createIndexes(ElasticsearchOperations es) {
+        for (Class<?> type : List.of(ChatRoom.class, ChatMessage.class, ChatFile.class, ChatMessageLog.class,
+                TokenUsage.class)) {
+            IndexOperations index = es.indexOps(type);
+            if (!index.exists()) {
+                index.createWithMapping();
+            }
+        }
     }
 
     /** 서버 주소표. 주소가 없으면 행을 넣지 않아 요청에 그 주소가 빠진다(null). */
     private static void seedServer(JdbcTemplate jdbc, long id, String type, String baseUrl) {
         if (baseUrl != null) {
-            jdbc.update("MERGE INTO servers (id, server_type, base_url) KEY (id) VALUES (?, ?, ?)", id, type, baseUrl);
+            URI uri = URI.create(baseUrl);
+            String address = baseUrl.substring(uri.getScheme().length() + "://".length());
+            jdbc.update("MERGE INTO Server (id, serverType, role, address, useHttps) KEY (id) VALUES (?, ?, ?, ?, ?)",
+                    id, type, Server.MASTER, address, "https".equals(uri.getScheme()) ? "y" : "n");
         }
     }
 
     /** 첨부 목록: DEMO_REAL_FILES 가 있으면 그것만, 없으면 demo-files/ 바로 아래 파일. */
-    private static void seedFiles(JdbcTemplate jdbc, DemoSettings s) throws IOException {
-        String sql = "MERGE INTO chat_files (id, domain_id, filename, file_ext, file_size, reg_date) KEY (id) "
-                + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)";
+    private static List<ChatFile> demoFiles(DemoSettings s) throws IOException {
         if (!s.realFiles().isEmpty()) {
-            s.realFiles().forEach((name, id) -> jdbc.update(sql, id, s.domainId(), name, ext(name), 0L));
-            return;
+            return s.realFiles().entrySet().stream()
+                    .map(e -> new ChatFile(e.getValue(), s.domainId(), e.getKey(), 0L)).toList();
         }
         Path root = Path.of(s.filesDir()).toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) {
-            return;
+            return List.of();
         }
+        List<ChatFile> out = new ArrayList<>();
         try (Stream<Path> files = Files.list(root)) {
             for (Path p : files.filter(Files::isRegularFile).toList()) {
                 String name = p.getFileName().toString();
                 if (!name.startsWith(".")) {
-                    jdbc.update(sql, name, s.domainId(), name, ext(name), Files.size(p));
+                    out.add(new ChatFile(name, s.domainId(), name, Files.size(p)));
                 }
             }
         }
-    }
-
-    private static String ext(String name) {
-        int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(dot + 1).toLowerCase() : "";
+        return out;
     }
 }

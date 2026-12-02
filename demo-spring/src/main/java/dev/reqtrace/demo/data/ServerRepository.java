@@ -5,5 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ServerRepository extends JpaRepository<Server, Long> {
 
-    Optional<Server> findFirstByServerType(String serverType);
+    Optional<Server> findFirstByServerTypeAndRole(String serverType, String role);
 }

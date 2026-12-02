@@ -76,7 +76,7 @@ public class ChatAgentService {
                 questionId, rules.question(), req.fileIds());
         RequestBuildStep.Built built = builder.build(req, setup.room(), setup.model(), me.accountId(), me.domainId(), past);
         String body = mapper.writeValueAsString(built.body());
-        if (!quota.available(me.accountId())) {
+        if (!quota.available(me.domainId(), me.accountId(), setup.model().getServiceName())) {
             return Flux.error(new ResponseStatusException(HttpStatus.FORBIDDEN, "TOKEN_QUOTA_EXCEEDED"));
         }
 

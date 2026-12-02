@@ -5,37 +5,31 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** 고를 수 있는 모델과 모델별 토큰 한도. */
+/** 고를 수 있는 모델. 토큰 한도는 AiModelSpec 에 있다. */
 @Entity
-@Table(name = "ai_models")
+@Table(name = "AiModel")
 public class AiModel {
+
+    /** 화면이 모델을 고르지 않을 때 쓰는 시연 모델. */
+    public static final String DEFAULT_ID = "default";
 
     @Id
     private String id;
+    @Column(name = "modelName")
     private String name;
+    @Column(name = "modelClassification")
     private String classification;
+    @Column(name = "serviceName")
     private String serviceName;
-    private String apiKey;
-    private Integer maxInputToken;
-    private Integer maxOutputToken;
-    private Integer maxShortTermMemoryToken;
-    @Column(name = "is_default")
-    private boolean defaultModel;
 
     protected AiModel() {
     }
 
-    public AiModel(String id, String name, String classification, String serviceName, String apiKey,
-                   Integer maxInputToken, Integer maxOutputToken, Integer maxShortTermMemoryToken, boolean defaultModel) {
+    public AiModel(String id, String name, String classification, String serviceName) {
         this.id = id;
         this.name = name;
         this.classification = classification;
         this.serviceName = serviceName;
-        this.apiKey = apiKey;
-        this.maxInputToken = maxInputToken;
-        this.maxOutputToken = maxOutputToken;
-        this.maxShortTermMemoryToken = maxShortTermMemoryToken;
-        this.defaultModel = defaultModel;
     }
 
     public String getId() {
@@ -52,21 +46,5 @@ public class AiModel {
 
     public String getServiceName() {
         return serviceName;
-    }
-
-    public String getApiKey() {
-        return apiKey;
-    }
-
-    public Integer getMaxInputToken() {
-        return maxInputToken;
-    }
-
-    public Integer getMaxOutputToken() {
-        return maxOutputToken;
-    }
-
-    public Integer getMaxShortTermMemoryToken() {
-        return maxShortTermMemoryToken;
     }
 }

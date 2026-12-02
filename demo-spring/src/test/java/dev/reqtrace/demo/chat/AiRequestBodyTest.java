@@ -3,6 +3,7 @@ package dev.reqtrace.demo.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.reqtrace.demo.data.AiModel;
+import dev.reqtrace.demo.data.AiModelSpec;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,14 +11,16 @@ import org.junit.jupiter.api.Test;
 
 class AiRequestBodyTest {
 
-    private static AiModel model(String classification, String apiKey) {
-        return new AiModel("m1", "qwen", classification, null, apiKey, 12000, null, null, true);
+    private static AiModel model(String classification) {
+        return new AiModel("m1", "qwen", classification, null);
     }
+
+    private static final AiModelSpec SPEC = new AiModelSpec("m1", 12000, null, null);
 
     @Test
     void 사내_모델이면_local_model_url_을_넣는다() {
         Map<String, Object> body = new LinkedHashMap<>();
-        AiRequestBody.putModel(body, model("internal", null), "http://llm:8000");
+        AiRequestBody.putModel(body, model("internal"), SPEC, "http://llm:8000");
         assertThat(body).containsEntry("model", "qwen").containsEntry("model_classification", "internal")
                 .containsEntry("local_model_url", "http://llm:8000").containsEntry("max_input_token", 12000)
                 .containsEntry("api_key", null).containsEntry("max_output_token", null)
@@ -27,8 +30,16 @@ class AiRequestBodyTest {
     @Test
     void 외부_모델이면_local_model_url_을_넣지_않는다() {
         Map<String, Object> body = new LinkedHashMap<>();
-        AiRequestBody.putModel(body, model("external", "k"), "http://llm:8000");
-        assertThat(body).doesNotContainKey("local_model_url").containsEntry("api_key", "k");
+        AiRequestBody.putModel(body, model("external"), SPEC, "http://llm:8000");
+        assertThat(body).doesNotContainKey("local_model_url").containsEntry("api_key", null);
+    }
+
+    @Test
+    void 모델_사양이_없으면_토큰_한도를_null_로_넣는다() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        AiRequestBody.putModel(body, model("internal"), null, null);
+        assertThat(body).containsEntry("max_input_token", null).containsEntry("max_output_token", null)
+                .containsEntry("max_short_term_memory_token", null);
     }
 
     @Test

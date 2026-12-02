@@ -1,6 +1,7 @@
 package dev.reqtrace.demo.chat;
 
 import dev.reqtrace.demo.data.AiModel;
+import dev.reqtrace.demo.data.AiModelSpec;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,21 +19,21 @@ final class AiRequestBody {
     }
 
     /**
-     * 모델과 토큰 한도. 사내 모델이면 api_key 는 null 이고 local_model_url 을 넣는다
-     * (AI 서버 도구가 이 주소로 모델을 부른다).
+     * 모델과 토큰 한도(spec, 없으면 null). 사내 모델이면 local_model_url 을 넣는다(AI 서버 도구가 이 주소로 모델을 부른다).
+     * api_key 는 늘 null 이다. 시연은 외부 모델 키를 두지 않는다.
      */
-    static void putModel(Map<String, Object> body, AiModel model, String localModelUrl) {
+    static void putModel(Map<String, Object> body, AiModel model, AiModelSpec spec, String localModelUrl) {
         boolean internal = "internal".equals(model.getClassification());
         body.put("model", model.getName());
         body.put("modelServiceName", model.getServiceName());
         body.put("model_classification", model.getClassification());
-        body.put("api_key", internal ? null : model.getApiKey());
+        body.put("api_key", null);
         if (internal) {
             body.put("local_model_url", localModelUrl);
         }
-        body.put("max_input_token", model.getMaxInputToken());
-        body.put("max_output_token", model.getMaxOutputToken());
-        body.put("max_short_term_memory_token", model.getMaxShortTermMemoryToken());
+        body.put("max_input_token", spec == null ? null : spec.getMaxInputToken());
+        body.put("max_output_token", spec == null ? null : spec.getMaxOutputToken());
+        body.put("max_short_term_memory_token", spec == null ? null : spec.getMaxShortTermMemoryToken());
     }
 
     /** 이번 질문의 첨부(file_id)는 있을 때만, 이전 대화에 붙었던 첨부(history_file_ids)는 늘 넣는다. */

@@ -19,7 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 이전 대화를 DB 에서 읽어 AI 서버의 messages[] 로 만든다. 첨부는 각 메시지의 metadata.files 로 붙인다. */
+/** 이전 대화를 ES 에서 읽어 AI 서버의 messages[] 로 만든다. 첨부는 각 메시지의 metadata.files 로 붙인다. */
 @Component
 public class HistoryStep {
 
@@ -40,6 +40,7 @@ public class HistoryStep {
         List<ChatFile> out = new ArrayList<>();
         for (String key : requested == null ? List.<String>of() : new java.util.LinkedHashSet<>(requested)) {
             ChatFile file = files.findById(key)
+                    .filter(f -> f.getDomainId() == domainId)
                     .or(() -> files.findFirstByDomainIdAndFilename(domainId, key))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "첨부 목록에 없는 파일입니다"));
             out.add(file);
@@ -53,11 +54,12 @@ public class HistoryStep {
         List<ChatFile> currentFiles = resolveFiles(domainId, requestedFiles);
         List<Map<String, Object>> out = new ArrayList<>();
         List<String> historyFileIds = new ArrayList<>();
-        for (ChatMessage m : chain(messages.findByChatRoomIdAndDomainId(chatRoomId, domainId), parentId)) {
-            List<ChatFile> attached = m.fileIdList().isEmpty() ? List.of()
-                    : files.findByDomainIdAndIdIn(domainId, m.fileIdList());
+        List<ChatMessage> roomMessages = messages.findByChatRoomIdAndDomainIdAndUseStatus(chatRoomId, domainId, "used");
+        for (ChatMessage m : chain(roomMessages, parentId)) {
+            List<ChatFile> attached = m.getFileIds().isEmpty() ? List.of()
+                    : files.findByDomainIdAndIdIn(domainId, m.getFileIds());
             attached.forEach(f -> historyFileIds.add(f.getId()));
-            out.add(entry(m.getRole(), m.getContent(), m.getId(), attached));
+            out.add(entry(m.role(), m.getContent(), m.getId(), attached));
         }
         out.add(entry("user", question, questionId, currentFiles));
         return new History(out, currentFiles, historyFileIds);

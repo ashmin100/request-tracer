@@ -1,84 +1,60 @@
 -- 시연용 표. 실행할 때마다 메모리 H2 에 새로 만들고 DemoConfig 가 기본 행을 넣는다.
-CREATE TABLE IF NOT EXISTS domains (
-    id   BIGINT PRIMARY KEY,
-    name VARCHAR(100)
+-- 표·열 이름은 실제 서비스 엔티티를 따르고, 열은 시연에 쓰는 것만 둔다.
+-- 채팅방·메시지·첨부·사용 기록은 실제처럼 ES 에 둔다(reqtrace-demo-* 색인).
+CREATE TABLE IF NOT EXISTS Domain (
+    id         BIGINT PRIMARY KEY,
+    domainName VARCHAR(100)
 );
-CREATE TABLE IF NOT EXISTS accounts (
-    id           BIGINT PRIMARY KEY,
-    domain_id    BIGINT NOT NULL,
-    user_type    VARCHAR(20),
-    display_name VARCHAR(100),
-    mem_search   BOOLEAN DEFAULT FALSE NOT NULL,
-    mem_manage   BOOLEAN DEFAULT FALSE NOT NULL
+CREATE TABLE IF NOT EXISTS Account (
+    id        BIGINT PRIMARY KEY,
+    domain_id BIGINT NOT NULL,
+    userType  VARCHAR(20),
+    userName  VARCHAR(100)
 );
-CREATE TABLE IF NOT EXISTS ai_models (
-    id                           VARCHAR(64) PRIMARY KEY,
-    name                         VARCHAR(200) NOT NULL,
-    classification               VARCHAR(20) NOT NULL,
-    service_name                 VARCHAR(50),
-    api_key                      VARCHAR(500),
-    max_input_token              INT,
-    max_output_token             INT,
-    max_short_term_memory_token  INT,
-    is_default                   BOOLEAN DEFAULT FALSE NOT NULL
+CREATE TABLE IF NOT EXISTS accountsettings (
+    account_id          BIGINT PRIMARY KEY,
+    memoryEnabled       BOOLEAN DEFAULT FALSE NOT NULL,
+    memorySearchEnabled BOOLEAN DEFAULT FALSE NOT NULL,
+    memorySaveEnabled   BOOLEAN DEFAULT FALSE NOT NULL
 );
-CREATE TABLE IF NOT EXISTS compliance_policies (
+CREATE TABLE IF NOT EXISTS AiModel (
+    id                  VARCHAR(64) PRIMARY KEY,
+    modelName           VARCHAR(200) NOT NULL,
+    modelClassification VARCHAR(20) NOT NULL,
+    serviceName         VARCHAR(50)
+);
+CREATE TABLE IF NOT EXISTS AiModelSpec (
+    id                      BIGINT PRIMARY KEY,
+    aiModel_id              VARCHAR(64) NOT NULL UNIQUE,
+    maxInputToken           INT,
+    maxOutputToken          INT,
+    maxShortTermMemoryToken INT
+);
+CREATE TABLE IF NOT EXISTS CompliancePolicy (
+    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
+    domain_id BIGINT NOT NULL,
+    name      VARCHAR(100) NOT NULL,
+    value     VARCHAR(2000)
+);
+CREATE TABLE IF NOT EXISTS SystemPreferences (
     id           BIGINT AUTO_INCREMENT PRIMARY KEY,
     domain_id    BIGINT NOT NULL,
-    name         VARCHAR(100) NOT NULL,
-    policy_value VARCHAR(2000)
+    settingName  VARCHAR(100) NOT NULL,
+    settingValue VARCHAR(2000)
 );
-CREATE TABLE IF NOT EXISTS system_preferences (
-    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS Server (
+    id         BIGINT PRIMARY KEY,
+    serverType VARCHAR(30) NOT NULL,
+    role       VARCHAR(10) NOT NULL,
+    address    VARCHAR(500) NOT NULL,
+    useHttps   VARCHAR(2) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS TokenLimitPerTarget (
+    id         BIGINT PRIMARY KEY,
     domain_id  BIGINT NOT NULL,
-    name       VARCHAR(100) NOT NULL,
-    pref_value VARCHAR(2000)
-);
-CREATE TABLE IF NOT EXISTS servers (
-    id          BIGINT PRIMARY KEY,
-    server_type VARCHAR(20) NOT NULL,
-    base_url    VARCHAR(500) NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chat_rooms (
-    id         VARCHAR(64) PRIMARY KEY,
-    domain_id  BIGINT NOT NULL,
-    account_id BIGINT NOT NULL,
-    title      VARCHAR(500),
-    citations  CLOB,
-    reg_date   TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id               VARCHAR(64) PRIMARY KEY,
-    chat_room_id     VARCHAR(64) NOT NULL,
-    domain_id        BIGINT NOT NULL,
-    parent_id        VARCHAR(64),
-    role             VARCHAR(20) NOT NULL,
-    content          CLOB,
-    file_ids         VARCHAR(2000),
-    research_task_id VARCHAR(100),
-    reg_date         TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS chat_messages_room ON chat_messages (chat_room_id, domain_id);
-CREATE TABLE IF NOT EXISTS chat_files (
-    id        VARCHAR(200) PRIMARY KEY,
-    domain_id BIGINT NOT NULL,
-    filename  VARCHAR(500) NOT NULL,
-    file_ext  VARCHAR(20),
-    file_size BIGINT DEFAULT 0 NOT NULL,
-    reg_date  TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS token_quotas (
-    account_id    BIGINT PRIMARY KEY,
-    monthly_limit BIGINT NOT NULL,
-    used          BIGINT DEFAULT 0 NOT NULL
-);
-CREATE TABLE IF NOT EXISTS usage_logs (
-    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-    account_id BIGINT NOT NULL,
-    domain_id  BIGINT NOT NULL,
-    kind       VARCHAR(20) NOT NULL,
-    model_id   VARCHAR(64),
-    reg_date   TIMESTAMP
+    target_id  BIGINT NOT NULL,
+    targetType VARCHAR(20) NOT NULL,
+    limitQuota BIGINT NOT NULL
 );
 -- slow_db 재현용: 지정한 밀리초만큼 쉬고 0 을 돌려준다.
 CREATE ALIAS IF NOT EXISTS SLEEP_MS FOR 'dev.reqtrace.demo.DbFunctions.sleepMs';

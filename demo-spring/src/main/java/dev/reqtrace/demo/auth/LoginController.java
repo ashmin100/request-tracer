@@ -1,7 +1,7 @@
 package dev.reqtrace.demo.auth;
 
 import dev.reqtrace.demo.DemoSettings;
-import dev.reqtrace.demo.data.AccountRepository;
+import dev.reqtrace.demo.data.AccountSettingRepository;
 import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,12 +13,12 @@ public class LoginController {
 
     private final DemoTokens tokens;
     private final DemoSettings settings;
-    private final AccountRepository accounts;
+    private final AccountSettingRepository accountSettings;
 
-    public LoginController(DemoTokens tokens, DemoSettings settings, AccountRepository accounts) {
+    public LoginController(DemoTokens tokens, DemoSettings settings, AccountSettingRepository accountSettings) {
         this.tokens = tokens;
         this.settings = settings;
-        this.accounts = accounts;
+        this.accountSettings = accountSettings;
     }
 
     @PostMapping("/api/demo/login")
@@ -32,9 +32,9 @@ public class LoginController {
     /** 시연 계정의 「대화 기억 사용」 설정. 채팅 요청의 mem_params.mem_search 가 이 값을 따른다. */
     @PostMapping("/api/demo/account/memory")
     public Map<String, Object> memory(@RequestBody MemoryInput input) {
-        accounts.findById(settings.accountId()).ifPresent(account -> {
-            account.setMemSearch(input.enabled());
-            accounts.save(account);
+        accountSettings.findById(settings.accountId()).ifPresent(setting -> {
+            setting.setMemSearch(input.enabled());
+            accountSettings.save(setting);
         });
         return Map.of("success", true, "memSearch", input.enabled());
     }

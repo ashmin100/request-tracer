@@ -3,9 +3,13 @@ package dev.reqtrace.demo.chat;
 import dev.reqtrace.demo.DemoSettings;
 import dev.reqtrace.demo.data.Account;
 import dev.reqtrace.demo.data.AccountRepository;
+import dev.reqtrace.demo.data.AccountSetting;
+import dev.reqtrace.demo.data.AccountSettingRepository;
 import dev.reqtrace.demo.data.AiModel;
-import dev.reqtrace.demo.data.AiModelRepository;
+import dev.reqtrace.demo.data.AiModelSpec;
+import dev.reqtrace.demo.data.AiModelSpecRepository;
 import dev.reqtrace.demo.data.ChatFile;
+import dev.reqtrace.demo.data.ChatMessage;
 import dev.reqtrace.demo.data.ChatMessageRepository;
 import dev.reqtrace.demo.data.ChatRoom;
 import dev.reqtrace.demo.data.ChatRoomRepository;
@@ -21,12 +25,10 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * AI 서버 요청 본문을 만든다. 시스템 설정 → 계정 → AI 서버 주소 → 채팅방 인용 → 조직 지침 → 모델 사양 →
- * (사내 모델·임베딩이면) 모델·임베딩 서버 주소 → 웹 서버 주소 순으로 DB 를 읽는다.
+ * AI 서버 요청 본문을 만든다. 시스템 설정 → 계정 설정·계정 → AI 서버 주소 → 채팅방 인용(ES) → 조직 지침 → 모델 사양 →
+ * (사내 모델·임베딩이면) 모델·임베딩 서버 주소 → 웹 서버 주소 순으로 읽는다.
  * 딥 리서치면 같은 본문에 단계별 모델·작업 색인을 더하고 경로를 바꾼다.
  */
 @Component
@@ -41,31 +43,32 @@ public class RequestBuildStep {
     }
 
     private final SystemPreferenceRepository preferences;
+    private final AccountSettingRepository accountSettings;
     private final AccountRepository accounts;
     private final ServerRepository servers;
     private final ChatRoomRepository rooms;
-    private final AiModelRepository models;
+    private final AiModelSpecRepository specs;
     private final ChatMessageRepository messages;
     private final DemoSettings settings;
-    private final JsonMapper mapper;
 
-    public RequestBuildStep(SystemPreferenceRepository preferences, AccountRepository accounts, ServerRepository servers,
-                            ChatRoomRepository rooms, AiModelRepository models, ChatMessageRepository messages,
-                            DemoSettings settings, JsonMapper mapper) {
+    public RequestBuildStep(SystemPreferenceRepository preferences, AccountSettingRepository accountSettings,
+                            AccountRepository accounts, ServerRepository servers, ChatRoomRepository rooms,
+                            AiModelSpecRepository specs, ChatMessageRepository messages, DemoSettings settings) {
         this.preferences = preferences;
+        this.accountSettings = accountSettings;
         this.accounts = accounts;
         this.servers = servers;
         this.rooms = rooms;
-        this.models = models;
+        this.specs = specs;
         this.messages = messages;
         this.settings = settings;
-        this.mapper = mapper;
     }
 
     @WithSpan("chat.build_request")
     public Built build(ChatAgentRequest req, ChatRoom room, AiModel model, long accountId, long domainId,
                        HistoryStep.History history) {
         Map<String, String> prefs = prefs(domainId, SETTING_NAMES);
+        AccountSetting accountSetting = accountSettings.findById(accountId).orElseThrow();
         Account account = accounts.findById(accountId).orElseThrow();
         String baseUrl = serverUrl("AI");
         if (baseUrl == null) {
@@ -73,7 +76,7 @@ public class RequestBuildStep {
         }
         Map<String, Object> citations = citations(room);
         String orgInstruction = prefs(domainId, List.of("org_instruction")).get("org_instruction");
-        AiModel spec = models.findById(model.getId()).orElse(model);
+        AiModelSpec spec = specs.findByAiModelId(model.getId()).orElse(null);
         String embedded = prefs.get("embedded_model");
         String embeddedClass = prefs.getOrDefault("embedded_model_classification", "internal");
 
@@ -82,8 +85,8 @@ public class RequestBuildStep {
             body.put("custom_info", Map.of("name", account.getDisplayName()));
         }
         Map<String, Object> mem = new LinkedHashMap<>();
-        mem.put("mem_search", account.isMemSearch());
-        mem.put("manage_memory", account.isMemManage());
+        mem.put("mem_search", accountSetting.isMemSearch());
+        mem.put("manage_memory", accountSetting.isMemManage());
         mem.put("chatroom_link_url", serverUrl("WEB"));
         body.put("mem_params", mem);
         body.put("skills", req.skills() != null ? req.skills() : settings.skills());
@@ -97,8 +100,8 @@ public class RequestBuildStep {
         body.put("prev_citations", citations);
         body.put("last_citation_index", Citations.lastIndex(citations));
         AiRequestBody.putIfSet(body, "org_instruction", orgInstruction);
-        AiRequestBody.putModel(body, spec,
-                "internal".equals(spec.getClassification()) ? serverUrl("LLM") : null);
+        AiRequestBody.putModel(body, model, spec,
+                "internal".equals(model.getClassification()) ? serverUrl("LLM") : null);
         body.put("embedded_model_classification", embedded == null ? null : embeddedClass);
         body.put("embedded_model", embedded);
         if (embedded != null && "internal".equals(embeddedClass)) {
@@ -117,12 +120,12 @@ public class RequestBuildStep {
         if (!Boolean.TRUE.equals(req.useResearch())) {
             return new Built(baseUrl, TEXT_STREAM_PATH, body);
         }
-        putResearch(body, req, spec, domainId, prefs);
+        putResearch(body, req, model, domainId, prefs);
         return new Built(baseUrl, DEEP_RESEARCH_PATH, body);
     }
 
     private String serverUrl(String type) {
-        return servers.findFirstByServerType(type).map(Server::getBaseUrl).orElse(null);
+        return servers.findFirstByServerTypeAndRole(type, Server.MASTER).map(Server::getBaseUrl).orElse(null);
     }
 
     private List<String> docsbotIds(ChatAgentRequest req) {
@@ -151,8 +154,9 @@ public class RequestBuildStep {
         body.put("engine", prefs.getOrDefault("web_search_engine", "tavily"));
         AiRequestBody.putIfSet(body, "search_api_key", settings.searchApiKey());
         if (req.parentChatMsgId() != null) {
-            messages.findByIdAndDomainId(req.parentChatMsgId(), domainId)
-                    .map(m -> m.getResearchTaskId())
+            messages.findById(req.parentChatMsgId())
+                    .filter(m -> m.getDomainId() == domainId)
+                    .map(ChatMessage::getResearchTaskId)
                     .ifPresent(taskId -> body.put("deep_research_task_id", taskId));
         }
         List<String> docsbotIds = req.docsBotIds() == null ? List.of() : req.docsBotIds();
@@ -170,12 +174,9 @@ public class RequestBuildStep {
 
     /** 채팅방을 다시 읽어 지금까지의 인용을 가져온다(앞 단계의 채팅방은 캐시일 수 있다). */
     private Map<String, Object> citations(ChatRoom room) {
-        String json = rooms.findByIdAndDomainId(room.getId(), room.getDomainId())
+        Map<String, Object> citations = rooms.findById(room.getId())
+                .filter(r -> r.getDomainId().equals(room.getDomainId()))
                 .map(ChatRoom::getCitations).orElse(null);
-        if (json == null || json.isBlank()) {
-            return Map.of();
-        }
-        return mapper.readValue(json, new TypeReference<Map<String, Object>>() {
-        });
+        return citations == null ? Map.of() : citations;
     }
 }

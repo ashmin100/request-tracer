@@ -1,12 +1,9 @@
 package dev.reqtrace.demo.data;
 
 import java.util.List;
-import java.util.Optional;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.elasticsearch.repository.ElasticsearchRepository;
 
-public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
+public interface ChatMessageRepository extends ElasticsearchRepository<ChatMessage, String> {
 
-    List<ChatMessage> findByChatRoomIdAndDomainId(String chatRoomId, Long domainId);
-
-    Optional<ChatMessage> findByIdAndDomainId(String id, Long domainId);
+    List<ChatMessage> findByChatRoomIdAndDomainIdAndUseStatus(String chatRoomId, Long domainId, String useStatus);
 }

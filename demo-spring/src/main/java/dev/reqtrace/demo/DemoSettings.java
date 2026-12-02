@@ -139,6 +139,24 @@ public class DemoSettings {
         return env("ES_PASSWORD", null);
     }
 
+    /** 시연 Spring 이 채팅방·메시지·첨부를 기록하는 ES(42). AI 서버로 넘기는 ES_SERVER_URL 과 따로 둔다. */
+    public String demoEsUrl() {
+        return env("DEMO_ES_URL", null);
+    }
+
+    public String demoEsUser() {
+        return env("DEMO_ES_USER", null);
+    }
+
+    public String demoEsPassword() {
+        return env("DEMO_ES_PASSWORD", null);
+    }
+
+    /** 자체 서명 인증서인 시연 ES 에 붙을 때만 true. 인증서·호스트 이름 검증을 끈다. */
+    public boolean demoEsInsecure() {
+        return Boolean.parseBoolean(env("DEMO_ES_INSECURE", "false"));
+    }
+
     public String fileServerUrl() {
         return env("FILE_SERVER_URL", "http://127.0.0.1:8102/files");
     }

@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 계정 → 채팅방(캐시, 없으면 DB) → 모델을 찾고, 질문 기록 이벤트를 낸다. */
+/** 계정 → 채팅방(캐시, 없으면 ES) → 모델을 찾고, 질문 기록 이벤트를 낸다. */
 @Component
 public class PrepareStep {
 
@@ -51,7 +51,7 @@ public class PrepareStep {
                 : accounts.findById(accountId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "계정이 없습니다"));
         ChatRoom room = room(domainId, accountId, chatRoomId);
-        AiModel model = (llmModelId == null ? models.findFirstByDefaultModelTrue() : models.findById(llmModelId))
+        AiModel model = models.findById(llmModelId == null ? AiModel.DEFAULT_ID : llmModelId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "모델이 없습니다"));
         events.publishEvent(new QuestionLogEvent(accountId, domainId, model.getId()));
         return new Prepared(account, room, model);
@@ -68,7 +68,8 @@ public class PrepareStep {
         if (cached != null) {
             return cached;
         }
-        ChatRoom room = rooms.findByIdAndDomainId(id, domainId)
+        ChatRoom room = rooms.findById(id)
+                .filter(r -> r.getDomainId() == domainId)
                 .orElseGet(() -> rooms.save(new ChatRoom(id, domainId, accountId)));
         caches.rooms.put(key, room, ROOM_TTL);
         return room;

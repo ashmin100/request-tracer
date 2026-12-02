@@ -37,7 +37,7 @@ public class TitleClient {
         body.put("messages", List.of(
                 Map.of("role", "user", "content", question),
                 Map.of("role", "assistant", "content", answer)));
-        AiRequestBody.putModel(body, model, settings.localModelUrl());
+        AiRequestBody.putModel(body, model, null, settings.localModelUrl());
         body.put("account_id", accountId);
         body.put("domain_id", domainId);
         AiRequestBody.putIfSet(body, "file_server_token", settings.fileServerToken());
