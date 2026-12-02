@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from tracer.baseline import DEFAULT_WINDOW_HOURS, GROUPS, WINDOWS, Baseline, load_config, span_group_values
 from tracer.compare import CompareRow, compare
 from tracer.errors import ErrorGroup, group_errors
-from tracer.metrics import MetricsCollector, estimate_from_traces
+from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
@@ -264,9 +264,13 @@ class Analyzer:
 
     async def causes_for(self, traces: list[Trace], p: BaselineParams = DEFAULT_BASELINE) -> dict[str, list[Cause]]:
         b = await self.baseline(p)
+        intervals = None if self.collector else LlmIntervals.from_traces(traces, self.internal)  # 요청당 한 번만
         out = {}
         for t in traces:
-            pts = self.metrics_for(traces, t.start_us, t.end_us)
+            if intervals is None:
+                pts = self.collector.query(t.start_us, t.end_us)
+            else:
+                pts = intervals.estimate(t.start_us, t.end_us, max((t.end_us - t.start_us) // 120, 1_000_000))
             out[t.trace_id] = run_rules(t, b, pts)
         return out
 

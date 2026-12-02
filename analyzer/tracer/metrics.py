@@ -11,6 +11,7 @@ import asyncio
 import logging
 import re
 import time
+from bisect import bisect_left, bisect_right
 from collections import deque
 
 import httpx
@@ -21,7 +22,7 @@ from tracer.spans import is_llm, ttft_ms
 
 log = logging.getLogger(__name__)
 
-__all__ = ["MetricPoint", "MetricsCollector", "estimate_from_traces", "parse_prometheus"]
+__all__ = ["LlmIntervals", "MetricPoint", "MetricsCollector", "estimate_from_traces", "parse_prometheus"]
 
 _LINE = re.compile(r"^(vllm:num_requests_(?:running|waiting))(?:\{[^}]*\})?\s+(\S+)")
 
@@ -82,30 +83,51 @@ class MetricsCollector:
         return [p for p in self.points if start_us <= p.ts_us <= end_us]
 
 
+class LlmIntervals:
+    """LLM span 의 (시작, 첫 토큰, 끝) 목록. 한 번 만들어 여러 시간대 추정에 다시 쓴다."""
+
+    def __init__(self, intervals: list[tuple[int, int, int]]) -> None:
+        self.intervals = sorted(intervals)
+        self.starts = [a for a, _, _ in self.intervals]
+        self.max_len = max((b - a for a, _, b in self.intervals), default=0)
+
+    @classmethod
+    def from_traces(cls, traces: list[Trace], internal_providers: set[str] | None = None) -> LlmIntervals:
+        """사내 모델로 간(제공자 기록이 없는 것 포함) LLM span 만."""
+        intervals = []
+        seen = set()
+        for t in traces:
+            for s in t.spans:
+                if not is_llm(s) or s.span_id in seen:
+                    continue
+                p = provider(s)
+                if internal_providers is not None and p is not None and p not in internal_providers:
+                    continue
+                seen.add(s.span_id)
+                ttft = ttft_ms(s)
+                first = s.start_us + int(ttft * 1000) if ttft is not None and ttft >= 0 else s.start_us
+                intervals.append((s.start_us, min(first, s.end_us), s.end_us))
+        return cls(intervals)
+
+    def estimate(self, start_us: int, end_us: int, step_us: int = 5_000_000) -> list[MetricPoint]:
+        # 이 시간대와 겹칠 수 있는 구간만: 시작이 (start - 가장 긴 구간) 이상, end 이하
+        lo = bisect_left(self.starts, start_us - self.max_len)
+        hi = bisect_right(self.starts, end_us)
+        near = self.intervals[lo:hi]
+        step = max(step_us, 1)
+        out = []
+        ts = start_us
+        while ts <= end_us:
+            running = sum(1 for a, f, b in near if f <= ts < b)
+            waiting = sum(1 for a, f, b in near if a <= ts < f)
+            out.append(MetricPoint(ts_us=ts, running=running, waiting=waiting, source="trace_estimate"))
+            ts += step
+        return out
+
+
 def estimate_from_traces(
     traces: list[Trace], start_us: int, end_us: int, step_us: int = 5_000_000,
     internal_providers: set[str] | None = None,
 ) -> list[MetricPoint]:
     """사내 모델로 간(제공자 기록이 없는 것 포함) LLM span 으로 시각별 처리 중·대기 수를 근사."""
-    intervals = []
-    seen = set()
-    for t in traces:
-        for s in t.spans:
-            if not is_llm(s) or s.span_id in seen:
-                continue
-            p = provider(s)
-            if internal_providers is not None and p is not None and p not in internal_providers:
-                continue
-            seen.add(s.span_id)
-            ttft = ttft_ms(s)
-            first = s.start_us + int(ttft * 1000) if ttft is not None and ttft >= 0 else s.start_us
-            intervals.append((s.start_us, min(first, s.end_us), s.end_us))
-    step = max(step_us, 1)
-    out = []
-    ts = start_us
-    while ts <= end_us:
-        running = sum(1 for a, f, b in intervals if f <= ts < b)
-        waiting = sum(1 for a, f, b in intervals if a <= ts < f)
-        out.append(MetricPoint(ts_us=ts, running=running, waiting=waiting, source="trace_estimate"))
-        ts += step
-    return out
+    return LlmIntervals.from_traces(traces, internal_providers).estimate(start_us, end_us, step_us)
