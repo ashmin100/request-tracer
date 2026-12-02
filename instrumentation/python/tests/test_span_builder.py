@@ -224,3 +224,21 @@ def test_provider_kept_without_override(tracer, exporter):
     run(sb, llm_events("m1", []))
     sb.close_all()
     assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["gen_ai.provider.name"] == "openai"
+
+
+def test_llm_without_first_token_closed_by_error_is_marked(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    run(sb, llm_events("m1", [])[:1])  # 시작만, 조각 없음
+    sb.close_all(TimeoutError("no chunk from model within 130s"))
+    llm = by_name(exporter.get_finished_spans(), "chat qwen")[0]
+    assert llm.status.status_code == StatusCode.ERROR
+    assert [e.name for e in llm.events] == ["exception"]
+    assert llm.events[0].attributes["exception.type"] == "TimeoutError"
+    assert llm.attributes["app.llm.first_token_received"] is False
+
+
+def test_llm_with_first_token_is_marked_received(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    run(sb, llm_events("m1", []))
+    sb.close_all()
+    assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["app.llm.first_token_received"] is True

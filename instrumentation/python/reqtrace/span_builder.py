@@ -105,6 +105,9 @@ class SpanBuilder:
             return
         self._closed = True
         try:
+            for run in self._runs.values():
+                if run.kind == "llm":
+                    run.span.set_attribute("app.llm.first_token_received", run.first_token_ns is not None)
             open_spans = [r.span for r in reversed(list(self._runs.values()))]
             open_spans += list(reversed(list(self._phases.values())))
             if self._root is not None:
@@ -198,6 +201,7 @@ class SpanBuilder:
             "gen_ai.usage.output_tokens": usage.get("output_tokens"),
             "gen_ai.response.model": resp.get("model_name") or resp.get("model"),
             "app.llm.tool_calls": len(getattr(out, "tool_calls", None) or []),
+            "app.llm.first_token_received": run.first_token_ns is not None,
         }
         finish = resp.get("finish_reason") or resp.get("stop_reason")
         if finish:
