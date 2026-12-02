@@ -10,7 +10,7 @@ import os
 import re
 import time
 from collections import Counter, defaultdict
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from dataclasses import dataclass
 
@@ -24,6 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from tracer import logs
 from tracer.errors import ErrorGroup, group_errors
 from tracer.logs import LogSources, TraceLogs
+from tracer.tokens import TokenReport, load_pricing, subtree_tokens, token_report
 from tracer.precheck import Precheck, PrecheckSummary, is_precheck, prechecks
 from tracer.precheck import summarize as summarize_prechecks
 from tracer.inflight import materialize
@@ -124,6 +125,8 @@ class SpanView(Span):
     tokens_out: int | None
     tokens_per_sec: float | None
     skill: str | None  # 이 구간이 쓴 스킬(app.skill.name)
+    tokens_in_total: int | None  # 자기 + 모든 하위 LLM 호출 입력 합(LLM 이 없으면 null)
+    tokens_out_total: int | None
 
 
 class TraceDetail(BaseModel):
@@ -364,6 +367,7 @@ def build_router() -> APIRouter:
                           from_: FromQ = None, to: ToQ = None, min_ms: float | None = None,
                           error: bool = False, q: str | None = None,
                           limit: Annotated[int, Query(ge=1, le=500)] = 100,
+                          sort: Annotated[Literal["time", "tokens"], Query(description="time=최근 순, tokens=입력+출력 큰 순")] = "time",
                           bp: BaselineQ = DEFAULT_BASELINE) -> list[TraceSummary]:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
@@ -394,6 +398,8 @@ def build_router() -> APIRouter:
                 causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
                 model=model_of(main_llm) if main_llm else None, services=_services(t), span_count=len(t.spans),
             ))
+        if sort == "tokens":
+            rows.sort(key=lambda r: -(r.tokens_in + r.tokens_out))
         return rows
 
     async def _get(a: Analyzer, trace_id: str) -> Trace:
@@ -424,6 +430,7 @@ def build_router() -> APIRouter:
         usual = b.value(duration_key(root), target=span_group_values(root, route_of(t)))[0] if root else None
         hidden = set() if raw else {s.span_id for s in t.spans if is_asgi_internal(s)}
         causes = [c for c in causes if c.span_id not in hidden]
+        totals = subtree_tokens(t)
         views = []
         for s, depth in tree_order(t):
             if s.span_id in hidden:
@@ -435,6 +442,8 @@ def build_router() -> APIRouter:
                 tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,
                 tokens_per_sec=round(v, 1) if is_llm(s) and (v := gen_tps(s)) is not None else None,
                 skill=text(s, "app.skill.name"),
+                tokens_in_total=totals[s.span_id][0] if s.span_id in totals else None,
+                tokens_out_total=totals[s.span_id][1] if s.span_id in totals else None,
             ))
         if t.in_progress and response is not None:
             response.headers["Cache-Control"] = "no-store"
@@ -497,6 +506,17 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize_prechecks(traces)
+
+    @r.get("/api/tokens", response_model=TokenReport)
+    async def tokens(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                     service: str | None = None, model: str | None = None) -> TokenReport:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        cur = [t for t in await a.search(service=service, start_us=start, end_us=end, limit=1000) if not t.in_progress]
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        prev = [t for t in await a.search(service=service, start_us=start - (end - start), end_us=start, limit=1000)
+                if not t.in_progress]
+        return token_report(cur, prev, start, end, a.internal, load_pricing(), model)
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
