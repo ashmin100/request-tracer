@@ -455,7 +455,7 @@ async function renderList() {
       <td data-l="서비스">${esc(svcLabel(t.service))}</td>
       <td data-l="전체" class="num">${t.in_progress ? `경과 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}</td>
       <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
-      <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="${esc(RULES[c] || '')}">${esc(c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
+      <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="규칙 ${esc(c)}">${esc(RULES[c] || c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
     </tbody></table></div>` : stateHtml('empty', '조건에 맞는 요청이 없습니다. 필터를 풀어 보세요.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`;
 }
 document.addEventListener('click', e => {
@@ -648,6 +648,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       ${meta.chatroom ? `<a class="kv thl" href="#/thread/${encodeURIComponent(meta.chatroom)}">이 대화 보기 →</a>` : ''}
     </div>
     ${qaHtml(meta, live)}
+    ${tokens ? tokenComp(tokens) : ''}
     ${tokens ? `<div class="tokbox" id="tokBox"${TV.tokOpen ? '' : ' hidden'}>${tokenBox(tokens)}</div>` : ''}
     <div class="vtabs" role="tablist" aria-label="보기"><button role="tab" data-vw="tree">실행 트리</button><button role="tab" data-vw="chat">대화처럼 보기</button></div>
     <div class="convo" id="convo" hidden></div>
@@ -733,7 +734,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       <div class="mono" style="font-size:13px">${esc(fmtMs((s.start_us - t0) / 1000))} → ${esc(fmtMs((s.start_us + s.duration_us - t0) / 1000))} · ${esc(fmtMs(s.duration_us / 1000))} · ${esc(svcLabel(s.service))}${s.kind ? ` · ${esc(s.kind)}` : ''}</div>
       ${s.skill ? `<div>스킬 <span class="chip sk">${esc(s.skill)}</span></div>` : ''}
       ${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<div class="mono" style="font-size:13px">Σ 토큰(자손 포함) 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}</div>` : ''}
-      ${cz.length ? `<div>${cz.map(c => `<span class="rid" title="${esc(RULES[c.rule_id] || '')}">${esc(c.rule_id)}</span>`).join('')}</div>` : ''}
+      ${cz.length ? `<div>${cz.map(c => `<span class="rid" title="규칙 ${esc(c.rule_id)}">${esc(RULES[c.rule_id] || c.rule_id)}</span>`).join('')}</div>` : ''}
       ${s.error ? `<div class="errbox">${esc(s.error_message || '오류')}</div>` : ''}
       <div class="dist" id="spDist" hidden></div>
       ${kindHtml(s)}
@@ -754,11 +755,12 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       ${pii.length ? `<span class="ex blx">개인정보 ${esc(fmtInt(p.pii_total ?? pii.reduce((a, [, n]) => a + n, 0)))}건 · ${pii.map(([k, n]) => `${esc(PII[k] || k)} ${esc(fmtInt(n))}`).join(' · ')}</span>` : '<span class="ex blx">개인정보 없음</span>'}
       <em>검사한 글자 ${esc(fmtInt(p.text_chars))}자 · 구간으로 이동 →</em></button>`;
   }).join('');
+  // 원인 문구가 규칙 이름으로 시작하면(예: "평소보다 느림: …") 이름표와 겹치므로 앞부분을 뺀다
+  const stripRuleName = c => { const nm = RULES[c.rule_id]; return nm && c.message.startsWith(nm + ': ') ? c.message.slice(nm.length + 2) : c.message; };
   const causeCard = (c, n) => {
     const ev = Object.entries(c.evidence || {}).filter(([k]) => !BL_KEYS.includes(k)).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
     const target = byId.get(c.span_id);
-    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${n > 1 ? `<span class="ccount">${esc(fmtInt(n))}곳</span>` : ''}${c.provisional ? '<span class="prov" title="요청이 아직 진행 중이라 끝나면 바뀔 수 있다">진행 중 판정</span>' : ''}${esc(c.message)}</b>
-      ${RULES[c.rule_id] ? `<em style="margin-top:2px">${esc(RULES[c.rule_id])}</em>` : ''}
+    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid" title="규칙 ${esc(c.rule_id)}">${esc(RULES[c.rule_id] || c.rule_id)}</span>${n > 1 ? `<span class="ccount">${esc(fmtInt(n))}곳</span>` : ''}${c.provisional ? '<span class="prov" title="요청이 아직 진행 중이라 끝나면 바뀔 수 있다">진행 중 판정</span>' : ''}${esc(stripRuleName(c))}</b>
       ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
       ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
@@ -1187,7 +1189,7 @@ ROUTES.errors = async (r, token) => {
 };
 function errDetail(e) {
   return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-      <span>${e.rule_id ? `<span class="rid" title="${esc(RULES[e.rule_id] || '')}">${esc(e.rule_id)}</span><span class="mute">${esc(RULES[e.rule_id] || '')}</span>` : '<span class="mute">걸린 규칙 없음</span>'}</span>
+      <span>${e.rule_id ? `<span class="rid" title="규칙 ${esc(e.rule_id)}">${esc(RULES[e.rule_id] || e.rule_id)}</span>` : '<span class="mute">걸린 규칙 없음</span>'}</span>
       <span class="mute">처음 ${esc(fmtTime(e.first_us))} · 마지막 ${esc(fmtTime(e.last_us))}</span></div>
     <h3 style="margin-top:10px">자동 분석</h3>
     <p style="font-size:14px">${esc(e.analysis || '분석 결과 없음')}</p>
@@ -1538,7 +1540,7 @@ ROUTES.thread = async (r, token) => {
       const ans = x.answer ?? x.answer_preview ? String(x.answer ?? x.answer_preview) : '';
       return `<a class="tcard${x.error ? ' bad' : ''}" href="#/trace/${encodeURIComponent(x.trace_id)}">
         <div class="tch"><span class="mono">${i + 1}. ${esc(fmtTime(x.started_us))}</span>${x.error ? '<span class="rid">오류</span>' : ''}${x.in_progress ? '<span class="ip"><i></i>진행 중</span>' : ''}
-          ${cz.map(c => `<span class="rid" title="${esc(RULES[c] || '')}">${esc(c)}</span>`).join('')}
+          ${cz.map(c => `<span class="rid" title="규칙 ${esc(c)}">${esc(RULES[c] || c)}</span>`).join('')}
           <span class="tcm">${esc(fmtMs(x.total_ms))}${ti != null ? ` · 토큰 ${esc(fmtK(ti))}${to != null ? ` / ${esc(fmtK(to))}` : ''}` : ''}</span></div>
         <div class="tcq"><span class="qal">질문</span><span>${esc(x.query || '(질문 기록 없음)')}</span></div>
         <div class="tca"><span class="qal">답</span><span>${ans ? esc(ans.slice(0, 240)) + (ans.length > 240 ? '…' : '') : `<span class="mute">${x.in_progress ? '생성 중' : '(답 기록 없음)'}</span>`}</span></div></a>`;
@@ -1547,6 +1549,29 @@ ROUTES.thread = async (r, token) => {
 
 const LAYER_LABEL = {main: '메인 LLM', in_tool: '도구 안 LLM', subagent: '서브 에이전트'};
 // 요청 한 건 요약 줄의 토큰 칸을 누르면 펼치는 상자. /api/traces/{id} 의 tokens
+// 요청 한 건의 토큰 구성: 어디서(메인·서브 에이전트·도구 안 모델) 썼는지와 무엇으로(새 입력·캐시 입력·출력) 썼는지를 막대 두 줄로
+function tokenComp(t) {
+  const total = (t.input || 0) + (t.output || 0);
+  if (!total) return '';
+  const pct = n => `${((n / total) * 100).toFixed(n / total < 0.1 ? 1 : 0)}%`;
+  const row = (title, parts) => {
+    const ps = parts.filter(x => x.n > 0);
+    return `<div class="tcr"><span class="tct">${esc(title)}</span>
+      <span class="tcb">${ps.map(x => `<i style="flex:${x.n} 0 0;background:${x.c}" title="${esc(`${x.l} ${fmtInt(x.n)} (${pct(x.n)})`)}"></i>`).join('')}</span>
+      <span class="tcl">${ps.map(x => `<span><i class="sw" style="background:${x.c}"></i>${esc(x.l)} <b>${esc(fmtK(x.n))}</b> ${esc(pct(x.n))}</span>`).join('')}</span></div>`;
+  };
+  const LC = {main: 'var(--teal)', subagent: 'var(--violet)', in_tool: 'var(--green)'};
+  const where = asList(t.by_layer).map(x => ({l: LAYER_LABEL[x.layer] || x.layer, n: (x.input || 0) + (x.output || 0), c: LC[x.layer] || 'var(--slate)'}));
+  const cache = Math.min(t.cache_read || 0, t.input || 0);
+  const what = [
+    {l: '새로 읽은 입력', n: (t.input || 0) - cache, c: 'var(--tin)'},
+    {l: '캐시에서 읽은 입력', n: cache, c: 'color-mix(in srgb,var(--tin) 35%,var(--bg))'},
+    {l: t.reasoning > 0 ? `출력(추론 ${fmtK(t.reasoning)} 포함)` : '출력', n: t.output || 0, c: 'var(--tout)'},
+  ];
+  return `<div class="tcomp"><div class="tch"><b>토큰 ${esc(fmtK(total))}</b><span class="mute">모델 호출 ${esc(fmtInt(t.llm_calls))}번 · 막대에 마우스를 올리면 정확한 수</span></div>
+    ${where.length ? row('어디서 썼나', where) : ''}${row('무엇으로 썼나', what)}</div>`;
+}
+
 function tokenBox(t) {
   const bar = (rows, label) => {
     const mx = Math.max(1, ...rows.map(x => (x.input || 0) + (x.output || 0)));
@@ -1723,7 +1748,7 @@ ROUTES.overview = async (r, token) => {
       <div class="kpi"><span>원인 걸린 요청</span><b>${esc(fmtPct(czr))}</b></div>
     </div>
     <div class="two">
-      <div><b style="font-size:14px">원인 규칙별 발생 수</b><div style="margin-top:8px">${rcs.length ? rcs.map(([k, n]) => `<div class="hb"><span><span class="rid">${esc(k)}</span>${esc(RULES[k] || '')}</span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">걸린 원인 없음</p>'}</div></div>
+      <div><b style="font-size:14px">원인 규칙별 발생 수</b><div style="margin-top:8px">${rcs.length ? rcs.map(([k, n]) => `<div class="hb"><span><span class="rid" title="규칙 ${esc(k)}">${esc(RULES[k] || k)}</span></span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">걸린 원인 없음</p>'}</div></div>
       <div class="scroll"><table class="stack"><thead><tr><th>구간</th><th class="num">건수</th><th class="num">p50</th><th class="num">p90</th><th class="num">오류율</th></tr></thead><tbody>
         ${sp.map(s => `<tr><td data-l="구간">${esc(s.name)} <span class="mute">${esc(svcLabel(s.service || ''))}</span></td><td data-l="건수" class="num">${esc(fmtInt(s.count))}</td><td data-l="p50" class="num">${esc(fmtMs(s.p50_ms))}</td><td data-l="p90" class="num">${esc(fmtMs(s.p90_ms))}</td><td data-l="오류율" class="num">${esc(fmtPct(s.error_ratio))}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">구간 통계 없음</td></tr>'}
       </tbody></table></div>
