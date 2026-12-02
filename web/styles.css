@@ -524,3 +524,10 @@ tr.in td{color:var(--mute)}
 :root[data-theme=dark] .ttip{background:#e9edf2;color:#151a22}
 :root[data-theme=dark] .ttip .tr span{color:#566070}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ttip{background:#e9edf2;color:#151a22}:root:not([data-theme=light]) .ttip .tr span{color:#566070}}
+/* 질문·답 줄의 펼치기·복사: 작은 버튼 모양 */
+.qa .lnk{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mute);font-size:12px;line-height:18px;text-decoration:none;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.qa .lnk:hover{background:var(--panel);color:var(--ink);border-color:color-mix(in srgb,var(--ink) 22%,var(--line));text-decoration:none}
+.qa .lnk[data-copy]::before{content:"";width:7px;height:8px;border:1.2px solid currentColor;border-radius:1.5px;box-shadow:2.5px -2.5px 0 -1.2px var(--bg),2.5px -2.5px 0 0 currentColor;margin:3px 3px 0 0}
+.qa .lnk[data-act=qa]::before{content:"▾";font-size:11px}
+.qa .qar.open .lnk[data-act=qa]::before{content:"▴"}
+.qa .qar{align-items:center}
