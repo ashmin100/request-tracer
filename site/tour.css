@@ -1,0 +1,22 @@
+/* 정적 데모 단계별 안내(tour.js). 색은 styles.css 의 토큰을 쓴다 */
+.tour-shade{position:fixed;z-index:1000;background:rgba(8,12,18,.6)}
+.tour-cover{position:fixed;z-index:1000}
+.tour-live .tour-cover{pointer-events:none}
+.tour-ring{position:fixed;z-index:1001;pointer-events:none;border-radius:8px;box-shadow:0 0 0 2px var(--blue)}
+.tour-pop{position:fixed;z-index:1002;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:16px 18px 14px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(8,12,18,.28)}
+.tour-pop h2{font:800 17px/1.35 var(--disp);margin:0 0 8px}
+.tour-pop p{font-size:14px;line-height:1.7;margin:0 0 14px;max-width:none}
+.tour-act{display:inline-block;margin-bottom:8px;padding:2px 8px;border-radius:999px;background:var(--sel);color:var(--blue);font-size:12px;font-weight:600}
+.tour-act[hidden]{display:none}
+.tour-foot{display:flex;align-items:center;gap:8px}
+.tour-count{font:12px var(--mono);color:var(--mute)}
+.tour-sp{flex:1}
+.tour-again{position:fixed;right:16px;bottom:16px;z-index:900;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--bg);color:var(--ink);font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(8,12,18,.18)}
+.tour-again:hover{background:var(--panel)}
+.tour-again:focus-visible{outline:2px solid var(--blue)}
+/* 요청 목록에서 비교 줄(#cbar)이 뜨면 그 위로 올린다 */
+body:has(#cbar:not([hidden])) .tour-again{bottom:72px}
+@media (prefers-reduced-motion:no-preference){
+  .tour-live .tour-ring{animation:tour-pulse 1.6s ease-in-out infinite}
+  @keyframes tour-pulse{50%{box-shadow:0 0 0 2px var(--blue),0 0 0 7px color-mix(in srgb,var(--blue) 30%,transparent)}}
+}

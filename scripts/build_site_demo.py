@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""소개 사이트의 정적 데모(site/demo/)를 만든다.
+"""운영 화면 정적 데모(site/)를 만든다. Vercel 은 site/ 를 루트로 올리므로 site/index.html 이 첫 화면이다.
 
 화면은 web/ 의 index.html·app.js·styles.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
-static-api.js(같은 폴더, 손으로 관리)를 끼운다. static-api.js 가 /api/* 호출을 data/*.json 으로 돌려준다.
+site/ 에서 손으로 관리하는 static-api.js·tour.js·tour.css 를 끼운다(빌드가 덮어쓰지 않는다).
+static-api.js 가 /api/* 호출을 data/*.json 으로 돌려주고, tour.js 가 단계별 안내(튜토리얼)를 띄운다.
 data/ 는 실행할 때 분석 API 에서 새로 떠서 통째로 바꾼다. 다시 실행하면 그 시점의 최신 기록으로 갱신된다.
 
   python3 scripts/build_site_demo.py --since "2026-12-02 15:30"
@@ -32,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
-OUT = ROOT / "site" / "demo"
+OUT = ROOT / "site"
 BL = {"baseline_window": "168", "baseline_max_traces": "300"}  # app.js 의 평소 기준 기본값
 HOUR_US = 3600 * 10**6
 LIST_LIMIT = 500  # 분석 API 목록 한 번의 상한
@@ -259,7 +260,8 @@ def build_index(label: str, home_url: str) -> str:
   {f'<a href="{html_escape(home_url)}">소개 페이지로</a>' if home_url else ''}</div>
 <div class="demo-note" id="demoNote" role="status" hidden></div>
 """
-    style = """<style>
+    style = """<link rel="stylesheet" href="tour.css">
+<style>
 .demo-banner{display:flex;align-items:center;gap:14px;height:36px;box-sizing:border-box;padding:0 16px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:13px;position:sticky;top:0;z-index:30}
 .nav{top:36px;height:calc(100vh - 36px)}
 .demo-banner a{color:inherit}
@@ -275,7 +277,7 @@ def build_index(label: str, home_url: str) -> str:
 </style>
 """
     for old, new in (("</head>", style + "</head>"), ("<body>\n", "<body>\n" + banner),
-                     ('<script src="app.js"></script>', '<script src="static-api.js"></script>\n<script src="app.js"></script>')):
+                     ('<script src="app.js"></script>', '<script src="static-api.js"></script>\n<script src="app.js"></script>\n<script src="tour.js"></script>')):
         if old not in html:
             raise SystemExit(f"web/index.html 에서 끼울 자리를 찾지 못했다: {old!r}")
         html = html.replace(old, new, 1)
@@ -295,7 +297,7 @@ def main() -> int:
     ap.add_argument("--compare", action="append", default=[], help="회차 비교 묶음: id,id[,id]. 두 번까지")
     ap.add_argument("--faults", type=Path, default=ROOT / "log" / "e2e" / "result.txt", help="원인 스위치 e2e 결과")
     ap.add_argument("--label", help="안내 줄의 날짜(기본: 오늘 MM-DD)")
-    ap.add_argument("--home-url", default="../", help="안내 줄 오른쪽 링크. 빈 문자열이면 링크 없음")
+    ap.add_argument("--home-url", default="", help="안내 줄 오른쪽 「소개 페이지로」 링크 주소. 기본은 링크 없음")
     ap.add_argument("--max-mb", type=float, default=15.0)
     ap.add_argument("--scan", type=int, default=40, help="웹 검색·스킬 요청을 찾으려고 상세를 열어 볼 최근 채팅 요청 수")
     ap.add_argument("--timeout", type=float, default=180)
