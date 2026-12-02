@@ -1,0 +1,142 @@
+"""이벤트로 잡히지 않는 구간(ES 쓰기, 파일 내려받기, 파싱, 답 붙잡기)과 시각 표시 헬퍼.
+
+부모 찾는 순서
+1. 지금 LangChain 실행(도구 등) 안이고 SpanBuilder 가 그 실행의 span 을 알면 그 아래
+2. SpanBuilder 가 열려 있으면 agent.run 아래
+3. 아니면 지금 OpenTelemetry context(예: FastAPI 서버 span) 아래
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+from contextlib import asynccontextmanager, contextmanager
+from typing import Any, Iterator
+
+from opentelemetry import context as otel_context
+from opentelemetry import trace
+from opentelemetry.trace import Span, SpanKind, Status, StatusCode
+
+from reqtrace._text import error_text
+from reqtrace.otel_setup import get_tracer
+from reqtrace.span_builder import current_builder
+
+# 도구 시작 이벤트가 스트림 소비 쪽에 아직 안 닿았을 수 있어 잠깐 기다리는 상한
+_PARENT_WAIT_STEPS = 20
+_PARENT_WAIT_SECONDS = 0.005
+
+
+def langchain_parent_run_id() -> Any:
+    """지금 코드가 돌고 있는 LangChain 실행의 run_id. LangChain 밖이거나 없으면 None."""
+    try:
+        from langchain_core.runnables.config import var_child_runnable_config
+    except ImportError:
+        return None
+    config = var_child_runnable_config.get() or {}
+    return getattr(config.get("callbacks"), "parent_run_id", None)
+
+
+def _parent_context() -> otel_context.Context | None:
+    builder = current_builder()
+    if builder is None:
+        return None
+    return builder.context_for_run(langchain_parent_run_id()) or builder.run_context()
+
+
+async def _parent_context_async() -> otel_context.Context | None:
+    builder = current_builder()
+    run_id = langchain_parent_run_id()
+    if builder is not None and run_id is not None:
+        for _ in range(_PARENT_WAIT_STEPS):
+            ctx = builder.context_for_run(run_id)
+            if ctx is not None:
+                return ctx
+            await asyncio.sleep(_PARENT_WAIT_SECONDS)
+    return _parent_context()
+
+
+@contextmanager
+def _run_span(name: str, attributes: dict | None, kind: SpanKind, parent) -> Iterator[Span]:
+    attrs = {k: v for k, v in (attributes or {}).items() if v is not None}
+    with get_tracer().start_as_current_span(name, context=parent, kind=kind, attributes=attrs,
+                                            record_exception=False, set_status_on_exception=False) as s:
+        try:
+            yield s
+        except BaseException as e:
+            s.set_status(Status(StatusCode.ERROR, error_text(e)))
+            s.add_event("exception", attributes={"exception.type": type(e).__name__,
+                                                 "exception.message": error_text(e)})
+            raise
+
+
+def span(name: str, attributes: dict | None = None, kind: SpanKind = SpanKind.INTERNAL):
+    """동기 구간 span. 블록 안의 자동 계측 span(httpx 등)은 이 span 아래에 붙는다."""
+    return _run_span(name, attributes, kind, _parent_context())
+
+
+@asynccontextmanager
+async def aspan(name: str, attributes: dict | None = None, kind: SpanKind = SpanKind.INTERNAL):
+    """비동기 구간 span. 도구 안이면 도구 span 을 찾을 때까지 잠깐(최대 0.1초) 기다린다."""
+    with _run_span(name, attributes, kind, await _parent_context_async()) as s:
+        yield s
+
+
+def traced(name: str, attributes: dict | None = None, kind: SpanKind = SpanKind.INTERNAL):
+    """함수 전체를 span 하나로 감싸는 데코레이터(동기·비동기 모두)."""
+    def decorate(fn):
+        if asyncio.iscoroutinefunction(fn):
+            @functools.wraps(fn)
+            async def awrapper(*args, **kwargs):
+                async with aspan(name, attributes, kind):
+                    return await fn(*args, **kwargs)
+            return awrapper
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            with span(name, attributes, kind):
+                return fn(*args, **kwargs)
+        return wrapper
+    return decorate
+
+
+# ── 이름이 정해진 구간 ───────────────────────────────────
+def es_write(target: str, docs: int | None = None):
+    return span("es.write", {"app.es.target": target, "app.es.docs": docs}, SpanKind.CLIENT)
+
+
+def file_download(ext: str | None = None):
+    return span("file.download", {"app.file.ext": ext}, SpanKind.CLIENT)
+
+
+def parse(ext: str, size: int | None = None):
+    return span(f"parse {ext or 'unknown'}", {"app.file.ext": ext, "app.file.bytes": size})
+
+
+def stream_hold():
+    return span("stream.hold")
+
+
+# ── 시각 표시(agent.run 에 남는다) ───────────────────────
+def _mark(name: str, attrs: dict) -> None:
+    builder = current_builder()
+    if builder is not None:
+        builder.mark(name, **attrs)
+    else:
+        current = trace.get_current_span()
+        if current.is_recording():
+            current.add_event(name, attributes={k: v for k, v in attrs.items() if v is not None})
+
+
+def guard_retry(reason: str, retry_no: int) -> None:
+    """검사 단계가 답을 버리고 모델을 다시 불렀다."""
+    _mark("guard.retry", {"reason": reason, "retry_no": retry_no})
+
+
+def tool_error_swallowed(tool: str, error_type: str) -> None:
+    """도구 예외를 결과 문자열로 바꿔 실행을 이어 갔다."""
+    _mark("tool.error_swallowed", {"gen_ai.tool.name": tool, "exception.type": error_type})
+
+
+def stream_first_chunk() -> None:
+    """답 글자를 사용자에게 처음 보냈다(답 블록마다 한 번)."""
+    _mark("stream.first_chunk_to_user", {})

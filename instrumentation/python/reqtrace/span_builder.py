@@ -1,0 +1,304 @@
+"""LangChain astream_events(v2) 이벤트를 OpenTelemetry span 트리로 바꾼다.
+
+이벤트마다 붙는 run_id 로 span 을 열고 닫고, parent_ids 를 거꾸로 따라가 span 이 있는
+가장 가까운 조상을 부모로 삼는다. 그래프 노드처럼 span 을 만들지 않는 실행은 건너뛰므로
+"agent.run → execute_tool → 도구 안 chat" 처럼 보고 싶은 단계만 남는다.
+
+스트리밍을 깨지 않도록 observe 는 예외를 밖으로 내보내지 않는다. SSE 처럼 응답 중간에
+끊길 수 있는 곳에서는 generator 의 finally 에서 close_all 을 불러 열린 span 을 모두 닫는다.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from opentelemetry import context as otel_context
+from opentelemetry import trace
+from opentelemetry.trace import Span, SpanKind, Status, StatusCode
+
+from reqtrace._text import PREVIEW_MAX_CHARS, char_len, content_enabled, error_text
+from reqtrace.otel_setup import get_tracer
+
+logger = logging.getLogger(__name__)
+
+_current: contextvars.ContextVar["SpanBuilder | None"] = contextvars.ContextVar("reqtrace_builder", default=None)
+
+
+def current_builder() -> "SpanBuilder | None":
+    """지금 요청에서 열려 있는 SpanBuilder. 도구·미들웨어 안의 헬퍼가 부모를 찾을 때 쓴다."""
+    return _current.get()
+
+
+@dataclass
+class _Run:
+    span: Span
+    kind: str                       # llm / tool / subagent
+    agent: str
+    started_ns: int = field(default_factory=time.monotonic_ns)
+    first_token_ns: int | None = None
+
+
+class SpanBuilder:
+    def __init__(self, tracer: trace.Tracer | None = None, root_name: str = "agent.run",
+                 attributes: dict[str, Any] | None = None):
+        self._tracer = tracer or get_tracer()
+        self._root_name = root_name
+        self._root_attrs = dict(attributes or {})
+        self._outer = otel_context.get_current()
+        self._root: Span | None = None
+        self._runs: dict[str, _Run] = {}
+        self._tool_ids: set[str] = set()
+        self._phases: dict[str, Span] = {}
+        self._closed = False
+        _current.set(self)
+
+    # ── 수집 ──────────────────────────────────────────────
+    def observe(self, event: dict) -> None:
+        try:
+            handler = _HANDLERS.get(event.get("event"))
+            if handler is not None and not self._closed:
+                handler(self, event)
+        except Exception:
+            logger.warning("[reqtrace] observe 실패 (%s)", event.get("event"), exc_info=True)
+
+    def mark(self, event_name: str, **attrs: Any) -> None:
+        """실행 전체(agent.run)에 시각 표시를 남긴다. 예: guard.retry, stream.first_chunk_to_user."""
+        if not self._closed:
+            self._ensure_root().add_event(event_name, attributes=_clean(attrs))
+
+    def annotate(self, run_id: Any, **attrs: Any) -> None:
+        """진행 중인 실행(run_id)의 span 에 속성을 더한다. 키에 점이 있으면 dict 로 풀어 넘긴다."""
+        run = self._runs.get(str(run_id))
+        if run is not None:
+            run.span.set_attributes(_clean(attrs))
+
+    def begin(self, name: str, **attrs: Any) -> None:
+        """이벤트로 잡히지 않는 구간(agent.prepare, stream.hold)을 연다. 같은 이름이 열려 있으면 무시."""
+        if self._closed or name in self._phases:
+            return
+        parent = trace.set_span_in_context(self._root) if self._root is not None else self._outer
+        self._phases[name] = self._tracer.start_span(name, context=parent, attributes=_clean(attrs))
+
+    def end(self, name: str) -> None:
+        span = self._phases.pop(name, None)
+        if span is not None:
+            span.end()
+
+    def context_for_run(self, run_id: Any) -> otel_context.Context | None:
+        """LangChain 실행 안의 코드가 붙을 부모 context. 그 실행의 span 이 없으면 None."""
+        run = self._runs.get(str(run_id)) if run_id is not None else None
+        return trace.set_span_in_context(run.span) if run is not None else None
+
+    def run_context(self) -> otel_context.Context:
+        return trace.set_span_in_context(self._ensure_root())
+
+    def close_all(self, error: BaseException | None = None) -> None:
+        """열린 span 을 모두 닫는다. error 가 있으면 모두 ERROR 로 남긴다. 여러 번 불려도 된다."""
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            open_spans = [r.span for r in reversed(list(self._runs.values()))]
+            open_spans += list(reversed(list(self._phases.values())))
+            if self._root is not None:
+                open_spans.append(self._root)
+            for span in open_spans:
+                if error is not None:
+                    _set_error(span, error)
+                span.end()
+            self._runs.clear()
+            self._phases.clear()
+        finally:
+            if _current.get() is self:
+                _current.set(None)
+
+    # ── 내부 ──────────────────────────────────────────────
+    def _ensure_root(self) -> Span:
+        if self._root is None:
+            self._root = self._tracer.start_span(self._root_name, context=self._outer,
+                                                 attributes=_clean(self._root_attrs))
+        return self._root
+
+    def _parent(self, parent_ids: list) -> tuple[otel_context.Context, _Run | None]:
+        for pid in reversed(parent_ids or []):
+            run = self._runs.get(str(pid))
+            if run is not None:
+                return trace.set_span_in_context(run.span), run
+        return trace.set_span_in_context(self._ensure_root()), None
+
+    def _start(self, event: dict, name: str, kind: str, span_kind: SpanKind, attrs: dict, agent: str) -> _Run:
+        ctx, _ = self._parent(event.get("parent_ids"))
+        span = self._tracer.start_span(name, context=ctx, kind=span_kind, attributes=_clean(attrs))
+        run = _Run(span=span, kind=kind, agent=agent)
+        self._runs[str(event["run_id"])] = run
+        return run
+
+    def _agent_of(self, event: dict) -> str:
+        meta = event.get("metadata") or {}
+        if meta.get("lc_agent_name"):
+            return meta["lc_agent_name"]
+        _, parent = self._parent(event.get("parent_ids"))
+        return parent.agent if parent else "main"
+
+    def _in_tool(self, event: dict) -> bool:
+        return any(str(pid) in self._tool_ids for pid in event.get("parent_ids") or [])
+
+    def _pop(self, event: dict) -> _Run | None:
+        return self._runs.pop(str(event.get("run_id")), None)
+
+    # LLM
+    def _on_chat_start(self, event: dict) -> None:
+        meta = event.get("metadata") or {}
+        data = event.get("data") or {}
+        model = meta.get("ls_model_name") or event.get("name") or "unknown"
+        messages = _flatten_messages((data.get("input") or {}).get("messages"))
+        attrs = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.request.model": model,
+            "gen_ai.provider.name": meta.get("ls_provider"),
+            "gen_ai.request.temperature": meta.get("ls_temperature"),
+            "gen_ai.request.max_tokens": meta.get("ls_max_tokens"),
+            "app.agent.name": self._agent_of(event),
+            "app.agent.layer": "in_tool" if self._in_tool(event) else "main",
+            "app.request.chars": sum(char_len(m) for m in messages),
+            "app.input.images": sum(_image_count(m) for m in messages),
+        }
+        if content_enabled() and messages:
+            attrs["app.prompt.preview"] = _text_of(messages[-1])[:PREVIEW_MAX_CHARS]
+        self._start(event, f"chat {model}", "llm", SpanKind.CLIENT, attrs, attrs["app.agent.name"])
+
+    def _on_chat_stream(self, event: dict) -> None:
+        run = self._runs.get(str(event.get("run_id")))
+        if run is None or run.first_token_ns is not None:
+            return
+        chunk = (event.get("data") or {}).get("chunk")
+        if not (getattr(chunk, "content", None) or getattr(chunk, "tool_call_chunks", None)):
+            return
+        run.first_token_ns = time.monotonic_ns()
+        ttft_ms = (run.first_token_ns - run.started_ns) // 1_000_000
+        run.span.add_event("first_token", attributes={"app.llm.ttft_ms": ttft_ms})
+        run.span.set_attribute("app.llm.ttft_ms", ttft_ms)
+
+    def _on_chat_end(self, event: dict) -> None:
+        run = self._pop(event)
+        if run is None:
+            return
+        out = (event.get("data") or {}).get("output")
+        usage = getattr(out, "usage_metadata", None) or {}
+        resp = getattr(out, "response_metadata", None) or {}
+        attrs = {
+            "gen_ai.usage.input_tokens": usage.get("input_tokens"),
+            "gen_ai.usage.output_tokens": usage.get("output_tokens"),
+            "gen_ai.response.model": resp.get("model_name") or resp.get("model"),
+            "app.llm.tool_calls": len(getattr(out, "tool_calls", None) or []),
+        }
+        finish = resp.get("finish_reason") or resp.get("stop_reason")
+        if finish:
+            attrs["gen_ai.response.finish_reasons"] = [str(finish)]
+        out_tokens = usage.get("output_tokens")
+        if out_tokens and run.first_token_ns is not None:
+            gen_s = (time.monotonic_ns() - run.first_token_ns) / 1e9
+            if gen_s > 0:
+                attrs["app.llm.tokens_per_sec"] = round(out_tokens / gen_s, 2)
+        run.span.set_attributes(_clean(attrs))
+        run.span.end()
+
+    # 도구
+    def _on_tool_start(self, event: dict) -> None:
+        name = event.get("name") or "-"
+        args = (event.get("data") or {}).get("input")
+        attrs = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": name,
+            "app.agent.name": self._agent_of(event),
+            "app.tool.args_chars": char_len(args),
+        }
+        self._start(event, f"execute_tool {name}", "tool", SpanKind.INTERNAL, attrs, attrs["app.agent.name"])
+        self._tool_ids.add(str(event["run_id"]))
+
+    def _on_tool_end(self, event: dict) -> None:
+        run = self._pop(event)
+        if run is None:
+            return
+        out = (event.get("data") or {}).get("output")
+        failed = getattr(out, "status", None) == "error"
+        run.span.set_attributes({"app.tool.output_chars": char_len(out),
+                                 "app.tool.status": "error" if failed else "success"})
+        if failed:
+            run.span.set_status(Status(StatusCode.ERROR))
+        run.span.end()
+
+    def _on_tool_error(self, event: dict) -> None:
+        run = self._pop(event)
+        if run is None:
+            return
+        error = (event.get("data") or {}).get("error")
+        run.span.set_attribute("app.tool.status", "error")
+        _set_error(run.span, error if isinstance(error, BaseException) else RuntimeError(str(error)))
+        run.span.end()
+
+    # 서브 에이전트: 실행 이름이 에이전트 이름과 같은 체인이 그 에이전트의 시작이다
+    def _on_chain_start(self, event: dict) -> None:
+        agent = (event.get("metadata") or {}).get("lc_agent_name")
+        if not agent or event.get("name") != agent:
+            return
+        _, parent = self._parent(event.get("parent_ids"))
+        if parent is not None and parent.kind == "subagent" and parent.agent == agent:
+            return
+        self._start(event, f"subagent {agent}", "subagent", SpanKind.INTERNAL, {"app.agent.name": agent}, agent)
+
+    def _on_chain_end(self, event: dict) -> None:
+        run = self._runs.get(str(event.get("run_id")))
+        if run is not None and run.kind == "subagent":
+            self._pop(event).span.end()
+
+
+_HANDLERS = {
+    "on_chat_model_start": SpanBuilder._on_chat_start,
+    "on_chat_model_stream": SpanBuilder._on_chat_stream,
+    "on_chat_model_end": SpanBuilder._on_chat_end,
+    "on_tool_start": SpanBuilder._on_tool_start,
+    "on_tool_end": SpanBuilder._on_tool_end,
+    "on_tool_error": SpanBuilder._on_tool_error,
+    "on_chain_start": SpanBuilder._on_chain_start,
+    "on_chain_end": SpanBuilder._on_chain_end,
+}
+
+
+def _set_error(span: Span, error: BaseException) -> None:
+    text = error_text(error)
+    span.set_status(Status(StatusCode.ERROR, text))
+    span.add_event("exception", attributes={"exception.type": type(error).__name__, "exception.message": text})
+
+
+def _clean(attrs: dict) -> dict:
+    """OTel 이 받을 수 있는 값만 남긴다(None 제거)."""
+    return {k: v for k, v in attrs.items() if v is not None}
+
+
+def _flatten_messages(messages: Any) -> list:
+    if not messages:
+        return []
+    if isinstance(messages, list) and messages and isinstance(messages[0], list):
+        return [m for batch in messages for m in batch]
+    return list(messages) if isinstance(messages, list) else [messages]
+
+
+def _text_of(message: Any) -> str:
+    content = getattr(message, "content", message)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
+def _image_count(message: Any) -> int:
+    content = getattr(message, "content", None)
+    if not isinstance(content, list):
+        return 0
+    return sum(1 for p in content if isinstance(p, dict) and p.get("type") in ("image_url", "image"))
