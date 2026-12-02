@@ -208,7 +208,7 @@ tr.row td.nmcell{overflow-wrap:anywhere}
   .app{grid-template-columns:1fr}
   .nav{flex-direction:row;overflow-x:auto;padding:8px;height:auto;z-index:5}
   .nav .logo,.nav .env{display:none}.nav a.tab{white-space:nowrap;flex:none}.nav small{display:none}
-  .bbar .actual{margin-left:0}.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.seg button{text-align:center;padding:4px 0;border-bottom:1px solid var(--line)}.seg button:nth-child(4n){border-right:0}.seg button:nth-last-child(-n+4){border-bottom:0}.search{margin-left:0;width:100%}.search input{width:100%}
+  .bbar .actual{margin-left:0}.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.seg button{text-align:center;padding:4px 0;border-bottom:1px solid var(--line)}.seg button:nth-child(4n){border-right:0}.seg button:nth-last-child(-n+4){border-bottom:0}.segm{grid-template-columns:repeat(3,minmax(0,1fr))}.segm button,.segm button:nth-child(4n){border-right:1px solid var(--line);border-bottom:0}.segm button:last-child{border-right:0}.search{margin-left:0;width:100%}.search input{width:100%}
   .thead{display:none}
   .r{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"n d" "l l";row-gap:4px}
   .r .nm{grid-area:n}.r .lane{grid-area:l}.r .d{grid-area:d}
@@ -221,7 +221,7 @@ tr.row td.nmcell{overflow-wrap:anywhere}
   .stack td.ck::before{content:"비교에 담기"}
   .stack td.ck{width:auto}
   .eg{grid-template-columns:minmax(0,1fr) 56px}.eg .spark{display:none}
-  .hb{grid-template-columns:110px minmax(0,1fr) 36px}
+  .hb{grid-template-columns:150px minmax(0,1fr) 36px}
   .kpi b{font-size:20px}
 }
 @media (prefers-reduced-motion:no-preference){.r,.cause,.nav a.tab,.eg{transition:background .15s}}

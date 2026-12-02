@@ -155,7 +155,8 @@
   "requested_from_us": 1764037404000000,
   "requested_to_us": 1764642204000000,
   "actual_earliest_us": 1764631404000000,
-  "traces_scanned": 214,
-  "max_traces": 2000
- }
+  "traces_scanned": 300,
+  "max_traces": 300
+ },
+ "usual_total_ms": 18300.0
 }
