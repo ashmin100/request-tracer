@@ -1,0 +1,1685 @@
+{
+ "from_us": 1764558000000000,
+ "to_us": 1764644400000000,
+ "prev_from_us": 1764471600000000,
+ "scanned": 64,
+ "definitions": {
+  "external": "회사 밖 호출: 회사 안 AI 모델이 아닌 외부 AI 모델에 보낸 요청, 웹 검색, 웹 페이지 읽기를 셉니다. 어느 AI 모델인지 기록이 없으면 회사 밖으로 봅니다.",
+  "sensitive": "민감한 값: 이메일 주소·전화번호·주민등록번호·비밀번호·인증 키처럼 보이는 값입니다. 기록을 저장하기 전에 자동으로 가린 값과, 보내기 전 검사에서 찾은 개인정보를 셉니다. 값 자체는 남기지 않고 개수만 셉니다."
+ },
+ "risk_rules": [
+  {
+   "level": "high",
+   "label": "높음",
+   "text": "회사 밖으로 나간 내용이 있음, 그리고 민감한 값이 들어 있었음",
+   "external": true,
+   "sensitive": true
+  },
+  {
+   "level": "mid",
+   "label": "중간",
+   "text": "회사 밖으로 나간 내용이 있음, 그리고 민감한 값은 없었음",
+   "external": true,
+   "sensitive": false
+  },
+  {
+   "level": "mid",
+   "label": "중간",
+   "text": "회사 밖으로 나간 내용이 없음(회사 안에서만 처리), 그리고 민감한 값이 들어 있었음",
+   "external": false,
+   "sensitive": true
+  },
+  {
+   "level": "low",
+   "label": "낮음",
+   "text": "회사 밖으로 나간 내용이 없음(회사 안에서만 처리), 그리고 민감한 값은 없었음",
+   "external": false,
+   "sensitive": false
+  }
+ ],
+ "requests": [
+  {
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "started_us": 1764640889514999,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 3097,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "이메일 주소": 1
+   },
+   "sensitive_total": 1,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 이메일 주소 1건"
+  },
+  {
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "started_us": 1764634730635533,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 34,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 2
+   },
+   "sensitive_total": 2,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 기록에서 가린 민감한 값 2건"
+  },
+  {
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "started_us": 1764631554771154,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 97,
+   "external_targets": [
+    "웹 검색 · web_search",
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 4
+   },
+   "sensitive_total": 4,
+   "risk": "high",
+   "reason": "회사 밖 호출 2건 + 기록에서 가린 민감한 값 4건"
+  },
+  {
+   "trace_id": "3a0b9965cda6c6fdbd68516766934036",
+   "started_us": 1764630930667786,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 20629,
+   "external_targets": [
+    "외부 AI 모델 · anthropic"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "이메일 주소": 2
+   },
+   "sensitive_total": 2,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 이메일 주소 2건"
+  },
+  {
+   "trace_id": "37c60e984f3e885ee1e437b7f735efe6",
+   "started_us": 1764630559470706,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 109,
+   "external_targets": [
+    "웹 검색 · web_search",
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 2,
+    "전화번호": 1
+   },
+   "sensitive_total": 3,
+   "risk": "high",
+   "reason": "회사 밖 호출 2건 + 기록에서 가린 민감한 값 2건 + 전화번호 1건"
+  },
+  {
+   "trace_id": "7a605a91330698a1c0093492b6246771",
+   "started_us": 1764619120177840,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 16,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 1,
+    "주민등록번호": 2
+   },
+   "sensitive_total": 3,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 기록에서 가린 민감한 값 1건 + 주민등록번호 2건"
+  },
+  {
+   "trace_id": "84768b8c54dd0ba5626467ba04a10547",
+   "started_us": 1764614642960180,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 6784,
+   "external_targets": [
+    "외부 AI 모델 · openai",
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "이메일 주소": 1
+   },
+   "sensitive_total": 1,
+   "risk": "high",
+   "reason": "회사 밖 호출 2건 + 이메일 주소 1건"
+  },
+  {
+   "trace_id": "c0bd1d8464457ea432830689830ae19e",
+   "started_us": 1764600337846523,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 14,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "전화번호": 1
+   },
+   "sensitive_total": 1,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 전화번호 1건"
+  },
+  {
+   "trace_id": "72158370d269a9a5ae658f33fe3b890b",
+   "started_us": 1764595331618101,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 26,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 2
+   },
+   "sensitive_total": 2,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 기록에서 가린 민감한 값 2건"
+  },
+  {
+   "trace_id": "cc4169a3ae3a2b7fdfe01893f3aed0b6",
+   "started_us": 1764572202184631,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 15238,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 1,
+    "주민등록번호": 1
+   },
+   "sensitive_total": 2,
+   "risk": "high",
+   "reason": "회사 밖 호출 1건 + 기록에서 가린 민감한 값 1건 + 주민등록번호 1건"
+  },
+  {
+   "trace_id": "416e99b0e13e213ebdaaea00a01d616f",
+   "started_us": 1764644055906672,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 22598,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "04b8157d03edb92009758340401d68fb",
+   "started_us": 1764643928522540,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 14961,
+   "external_targets": [
+    "외부 AI 모델 · anthropic"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "started_us": 1764643330817669,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 25058,
+   "external_targets": [
+    "외부 AI 모델 · openai",
+    "웹 검색 · web_search"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 2건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "cf28f65e408fc146794ec926bc9e28ea",
+   "started_us": 1764641874476257,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 8360,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "7f405bc8cfd3dd72e7ecfd0c8027a2a2",
+   "started_us": 1764641412030832,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 29,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "9d1de2a05d158a2ff2ee4e4519f9919c",
+   "started_us": 1764636983935866,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 39,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "7c26847f0316909e3bbbe9eaa8948c89",
+   "started_us": 1764636981803803,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "전화번호": 2
+   },
+   "sensitive_total": 2,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 전화번호 2건"
+  },
+  {
+   "trace_id": "56cd42d29b09ab55e6077d7910170d2b",
+   "started_us": 1764634086900751,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 64,
+   "external_targets": [
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "4f06e95ad252a617c4cba0385b4c0d73",
+   "started_us": 1764633221803390,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 16314,
+   "external_targets": [
+    "외부 AI 모델 · anthropic"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "da6e6d8e8778f742f527b5c295e8c93e",
+   "started_us": 1764631409830692,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 54,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "c38b48a2b2d643a26ffb726aa2e3f93a",
+   "started_us": 1764630016233825,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 42,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "37bac233b1330c3f197a14e2ac084ba5",
+   "started_us": 1764628742782628,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 10156,
+   "external_targets": [
+    "외부 AI 모델 · anthropic"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "cd37880e16ac4191a26aa0ae044f1574",
+   "started_us": 1764628731372220,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 1,
+    "이메일 주소": 2
+   },
+   "sensitive_total": 3,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 기록에서 가린 민감한 값 1건 + 이메일 주소 2건"
+  },
+  {
+   "trace_id": "afcf0e77203943f65c327a6df7ba38b6",
+   "started_us": 1764628077417076,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 13401,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "63e1986964950dc210a25b195f49f0fc",
+   "started_us": 1764627129462886,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 22491,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "b239f3c7174c77a2dd02de92a49636a2",
+   "started_us": 1764626487146043,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 59,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "aaf719f3fd68373b29acf1a57cbd1f5a",
+   "started_us": 1764618294861108,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 64,
+   "external_targets": [
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "c8b007ee4d82feacab6286cd3672d6ae",
+   "started_us": 1764615702952207,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 21900,
+   "external_targets": [
+    "외부 AI 모델 · anthropic",
+    "웹 검색 · web_search"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 2건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "1bea705ec879b6633f9b6bb272ee6a2e",
+   "started_us": 1764612188126033,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 854,
+   "external_targets": [
+    "외부 AI 모델 · openai",
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 2건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "started_us": 1764611213466551,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 23568,
+   "external_targets": [
+    "외부 AI 모델 · anthropic",
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 2건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "f10637ce81fc069e7a609683ceaf4915",
+   "started_us": 1764608564778818,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 15,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "c6c91b9270ac06acdf70301704c9d78d",
+   "started_us": 1764607151178516,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "이메일 주소": 2
+   },
+   "sensitive_total": 2,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 이메일 주소 2건"
+  },
+  {
+   "trace_id": "5a1e0c3b9d7f4e2a8b6c1d0e9f8a7b6c",
+   "started_us": 1764606994788325,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 39,
+   "external_targets": [
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "5051c1ccd17f9acae01f5057ca02135e",
+   "started_us": 1764603922391814,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 9645,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "started_us": 1764601313754359,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 10289,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "5a1e0c3b9d7f4e2a8b6c1d0e9f8a7b6c",
+   "started_us": 1764595583144981,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 2,
+   "external_chars": 22922,
+   "external_targets": [
+    "외부 AI 모델 · openai",
+    "웹 검색 · web_search"
+   ],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 2건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "faf55496988af3fbd39630d69c9011ef",
+   "started_us": 1764594469412927,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 64,
+   "external_targets": [
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "692fd360bb7b738eeef795cd0caa7612",
+   "started_us": 1764588073763865,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 64,
+   "external_targets": [
+    "웹 페이지 읽기 · fetch_url"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "ef02090bbfdefc1586ce03f91a4f44f9",
+   "started_us": 1764587381071087,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 10399,
+   "external_targets": [
+    "외부 AI 모델 · openai"
+   ],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "6cd9e62a08411c07209342ca05955fb9",
+   "started_us": 1764571996134325,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {
+    "기록에서 가린 민감한 값": 2
+   },
+   "sensitive_total": 2,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 기록에서 가린 민감한 값 2건"
+  },
+  {
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "started_us": 1764568001660870,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "이메일 주소": 2
+   },
+   "sensitive_total": 2,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 이메일 주소 2건"
+  },
+  {
+   "trace_id": "10b99ac9f178d77ff24d04fda24c8407",
+   "started_us": 1764567263297914,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 1,
+   "external_chars": 16061,
+   "external_targets": [
+    "외부 AI 모델 · anthropic"
+   ],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "mid",
+   "reason": "회사 밖 호출 1건 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "4d4ca9c767c98fb9736506ecae7c8f09",
+   "started_us": 1764563577849334,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": false,
+   "sensitive": {
+    "전화번호": 1
+   },
+   "sensitive_total": 1,
+   "risk": "mid",
+   "reason": "회사 밖 호출 없음 · 전화번호 1건"
+  },
+  {
+   "trace_id": "bd87a86557b6fb7ebfeaa1551a28f7b3",
+   "started_us": 1764640846927792,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "4820823157fa49e56a34b37178e10e70",
+   "started_us": 1764638472918875,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "5c0bb40ff3e6ca734305e98686292bb5",
+   "started_us": 1764637585145319,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "7912ef4aefae5d4e15fa8b65fa6672cd",
+   "started_us": 1764633789602454,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "2f733b05759eb5590b94af3a4b05e1ae",
+   "started_us": 1764630723647939,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": true,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "57bb7d973ac4da9afb81392137161c16",
+   "started_us": 1764625726236632,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "started_us": 1764624450557360,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": true,
+   "blocked": true,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "9212824c83c8cb28eb4ed2e3895e8b6b",
+   "started_us": 1764617637601631,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "64b0bb142f217e720f650638b5b94af3",
+   "started_us": 1764616826004210,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "023a80a22ed51b127f1d490eed97ec76",
+   "started_us": 1764609904922738,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "c8ff1c385f93d180c5ef5cfb3099f271",
+   "started_us": 1764608307246295,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "started_us": 1764601311799002,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "started_us": 1764591866581762,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "2954ba5cf81e54dd1c0502c6f0290531",
+   "started_us": 1764589092875454,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "bbddbb9b6de2fb1fa098d6918352bc85",
+   "started_us": 1764588537510955,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "692a4f0ea1b49bf707c0909c797b1538",
+   "started_us": 1764586261153477,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "bfe98f8c0524137fe322e96d33bf9157",
+   "started_us": 1764578770829441,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "5a9196f0bd6b881ae8f6e0bd0f977044",
+   "started_us": 1764576140736626,
+   "route": "POST /api/chat-agent/stream",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": false,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "66d2287672fdf2022a96fb1a14a0f9e7",
+   "started_us": 1764572154499904,
+   "route": "POST /api/docs/summary",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "46e4099030f970583f9d52f90e8bec94",
+   "started_us": 1764570879525556,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  },
+  {
+   "trace_id": "1a26f88938703800149e259b5d58c705",
+   "started_us": 1764563019847610,
+   "route": "POST /api/chat",
+   "service": "demo-spring",
+   "external_calls": 0,
+   "external_chars": 0,
+   "external_targets": [],
+   "prechecked": true,
+   "precheck_hit": false,
+   "blocked": false,
+   "sensitive": {},
+   "sensitive_total": 0,
+   "risk": "low",
+   "reason": "회사 밖 호출 없음 · 민감한 값 없음"
+  }
+ ],
+ "funnel": [
+  {
+   "key": "all",
+   "count": 64
+  },
+  {
+   "key": "hit",
+   "count": 15
+  },
+  {
+   "key": "blocked",
+   "count": 2
+  },
+  {
+   "key": "external",
+   "count": 37
+  },
+  {
+   "key": "external_sensitive",
+   "count": 10
+  }
+ ],
+ "unchecked": {
+  "external_requests": 37,
+  "prechecked": 27,
+  "ratio": 0.7297,
+  "by_route": [
+   {
+    "route": "POST /api/chat-agent/stream",
+    "requests": 6
+   },
+   {
+    "route": "POST /api/chat",
+    "requests": 4
+   }
+  ]
+ },
+ "trend": {
+  "step_s": 3600,
+  "starts": [
+   1764558000000000,
+   1764561600000000,
+   1764565200000000,
+   1764568800000000,
+   1764572400000000,
+   1764576000000000,
+   1764579600000000,
+   1764583200000000,
+   1764586800000000,
+   1764590400000000,
+   1764594000000000,
+   1764597600000000,
+   1764601200000000,
+   1764604800000000,
+   1764608400000000,
+   1764612000000000,
+   1764615600000000,
+   1764619200000000,
+   1764622800000000,
+   1764626400000000,
+   1764630000000000,
+   1764633600000000,
+   1764637200000000,
+   1764640800000000
+  ],
+  "series": [
+   {
+    "group": "external",
+    "key": "llm",
+    "label": "외부 AI 모델 호출",
+    "values": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     2,
+     0,
+     1,
+     2,
+     1,
+     0,
+     0,
+     3,
+     2,
+     0,
+     0,
+     5
+    ],
+    "total": 20,
+    "prev_total": 16
+   },
+   {
+    "group": "external",
+    "key": "search",
+    "label": "웹 검색 호출",
+    "values": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     1,
+     0,
+     1,
+     1,
+     2,
+     2,
+     0,
+     0,
+     1,
+     4,
+     2,
+     0,
+     2
+    ],
+    "total": 18,
+    "prev_total": 22
+   },
+   {
+    "group": "external",
+    "key": "url",
+    "label": "웹 페이지 읽기 호출",
+    "values": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     0,
+     0,
+     2,
+     1,
+     0,
+     0
+    ],
+    "total": 7,
+    "prev_total": 4
+   },
+   {
+    "group": "blocked",
+    "key": "blocked",
+    "label": "보내기 전 검사에서 막힌 요청",
+    "values": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "total": 2,
+    "prev_total": 0
+   },
+   {
+    "group": "sensitive",
+    "key": "erased",
+    "label": "기록에서 가린 민감한 값",
+    "values": [
+     0,
+     0,
+     0,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     1,
+     6,
+     2,
+     0,
+     0
+    ],
+    "total": 15,
+    "prev_total": 28
+   },
+   {
+    "group": "sensitive",
+    "key": "email",
+    "label": "이메일 주소",
+    "values": [
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     1,
+     0,
+     0,
+     0,
+     2,
+     2,
+     0,
+     0,
+     1
+    ],
+    "total": 10,
+    "prev_total": 3
+   },
+   {
+    "group": "sensitive",
+    "key": "phone",
+    "label": "전화번호",
+    "values": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     2,
+     0,
+     0
+    ],
+    "total": 5,
+    "prev_total": 0
+   },
+   {
+    "group": "sensitive",
+    "key": "rrn",
+    "label": "주민등록번호",
+    "values": [
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "total": 3,
+    "prev_total": 1
+   }
+  ]
+ },
+ "io": {
+  "input": 4,
+  "output": 5,
+  "other": 2,
+  "unknown": 4,
+  "precheck": 18
+ },
+ "web_search": {
+  "calls": 18,
+  "query_chars_total": 567,
+  "query_chars_median": 33.5,
+  "sensitive_calls": 4,
+  "sensitive_query_calls": 0
+ },
+ "tools": [
+  {
+   "kind": "search",
+   "target": "web_search",
+   "calls": 18,
+   "chars_sent": 567,
+   "chars_median": 33.5,
+   "chars_max": 59,
+   "erased": 4,
+   "sensitive_calls": 7
+  },
+  {
+   "kind": "llm",
+   "target": "openai",
+   "calls": 13,
+   "chars_sent": 171030,
+   "chars_median": 10399.0,
+   "chars_max": 25019,
+   "erased": 0,
+   "sensitive_calls": 3
+  },
+  {
+   "kind": "llm",
+   "target": "anthropic",
+   "calls": 7,
+   "chars_sent": 123509,
+   "chars_median": 16314.0,
+   "chars_max": 23504,
+   "erased": 0,
+   "sensitive_calls": 1
+  },
+  {
+   "kind": "url",
+   "target": "fetch_url",
+   "calls": 7,
+   "chars_sent": 448,
+   "chars_median": 64.0,
+   "chars_max": 64,
+   "erased": 0,
+   "sensitive_calls": 2
+  },
+  {
+   "kind": "internal_llm",
+   "target": "vllm",
+   "calls": 42,
+   "chars_sent": 587165,
+   "chars_median": 13663.0,
+   "chars_max": 25757,
+   "erased": 9,
+   "sensitive_calls": 12
+  }
+ ],
+ "top": [
+  "0b8854ad38f0a6c65807928d28195609",
+  "1051527638b9da6fe99e4242795a10ea",
+  "5a1e0c3b9d7f4e2a8b6c1d0e9f8a7b6c",
+  "416e99b0e13e213ebdaaea00a01d616f",
+  "63e1986964950dc210a25b195f49f0fc",
+  "c8b007ee4d82feacab6286cd3672d6ae",
+  "3a0b9965cda6c6fdbd68516766934036",
+  "4f06e95ad252a617c4cba0385b4c0d73",
+  "10b99ac9f178d77ff24d04fda24c8407",
+  "cc4169a3ae3a2b7fdfe01893f3aed0b6"
+ ],
+ "prev": {
+  "requests": 52,
+  "external_calls": 42,
+  "high": 15,
+  "sensitive": 32
+ },
+ "services": [
+  "demo-front",
+  "demo-spring",
+  "aichatter"
+ ],
+ "limited": false,
+ "egress": {
+  "external_calls": 45,
+  "internal_only_ratio": 0.4032,
+  "redacted": {
+   "total": 15,
+   "spans": 11,
+   "requests": 8
+  },
+  "content_enabled": true,
+  "egress": [
+   {
+    "target": "web_search",
+    "kind": "search",
+    "calls": 18,
+    "chars_sent": 567
+   },
+   {
+    "target": "openai",
+    "kind": "llm",
+    "calls": 13,
+    "chars_sent": 171030
+   },
+   {
+    "target": "anthropic",
+    "kind": "llm",
+    "calls": 7,
+    "chars_sent": 123509
+   },
+   {
+    "target": "fetch_url",
+    "kind": "url",
+    "calls": 7,
+    "chars_sent": 448
+   },
+   {
+    "target": "vllm",
+    "kind": "internal_llm",
+    "calls": 42,
+    "chars_sent": 587165
+   }
+  ]
+ },
+ "precheck": {
+  "checks": 44,
+  "blocked": 2,
+  "with_hits": 15,
+  "block_words": [
+   {
+    "word": "대외비",
+    "count": 3
+   }
+  ],
+  "pii": [
+   {
+    "type": "email",
+    "count": 10
+   },
+   {
+    "type": "phone",
+    "count": 5
+   },
+   {
+    "type": "rrn",
+    "count": 3
+   }
+  ],
+  "by_source": [
+   {
+    "source": "질문",
+    "checks": 22,
+    "blocked": 1
+   },
+   {
+    "source": "첨부",
+    "checks": 22,
+    "blocked": 1
+   }
+  ]
+ }
+}

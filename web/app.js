@@ -48,8 +48,8 @@ const SEG_LABEL = [
   [/^es\.write/, 'ES 저장'], [/^es\.search/, 'ES 검색'], [/^stream\.hold/, '답 붙잡기'], [/^file\.download/, '파일 받기'], [/^execute_tool/, '도구'],
 ];
 const segLabel = k => (SEG_LABEL.find(([re]) => re.test(k)) || [0, k])[1];
-const PII = {api_key: 'API 키 모양', email: '이메일', phone: '전화번호', rrn: '주민등록번호 모양', card: '카드번호 모양'};
-const EGRESS_KIND = {llm: 'LLM', search: '검색어', internal_llm: 'LLM · 사내'};
+const PII = {api_key: 'API 키 모양', email: '이메일', phone: '전화번호', mobile_phone: '휴대전화 번호', rrn: '주민등록번호 모양', card: '카드번호 모양'};
+const EGRESS_KIND = {llm: '외부 AI 모델', search: '웹 검색', url: '웹 페이지 읽기', internal_llm: '회사 안 AI 모델'};
 const SEV = {high: 0, mid: 1, low: 2};
 
 function fmtMs(ms) {
@@ -207,6 +207,7 @@ const FIX_FILES = [
   [/^\/api\/errors$/, () => 'errors.json'],
   [/^\/api\/security\/egress$/, () => 'security.json'],
   [/^\/api\/security\/precheck$/, () => 'security-precheck.json'],
+  [/^\/api\/security\/report$/, () => 'security-report.json'],
   [/^\/api\/service-map$/, () => 'service-map.json'],
   [/^\/api\/compare$/, () => 'compare.json'],
   [/^\/api\/stats\/spans$/, () => 'stats-spans.json'],
@@ -220,6 +221,7 @@ const FIX_FILES = [
 ];
 const FIX_EMPTY = {
   'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
+  'security-report.json': {requests: [], services: []},
   'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'skills-recommend.json': {categories: [], items: [], sources: []}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
 };
 async function fixture(path, body) {
@@ -321,7 +323,7 @@ function route() {
   });
   const token = ++gen;
   showActual(null);
-  document.querySelector('.bbar').hidden = r.name === 'skills';
+  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security'; // 평소 값을 쓰지 않는 화면
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -1200,48 +1202,310 @@ function errDetail(e) {
 }
 
 /* ---------- 데이터 보안 ---------- */
+// 요청 단위 집계만 보인다(사람별 화면 없음). 민감한 값은 종류·개수만, 값 자체는 어디에도 보이지 않는다.
+// 문장은 처음 보는 사람이 읽는다고 보고 쓴다: 속성 이름·내부 용어 대신 뜻을 쓴다.
+const SEC_RANGES = [['1h', '1시간', 3600, 300], ['24h', '24시간', 86400, 3600], ['7d', '7일', 7 * 86400, 86400]];
+const SEC_PAGE = 30;
+const SF = {range: '24h', service: '', grade: '', cond: null, shown: SEC_PAGE};
+const RISK = {high: ['위험 높음', 'pcb'], mid: ['위험 중간', 'pch'], low: ['위험 낮음', 'cn']};
+const SEC_COLORS = ['var(--blue)', 'var(--amber)', 'var(--violet)', 'var(--green)'];
+// [키, 이름, 설명, 이 단계 비율의 기준(앞 단계 키)]
+const FUNNEL = [
+  ['all', '들어온 요청 전체', '이 기간에 웹 서버로 들어온 요청', null],
+  ['hit', '보내기 전 검사에서 걸린 요청', '금지어나 개인정보가 발견된 요청', 'all'],
+  ['blocked', '그중 보내지 않고 막은 요청', '검사 결과로 처리를 멈춘 요청', 'hit'],
+  ['external', '회사 밖으로 내용이 나간 요청', '외부 AI 모델·웹 검색·웹 페이지 읽기를 한 번이라도 쓴 요청', 'all'],
+  ['external_sensitive', '그중 민감한 값도 들어 있던 요청', '회사 밖으로 나간 요청 가운데 민감한 값이 발견된 요청', 'external'],
+];
+const FUNNEL_TEST = {
+  all: () => true, hit: r => r.precheck_hit, blocked: r => r.blocked, external: r => r.external_calls > 0,
+  external_sensitive: r => r.external_calls > 0 && r.sensitive_total > 0,
+};
+function secFromQuery(q) {
+  if (![...q.keys()].length) return;
+  SF.range = SEC_RANGES.some(([k]) => k === q.get('range')) ? q.get('range') : '24h';
+  SF.service = q.get('service') || '';
+}
+function secToHash() {
+  const p = new URLSearchParams();
+  if (SF.range !== '24h') p.set('range', SF.range);
+  if (SF.service) p.set('service', SF.service);
+  const u = new URL(location.href);
+  u.hash = `#/security${p.toString() ? `?${p}` : ''}`;
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+// 칸 경계(5분·정시·자정)에 맞춰 시작해야 추이 막대가 시각 단위로 끊긴다
+function secWindow() {
+  const [, , span, step] = SEC_RANGES.find(([k]) => k === SF.range);
+  const now = Date.now(), d = new Date(now - span * 1000);
+  if (step === 300) { d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5); }
+  else if (step === 3600) { if (d.getMinutes() || d.getSeconds() || d.getMilliseconds()) d.setHours(d.getHours() + 1); d.setMinutes(0, 0, 0); }
+  else { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); }
+  return [d.getTime() * 1000, now * 1000];
+}
+const secDiff = (now, prev) => (prev == null ? '' : now === prev ? `직전 같은 길이 기간(${fmtInt(prev)})과 같음` : `직전 같은 길이 기간(${fmtInt(prev)})보다 ${fmtInt(Math.abs(now - prev))} ${now > prev ? '늘어남' : '줄어듦'}`);
+const riskBadge = k => `<span class="${RISK[k][1]}">${esc(RISK[k][0])}</span>`;
+
 ROUTES.security = async (r, token) => {
   crumb(['데이터 보안']);
-  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
-  const [egr, pcr] = await Promise.allSettled([api('/api/security/egress'), api('/api/security/precheck')]);
-  if (token !== gen) return;
-  if (egr.status === 'rejected') throw egr.reason;
-  const d = egr.value;
-  const eg = asList(d && d.egress);
-  if (!d || (!eg.length && !d.external_calls)) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
-  const ext = eg.filter(x => x.kind !== 'internal_llm');
-  const llmCalls = ext.filter(x => x.kind === 'llm').reduce((a, x) => a + x.calls, 0);
-  const searchCalls = ext.filter(x => x.kind === 'search').reduce((a, x) => a + x.calls, 0);
-  // redacted 는 {total, spans, requests}. 종류별 키가 오면 그대로 막대로 보인다
-  const R0 = d.redacted || {};
-  const kinds = Object.entries(R0).filter(([k]) => !['total', 'spans', 'requests'].includes(k)).sort((a, b) => b[1] - a[1]);
-  const redTotal = R0.total ?? kinds.reduce((a, [, n]) => a + n, 0);
-  const red = kinds.length ? kinds : [['지운 값', R0.total], ['지운 값이 있던 구간', R0.spans], ['지운 값이 있던 요청', R0.requests]].filter(([, n]) => n != null);
-  const rmax = Math.max(1, ...red.map(x => x[1]));
-  view.innerHTML = `<div class="pad">
-    <div class="vlh" style="margin-bottom:10px"><b>데이터가 어디로 나갔나</b><span class="mute">요청 단위로만 집계, 사용자별 열람 기록은 만들지 않음</span></div>
-    <div class="kpis">
-      <div class="kpi"><span>회사 밖으로 나간 호출</span><b>${esc(fmtInt(d.external_calls))}</b><small>외부 모델 ${esc(fmtInt(llmCalls))} · 웹 검색 ${esc(fmtInt(searchCalls))}</small></div>
-      <div class="kpi"><span>사내 모델만 쓴 요청</span><b>${esc(fmtPct(d.internal_only_ratio))}</b></div>
-      <div class="kpi"><span>추적 기록에서 지운 민감 값</span><b>${esc(fmtInt(redTotal))}</b></div>
-      <div class="kpi"><span>원문 저장</span><b>${d.content_enabled ? '켜짐' : '꺼짐'}</b>${d.content_enabled ? '<small>프롬프트 앞 200자 저장 중</small>' : ''}</div>
-    </div>
-    <div class="two">
-      <div class="scroll"><table class="stack"><thead><tr><th>나간 곳</th><th>종류</th><th class="num">호출</th><th class="num">보낸 글자</th></tr></thead><tbody>
-        ${eg.map(x => `<tr><td data-l="나간 곳">${esc(x.target)}</td><td data-l="종류">${esc(EGRESS_KIND[x.kind] || x.kind)}</td><td data-l="호출" class="num">${esc(fmtInt(x.calls))}</td><td data-l="보낸 글자" class="num">${x.kind === 'internal_llm' ? '—' : esc(fmtK(x.chars_sent))}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">외부 호출 없음</td></tr>'}
-      </tbody></table></div>
-      <div>
-        <b style="font-size:14px">Collector 에서 지운 값 (저장 전)</b>
-        <div style="margin-top:8px">${red.length ? red.map(([k, n]) => `<div class="hb"><span>${esc(PII[k] || k)}</span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%;background:var(--amber)"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">지운 값 없음</p>'}</div>
-        <div class="note" style="margin-top:10px">추적 기록에 이메일·전화번호·주민번호·API 키 모양의 값이 들어오면 저장 전에 지우고 개수만 남긴다. 무엇이 지워졌는지는 남기지 않는다.</div>
+  secFromQuery(r.q);
+  secToHash();
+  view.innerHTML = `<div class="pad sec">${loadingHtml()}</div>`;
+  let d = null;
+  const load = async () => {
+    const [from, to] = secWindow();
+    const p = new URLSearchParams({from: String(from), to: String(to)});
+    if (SF.service) p.set('service', SF.service);
+    const res = await api(`/api/security/report?${p}`);
+    if (token !== gen) return;
+    d = res;
+    SF.cond = null; SF.grade = ''; SF.shown = SEC_PAGE;
+    await render();
+  };
+  const render = async () => {
+    const rows = asList(d.requests);
+    const filters = secFilters(asList(d.services));
+    if (!rows.length) {
+      const empty = (await storeDown()) ? stateHtml('store')
+        : stateHtml('empty', `${SF.service ? `「${svcLabel(SF.service)}」를 거친 ` : ''}요청이 최근 ${SEC_RANGES.find(([k]) => k === SF.range)[1]} 동안 없습니다. ${SF.service ? '기간을 넓히거나 서비스를 「모든 서비스」로 바꿔 보세요' : '기간을 넓혀 보세요'}. 화면에서 질문을 보내면 몇 초 뒤 여기에 셉니다.`);
+      if (token === gen) view.innerHTML = `<div class="pad sec">${filters}${empty}</div>`;
+      return;
+    }
+    view.innerHTML = `<div class="pad sec">
+      ${secKpis(d, rows)}
+      ${filters}
+      ${d.limited ? '<div class="note" style="margin-bottom:12px">이 기간에 요청이 많아 가장 최근 1,000건만 셌습니다. 기간을 줄이면 빠짐없이 셉니다.</div>' : ''}
+      <div class="secmain">
+        <section class="box secfun"><div class="vlh"><b>요청이 어디까지 갔나</b><span class="mute">줄을 누르면 아래 목록이 그 요청만 보입니다</span></div><div id="secFunnel">${secFunnel(d)}</div></section>
+        ${secRules(d)}
       </div>
-    </div>${precheckSection(pcr)}</div>`;
+      <section id="secList" class="secblock">${secList(rows)}</section>
+      <section class="secblock"><div class="vlh sech"><b>날짜·시간별 추이</b><span class="mute">막대 하나가 ${SF.range === '7d' ? '하루' : SF.range === '24h' ? '한 시간' : '5분'}입니다. 막대에 마우스를 올리면 숫자가 보입니다</span></div>
+        <div class="trio">${secTrend(d, 'external', '회사 밖으로 나간 호출', '이 기간에 회사 밖으로 나간 호출이 없습니다. 외부 AI 모델을 고르거나 웹 검색이 켜진 질문이 들어오면 생깁니다.')}
+          ${secTrend(d, 'blocked', '보내기 전 검사에서 막은 요청', '이 기간에 검사에서 막은 요청이 없습니다. 금지어가 들어간 질문이나 첨부를 보내면 생깁니다.')}
+          ${secTrend(d, 'sensitive', '발견된 민감한 값', '이 기간에 발견된 민감한 값이 없습니다. 이메일 주소·전화번호 같은 값이 든 질문이 들어오면 생깁니다.')}</div></section>
+      <div class="two secblock">${secUnchecked(d)}${secIo(d)}</div>
+      <section class="secblock">${secTools(d)}</section>
+      <div class="two secblock">${secTop(d, rows)}${secSearch(d)}</div>
+      ${precheckSection(d.precheck || {})}
+    </div>`;
+    view.querySelectorAll('.trend [data-series]').forEach(el => onResize(el, () => drawSecStack(el, d)));
+  };
+  const relist = () => { $('secList').innerHTML = secList(asList(d.requests)); $('secFunnel').innerHTML = secFunnel(d); };
+  const reload = () => { secToHash(); load().catch(err => { if (token === gen) view.innerHTML = `<div class="pad">${errorHtml(err)}</div>`; }); };
+  await load();
+  view.onclick = e => {
+    const t = e.target;
+    const range = t.closest('[data-srange]');
+    if (range) { SF.range = range.dataset.srange; reload(); return; }
+    const f = t.closest('[data-funnel]');
+    if (f) { SF.cond = f.dataset.funnel === 'all' ? null : {funnel: f.dataset.funnel}; SF.shown = SEC_PAGE; relist(); $('secList').scrollIntoView({block: 'start'}); return; }
+    const rt = t.closest('[data-route]');
+    if (rt) { SF.cond = {route: rt.dataset.route}; SF.shown = SEC_PAGE; relist(); $('secList').scrollIntoView({block: 'start'}); return; }
+    const g = t.closest('[data-grade]');
+    if (g) { SF.grade = g.dataset.grade; SF.shown = SEC_PAGE; relist(); return; }
+    if (t.closest('[data-act=secclear]')) { SF.cond = null; SF.grade = ''; SF.shown = SEC_PAGE; relist(); return; }
+    if (t.closest('[data-act=secmore]')) { SF.shown += SEC_PAGE; relist(); return; }
+    const row = t.closest('tr[data-t]');
+    if (row && !t.closest('a')) location.hash = `#/trace/${encodeURIComponent(row.dataset.t)}`;
+  };
+  view.onchange = e => { if (e.target.id === 'secSvc') { SF.service = e.target.value; reload(); } };
 };
-function precheckSection(r) {
-  const head = '<div class="vlh" style="margin:22px 0 10px"><b>사전 검사 · 금지어·개인정보</b><span class="mute">검출된 개인정보 값은 저장하지 않고 종류별 건수만 남긴다</span></div>';
-  if (r.status === 'rejected') return head + `<div class="note">사전 검사 집계를 불러오지 못했다: ${esc(r.reason && r.reason.message)}</div>`;
-  const p = r.value || {};
-  if (!p.checks) return head + '<div class="note">아직 사전 검사 기록이 없습니다.</div>';
+
+function secFilters(services) {
+  const svcs = [...new Set(services.concat(SF.service ? [SF.service] : []))].sort();
+  return `<div class="chips secfil" role="group" aria-label="보는 범위">
+    <span class="mute">기간</span>${SEC_RANGES.map(([k, l]) => `<button data-srange="${k}" aria-pressed="${SF.range === k}">최근 ${esc(l)}</button>`).join('')}
+    <span class="mute" style="margin-left:10px">서비스</span>
+    <select id="secSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === SF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
+    <span class="sp"></span><span class="mute">사람별로 모으지 않고 요청 한 건 단위로만 셉니다</span></div>`;
+}
+
+function secKpis(d, rows) {
+  const eg = d.egress || {}, pv = d.prev || {};
+  const high = rows.filter(x => x.risk === 'high').length;
+  const sens = rows.reduce((a, x) => a + x.sensitive_total, 0);
+  const masked = ((d.egress || {}).redacted || {}).total || 0;
+  const kinds = {};
+  asList(eg.egress).filter(x => x.kind !== 'internal_llm').forEach(x => { kinds[x.kind] = (kinds[x.kind] || 0) + x.calls; });
+  const kindText = Object.entries(kinds).map(([k, n]) => `${EGRESS_KIND[k] || k} ${fmtInt(n)}`).join(' · ');
+  return `<div class="kpis k5">
+    <div class="kpi"><span>들어온 요청</span><b>${esc(fmtInt(rows.length))}</b><small class="n">${esc(secDiff(rows.length, pv.requests))}</small></div>
+    <div class="kpi"><span>회사 밖으로 나간 호출</span><b>${esc(fmtInt(eg.external_calls))}</b><small class="n">${esc(kindText || '없음')}</small><small class="n">${esc(secDiff(eg.external_calls || 0, pv.external_calls))}</small></div>
+    <div class="kpi"><span>위험이 높은 요청</span><b>${esc(fmtInt(high))}</b><small class="n">회사 밖으로 나갔고 민감한 값도 있던 요청</small><small class="n">${esc(secDiff(high, pv.high))}</small></div>
+    <div class="kpi"><span>발견된 민감한 값</span><b>${esc(fmtInt(sens))}</b><small class="n">기록에서 가린 값 ${esc(fmtInt(masked))} · 검사에서 찾은 개인정보 ${esc(fmtInt(sens - masked))}</small></div>
+    <div class="kpi"><span>질문·답변 원문 저장</span><b>${eg.content_enabled ? '켜짐' : '꺼짐'}</b><small class="n">${eg.content_enabled ? '일부 요청의 질문·답변 원문이 기록에 남아 있습니다' : '원문은 남기지 않고 글자 수만 셉니다'}</small></div>
+  </div>`;
+}
+
+function secFunnel(d) {
+  const by = Object.fromEntries(asList(d.funnel).map(s => [s.key, s.count]));
+  const all = Math.max(1, by.all || 0);
+  const on = SF.cond && SF.cond.funnel;
+  return FUNNEL.map(([k, label, help, base]) => {
+    const n = by[k] || 0;
+    const ratio = base && by[base] ? `${FUNNEL.find(x => x[0] === base)[1].replace(/^그중 |^들어온 /, '')}의 ${fmtPct(n / by[base])}` : '';
+    const sub = k === 'blocked' || k === 'external_sensitive';
+    return `<button class="fun${sub ? ' sub' : ''}${(on || 'all') === k ? ' on' : ''}" data-funnel="${k}" aria-pressed="${(on || 'all') === k}" title="${esc(help)}">
+      <span class="fl"><b>${esc(label)}</b><span class="mute">${esc(help)}</span></span>
+      <span class="fb"><i style="width:${Math.max(n ? 1.5 : 0, (n / all) * 100).toFixed(1)}%"></i></span>
+      <span class="fn"><b>${esc(fmtInt(n))}건</b><span class="mute">${esc(ratio)}</span></span></button>`;
+  }).join('');
+}
+
+function secRules(d) {
+  const defs = d.definitions || {};
+  return `<section class="box secrules" aria-label="위험 등급을 정하는 기준">
+    <b>위험 등급은 이렇게 정합니다</b>
+    <p class="mute" style="margin:4px 0 8px">요청마다 아래 줄을 위에서부터 차례로 보고, 처음 맞는 줄의 등급을 붙입니다.</p>
+    <ol>${asList(d.risk_rules).map(x => `<li>${riskBadge(x.level)}<span>${esc(x.text)}</span></li>`).join('')}</ol>
+    ${defs.external ? `<p class="mute">${esc(defs.external)}</p>` : ''}${defs.sensitive ? `<p class="mute">${esc(defs.sensitive)}</p>` : ''}
+  </section>`;
+}
+
+function secList(rows) {
+  const c = SF.cond;
+  const base = rows.filter(x => !c || (c.funnel ? FUNNEL_TEST[c.funnel](x) : (x.route || '(주소 기록 없음)') === c.route && x.external_calls > 0 && !x.prechecked));
+  const shown = base.filter(x => !SF.grade || x.risk === SF.grade);
+  const condText = !c ? '' : c.funnel ? FUNNEL.find(x => x[0] === c.funnel)[1] : `「${c.route}」로 들어와 검사 없이 회사 밖으로 나간 요청`;
+  const count = k => base.filter(x => x.risk === k).length;
+  const page = shown.slice(0, SF.shown);
+  return `<div class="vlh sech"><b>요청 목록 <span class="mute">· ${esc(fmtInt(shown.length))}건${condText ? ` · ${esc(condText)}` : ''}</span></b>
+      <span class="chips" style="margin:0">${[['', '모든 등급', base.length], ['high', '위험 높음', count('high')], ['mid', '위험 중간', count('mid')], ['low', '위험 낮음', count('low')]]
+        .map(([k, l, n]) => `<button data-grade="${k}" aria-pressed="${SF.grade === k}">${esc(l)} ${esc(fmtInt(n))}</button>`).join('')}
+      ${c || SF.grade ? '<button data-act="secclear">조건 지우기</button>' : ''}</span></div>
+    ${page.length ? `<div class="scroll"><table class="seclist"><thead><tr><th>위험 등급</th><th>시각</th><th>들어온 주소(웹 서버)</th><th>이 등급이 된 이유</th><th class="num">회사 밖으로 보낸 글자</th><th>요청</th></tr></thead><tbody>
+      ${page.map(x => `<tr data-t="${esc(x.trace_id)}"><td>${riskBadge(x.risk)}</td><td class="mono">${esc(fmtTime(x.started_us, true))}</td>
+        <td class="mono">${esc(x.route || '(기록 없음)')}${x.external_calls && !x.prechecked ? '<div class="mute">보내기 전 검사 없이 나감</div>' : ''}</td>
+        <td>${esc(x.reason)}${x.external_targets.length ? `<div class="mute">나간 곳: ${esc(x.external_targets.join(', '))}</div>` : ''}</td>
+        <td class="num">${x.external_chars ? `${esc(fmtInt(x.external_chars))}자` : '—'}</td>
+        <td><a href="#/trace/${encodeURIComponent(x.trace_id)}">자세히 보기</a></td></tr>`).join('')}</tbody></table></div>
+      ${shown.length > page.length ? `<button class="btn" data-act="secmore" style="margin-top:8px">${esc(fmtInt(Math.min(SEC_PAGE, shown.length - page.length)))}건 더 보기 (남은 ${esc(fmtInt(shown.length - page.length))}건)</button>` : ''}`
+      : '<div class="note">고른 조건에 맞는 요청이 없습니다. 「조건 지우기」를 누르면 모든 요청이 보입니다.</div>'}`;
+}
+
+// 종류가 4개를 넘으면 나머지를 하나로 묶는다(색은 순서대로 고정)
+function secSeries(d, group) {
+  const ss = asList(d.trend && d.trend.series).filter(s => s.group === group);
+  if (ss.length <= 4) return ss;
+  const rest = ss.slice(3);
+  return [...ss.slice(0, 3), {group, key: 'rest', label: group === 'sensitive' ? '그 밖의 민감한 값' : '그 밖',
+    values: rest[0].values.map((_, i) => rest.reduce((a, s) => a + s.values[i], 0)),
+    total: rest.reduce((a, s) => a + s.total, 0), prev_total: rest.reduce((a, s) => a + s.prev_total, 0)}];
+}
+const SEC_UNIT = {external: '호출', blocked: '요청', sensitive: '값'};
+function secTrend(d, group, title, empty) {
+  const ss = secSeries(d, group);
+  const total = ss.reduce((a, s) => a + s.total, 0), prev = ss.reduce((a, s) => a + s.prev_total, 0);
+  const unit = group === 'sensitive' ? '개' : '건';
+  const legend = ss.length > 1 ? `<div class="leg">${ss.map((s, i) => `<div><i class="sw" style="background:${SEC_COLORS[i]}"></i>${esc(s.label)}${group === 'sensitive' ? '의 개수' : ' 수'}입니다 — ${esc(fmtInt(s.total))}${unit} <span class="mute">(직전 같은 기간 ${esc(fmtInt(s.prev_total))}${unit})</span></div>`).join('')}</div>` : '';
+  return `<div class="box trend"><b>${esc(title)}</b>
+    <div class="tt"><b>${esc(fmtInt(total))}${unit}</b><span class="mute">${esc(secDiff(total, prev))}</span></div>
+    ${total ? `<div class="fig" data-series="${group}"></div>${legend}` : `<p class="mute">${esc(empty)}</p>`}</div>`;
+}
+function drawSecStack(el, d) {
+  const ss = secSeries(d, el.dataset.series), starts = asList(d.trend.starts), step = d.trend.step_s;
+  const W = Math.max(240, el.clientWidth), H = 130, L = 28, B = 18, n = starts.length;
+  const sums = starts.map((_, i) => ss.reduce((a, s) => a + s.values[i], 0));
+  const mx = Math.max(1, ...sums), cw = (W - L) / Math.max(1, n), bw = Math.max(2, Math.min(28, cw - 2));
+  const y = v => (H - B) - (v / mx) * (H - B - 8);
+  const lab = us => { const t = new Date(us / 1000); return step >= 86400 ? `${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}` : `${pad2(t.getHours())}:${pad2(t.getMinutes())}`; };
+  const every = Math.ceil(n / Math.max(1, Math.floor((W - L) / 48)));
+  let bars = '';
+  starts.forEach((us, i) => {
+    let acc = 0;
+    const x = L + i * cw + (cw - bw) / 2;
+    ss.forEach((s, k) => {
+      const v = s.values[i];
+      if (!v) return;
+      const y0 = y(acc), y1 = y(acc + v);
+      bars += `<rect x="${x.toFixed(1)}" y="${(y1 + (acc ? 1 : 0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y0 - y1 - (acc ? 1 : 0)).toFixed(1)}" rx="2" fill="${SEC_COLORS[k]}"/>`;
+      acc += v;
+    });
+    const tip = `${lab(us)}${step >= 86400 ? '' : ' 부터'} · ${ss.map(s => `${s.label} ${fmtInt(s.values[i])}`).join(' · ')}`;
+    bars += `<rect x="${(L + i * cw).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="transparent"><title>${esc(tip)}</title></rect>`;
+  });
+  const ticks = starts.map((us, i) => (i % every ? '' : `<text x="${(L + i * cw + cw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${esc(lab(us))}</text>`)).join('');
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(`${ss.map(s => `${s.label} ${s.total}`).join(', ')}`)}">
+    <line x1="${L}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/><line x1="${L}" x2="${W}" y1="${y(mx)}" y2="${y(mx)}" stroke="var(--line)" stroke-dasharray="3 3"/>
+    <text x="${L - 4}" y="${y(mx) + 4}" text-anchor="end">${esc(fmtInt(mx))}</text><text x="${L - 4}" y="${y(0) + 4}" text-anchor="end">0</text>
+    ${bars}${ticks}</svg>`;
+}
+
+function secUnchecked(d) {
+  const u = d.unchecked || {};
+  const head = '<div class="vlh sech"><b>보내기 전 검사 없이 나간 요청</b><span class="mute">회사 밖으로 나간 요청만 봅니다</span></div>';
+  if (!u.external_requests) return `<section>${head}<p class="mute">이 기간에 회사 밖으로 나간 요청이 없습니다. 외부 AI 모델을 고르거나 웹 검색을 쓰는 질문이 들어오면, 검사를 거쳤는지 들어온 주소별로 여기에 셉니다.</p></section>`;
+  const rows = asList(u.by_route);
+  return `<section>${head}
+    <p>회사 밖으로 나간 요청 <b>${esc(fmtInt(u.external_requests))}건</b> 중 보내기 전 검사(금지어·개인정보)를 거친 요청은 <b>${esc(fmtInt(u.prechecked))}건(${esc(fmtPct(u.ratio))})</b>입니다.</p>
+    ${rows.length ? `<table><thead><tr><th>검사 없이 나간 요청이 들어온 주소(웹 서버)</th><th class="num">요청</th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td><button class="lnk mono" data-route="${esc(x.route)}" title="아래 목록에서 이 요청만 보기">${esc(x.route)}</button></td><td class="num">${esc(fmtInt(x.requests))}건</td></tr>`).join('')}</tbody></table>
+      <p class="mute" style="margin-top:6px">주소를 누르면 요청 목록이 그 요청만 보입니다. 이 주소에 검사를 붙이면 이 숫자가 줄어듭니다.</p>`
+      : '<p class="mute">회사 밖으로 나간 요청은 모두 검사를 거쳤습니다.</p>'}</section>`;
+}
+
+function secIo(d) {
+  const io = d.io || {};
+  const R = (d.egress || {}).redacted || {};
+  const parts = [['input', 'AI 모델·도구에 넣은 글에서 나온 값', 'var(--blue)'], ['output', 'AI 모델·도구가 돌려준 글에서 나온 값', 'var(--amber)'],
+    ['other', '그 밖의 기록(데이터베이스 조회문·주소·오류 문구 등)에서 나온 값', 'var(--violet)'],
+    ['precheck', '사용자가 보낸 질문·첨부에서 보내기 전 검사가 찾은 개인정보', 'var(--green)'],
+    ['unknown', '어느 글에서 나왔는지 기록이 없는 값', 'var(--slate)']].map(([k, l, c]) => [k, l, c, io[k] || 0]);
+  const total = parts.reduce((a, p) => a + p[3], 0);
+  const head = '<div class="vlh sech"><b>민감한 값이 나온 자리</b><span class="mute">들어간 글인지 나온 글인지</span></div>';
+  if (!total) return `<section>${head}<p class="mute">이 기간에 발견된 민감한 값이 없습니다. 이메일 주소·전화번호 같은 값이 든 질문이 들어오면 어느 글에서 나왔는지 나눠 셉니다.</p></section>`;
+  const noSplit = !io.input && !io.output && io.unknown;
+  return `<section>${head}
+    <div class="iobar" role="img" aria-label="${esc(parts.filter(p => p[3]).map(p => `${p[1]} ${p[3]}개`).join(', '))}">${parts.filter(p => p[3]).map(p => `<i style="flex:${p[3]};background:${p[2]}" title="${esc(`${p[1]} ${fmtInt(p[3])}개`)}"></i>`).join('')}</div>
+    <div class="leg">${parts.map(p => `<div><i class="sw" style="background:${p[2]}"></i>${esc(p[1])}입니다 — ${esc(fmtInt(p[3]))}개</div>`).join('')}</div>
+    ${noSplit ? '<div class="note" style="margin-top:8px">질문·답변 원문을 저장하지 않는 동안에는 값을 가린 자리가 기록에 남지 않아, 넣은 글인지 돌려준 글인지 나눌 수 없습니다. 개수만 셉니다.</div>' : ''}
+    <p class="mute" style="margin-top:8px">기록을 저장하기 전에 가린 값 ${esc(fmtInt(R.total || 0))}개가 ${esc(fmtInt(R.requests || 0))}건의 요청에서 나왔습니다. 무엇이 가려졌는지는 남기지 않습니다.</p></section>`;
+}
+
+function secTools(d) {
+  const rows = asList(d.tools);
+  const head = '<div class="vlh sech"><b>어디로 얼마나 나갔나</b><span class="mute">나간 곳마다 호출 수와 보낸 글자 수</span></div>';
+  if (!rows.length) return `${head}<p class="mute">이 기간에 AI 모델·웹 검색 호출이 없습니다.</p>`;
+  const ext = rows.filter(x => x.kind !== 'internal_llm');
+  return `${head}<div class="scroll"><table><thead><tr><th>종류</th><th>나간 곳(기록된 이름)</th><th class="num">호출</th><th class="num">보낸 글자 합계</th><th class="num">한 번에 보낸 글자<br>가운데값</th><th class="num">한 번에 보낸 글자<br>가장 많을 때</th><th class="num">이 호출 기록에서<br>가린 민감한 값</th><th class="num">민감한 값이 있던<br>요청 안의 호출</th></tr></thead><tbody>
+    ${rows.map(x => {
+      const inside = x.kind === 'internal_llm';
+      const c = v => (inside ? '<span class="mute">회사 안</span>' : `${esc(fmtInt(v))}자`);
+      return `<tr${inside ? ' class="in"' : ''}><td class="kind">${esc(EGRESS_KIND[x.kind] || x.kind)}</td><td class="mono">${esc(x.target)}</td><td class="num">${esc(fmtInt(x.calls))}</td>
+        <td class="num">${c(x.chars_sent)}</td><td class="num">${c(x.chars_median)}</td><td class="num">${c(x.chars_max)}</td>
+        <td class="num">${esc(fmtInt(x.erased))}</td><td class="num">${esc(fmtInt(x.sensitive_calls))}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="mute" style="margin-top:6px">${ext.length ? '보낸 글자는 AI 모델에 넣은 글, 웹 검색어, 읽으려는 웹 주소의 글자 수입니다.' : '이 기간에는 회사 밖으로 나간 호출이 없고 회사 안 AI 모델만 썼습니다.'} 회사 안 AI 모델로 보낸 글자는 회사 밖으로 나가지 않으므로 세지 않습니다.</p>`;
+}
+
+function secTop(d, rows) {
+  const by = Object.fromEntries(rows.map(x => [x.trace_id, x]));
+  const top = asList(d.top).map(id => by[id]).filter(Boolean);
+  const head = '<div class="vlh sech"><b>회사 밖으로 많이 보낸 요청 10건</b><span class="mute">누르면 요청 한 건 화면으로 갑니다</span></div>';
+  if (!top.length) return `<section>${head}<p class="mute">이 기간에 회사 밖으로 글자를 보낸 요청이 없습니다.</p></section>`;
+  const mx = Math.max(1, ...top.map(x => x.external_chars));
+  return `<section>${head}${top.map((x, i) => `<a class="toprow" href="#/trace/${encodeURIComponent(x.trace_id)}">
+      <span class="num">${i + 1}</span><span><span class="mono">${esc(x.route || '(기록 없음)')}</span><span class="mute tg">${esc(fmtTime(x.started_us, true))} · ${esc(x.external_targets.join(', '))}</span></span>
+      <span class="tb"><i style="width:${((x.external_chars / mx) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(x.external_chars))}자</span>${riskBadge(x.risk)}</a>`).join('')}</section>`;
+}
+
+function secSearch(d) {
+  const w = d.web_search || {};
+  const on = (d.egress || {}).content_enabled;
+  const head = '<div class="vlh sech"><b>웹 검색으로 나간 검색어</b><span class="mute">검색어 자체는 이 화면에 보이지 않습니다</span></div>';
+  if (!w.calls) return `<section>${head}<p class="mute">이 기간에 웹 검색이 없습니다. 웹 검색이 켜진 질문이 들어오면 검색 횟수와 검색어 글자 수를 셉니다.</p></section>`;
+  return `<section>${head}<div class="kpis k4">
+      <div class="kpi"><span>웹 검색 횟수</span><b>${esc(fmtInt(w.calls))}</b></div>
+      <div class="kpi"><span>검색어 글자 합계</span><b>${esc(fmtInt(w.query_chars_total))}자</b></div>
+      <div class="kpi"><span>검색어 한 번 길이(가운데값)</span><b>${esc(fmtInt(w.query_chars_median))}자</b></div>
+      <div class="kpi"><span>민감한 값을 가린 검색</span><b>${esc(fmtInt(w.sensitive_calls))}</b><small class="n">검색어에서 가린 것 ${on ? esc(fmtInt(w.sensitive_query_calls)) : '셀 수 없음'}</small></div></div>
+    <p class="mute">「민감한 값을 가린 검색」은 검색어나 검색 결과 기록에서 민감한 값을 가린 검색입니다. ${on ? '검색어 원문이 필요하면 요청 한 건 화면에서 봅니다.' : '질문·답변 원문을 저장하지 않으므로 검색어는 기록에 없고, 검색어 안의 민감한 값은 셀 수 없습니다.'}</p></section>`;
+}
+
+function precheckSection(p) {
+  const head = '<div class="vlh sech" style="margin-top:22px"><b>보내기 전 검사(금지어·개인정보)</b><span class="mute">찾은 개인정보 값은 남기지 않고 종류별 개수만 셉니다</span></div>';
+  if (!p.checks) return head + '<p class="mute">이 기간에 보내기 전 검사 기록이 없습니다. 검사를 켠 화면에서 질문이나 첨부를 보내면 생깁니다.</p>';
   const bars = (rows, label, color) => {
     const mx = Math.max(1, ...rows.map(x => x[1]));
     return rows.length ? rows.map(([k, n]) => `<div class="hb"><span title="${esc(k)}">${esc(label(k))}</span><span><i style="width:${((n / mx) * 100).toFixed(1)}%;background:${color}"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">없음</p>';
@@ -1249,14 +1513,14 @@ function precheckSection(r) {
   const words = asList(p.block_words).map(x => [x.word, x.count]).sort((a, b) => b[1] - a[1]);
   const pii = asList(p.pii).map(x => [x.type, x.count]).sort((a, b) => b[1] - a[1]);
   const src = asList(p.by_source);
-  return head + `<div class="kpis">
-      <div class="kpi"><span>검사</span><b>${esc(fmtInt(p.checks))}</b>${src.length ? `<small style="color:var(--mute)">${src.map(x => `${esc(x.source)} ${esc(fmtInt(x.checks))}`).join(' · ')}</small>` : ''}</div>
-      <div class="kpi"><span>차단</span><b>${esc(fmtInt(p.blocked))}</b>${src.some(x => x.blocked) ? `<small>${src.filter(x => x.blocked).map(x => `${esc(x.source)} ${esc(fmtInt(x.blocked))}`).join(' · ')}</small>` : ''}</div>
-      <div class="kpi"><span>무언가 걸린 검사</span><b>${esc(fmtInt(p.with_hits))}</b>${p.checks ? `<small style="color:var(--mute)">검사의 ${esc(fmtPct(p.with_hits / p.checks))}</small>` : ''}</div>
+  return head + `<div class="kpis k3">
+      <div class="kpi"><span>검사한 횟수</span><b>${esc(fmtInt(p.checks))}</b>${src.length ? `<small class="n">${src.map(x => `${esc(x.source)} ${esc(fmtInt(x.checks))}`).join(' · ')}</small>` : ''}</div>
+      <div class="kpi"><span>보내지 않고 막은 횟수</span><b>${esc(fmtInt(p.blocked))}</b>${src.some(x => x.blocked) ? `<small class="n">${src.filter(x => x.blocked).map(x => `${esc(x.source)} ${esc(fmtInt(x.blocked))}`).join(' · ')}</small>` : ''}</div>
+      <div class="kpi"><span>무언가 발견된 검사</span><b>${esc(fmtInt(p.with_hits))}</b><small class="n">검사의 ${esc(fmtPct(p.with_hits / p.checks))}</small></div>
     </div>
     <div class="two">
-      <div><b style="font-size:14px">금지어별 건수</b><div style="margin-top:8px">${bars(words, k => k, 'var(--red)')}</div></div>
-      <div><b style="font-size:14px">개인정보 종류별 건수</b><div style="margin-top:8px">${bars(pii, k => PII[k] || k, 'var(--amber)')}</div></div>
+      <div><b style="font-size:14px">걸린 금지어별 횟수</b><div style="margin-top:8px">${bars(words, k => k, 'var(--blue)')}</div></div>
+      <div><b style="font-size:14px">찾은 개인정보 종류별 개수</b><div style="margin-top:8px">${bars(pii, k => PII[String(k).toLowerCase()] || k, 'var(--amber)')}</div></div>
     </div>`;
 }
 

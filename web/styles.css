@@ -437,3 +437,62 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .devd{border-top:1px solid var(--line);padding-top:8px}
 .devd summary{cursor:pointer;font-size:13px;color:var(--mute)}
 .devd[open] summary{margin-bottom:6px}
+
+/* 데이터 보안 */
+.kpis.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi small.n{color:var(--mute)}
+.sec .secblock{margin-top:24px}
+.sec .sech{margin-bottom:8px}.sec .sech>b{font-size:15px}
+.secmain{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+.secfun .vlh{margin-bottom:8px}
+.fun{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:270px minmax(0,1fr) 150px;gap:12px;align-items:center;width:100%;padding:7px 8px;border-radius:8px;border:1px solid transparent}
+.fun:hover{background:var(--bg)}
+.fun.on{background:var(--sel);border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
+.fun:focus-visible{outline:2px solid var(--blue)}
+.fun.sub .fl{padding-left:16px}
+.fun .fl,.fun .fn{display:flex;flex-direction:column;line-height:1.35}
+.fun .fl b{font-size:14px}
+.fun .fn{text-align:right}
+.fun .fb{height:14px;background:color-mix(in srgb,var(--slate) 14%,transparent);border-radius:4px;overflow:hidden}
+.fun .fb i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.secrules ol{margin:0 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.secrules li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;align-items:start;font-size:14px}
+.secrules li>span:first-child{text-align:center}
+.secrules p{font-size:12.5px;margin:6px 0 0}
+.seclist tbody tr{cursor:pointer}
+.seclist tbody tr:hover{background:var(--panel)}
+.seclist td{vertical-align:top}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.trend .tt{display:flex;gap:10px;align-items:baseline;margin:4px 0 6px}
+.trend .tt b{font:800 22px/1.1 var(--disp)}
+.trend .fig{height:130px}
+.trend svg{display:block;font:11px var(--mono);fill:var(--mute)}
+.leg{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-top:8px}
+.leg .sw{width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.iobar{display:flex;gap:2px;height:16px;border-radius:4px;overflow:hidden;margin:4px 0 6px}
+.iobar i{display:block;min-width:3px}
+.lnk{all:unset;cursor:pointer;color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.lnk:focus-visible{outline:2px solid var(--blue)}
+tr.in td{color:var(--mute)}
+.toprow{display:grid;grid-template-columns:22px minmax(0,1fr) 120px 72px 78px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;font-size:13px}
+.toprow:hover{background:var(--panel)}
+.toprow .tg{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toprow .tb{height:8px;background:color-mix(in srgb,var(--slate) 14%,transparent);border-radius:3px;overflow:hidden}
+.toprow .tb i{display:block;height:100%;background:var(--blue)}
+
+.sec th.num{font-family:inherit;font-size:12px;white-space:normal;vertical-align:bottom}
+.sec th{vertical-align:bottom}
+.sec td.kind{white-space:nowrap}
+.kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seclist td .mute{font-family:"Noto Sans KR","Figtree",system-ui,sans-serif}
+
+/* 스켈레톤 로딩: 연한 회색 판 위로 밝은 띠가 왼쪽에서 오른쪽으로 지나간다 */
+.loading.skel{padding:16px 0;text-align:left;display:flex;flex-direction:column;gap:12px;--skb:color-mix(in srgb,var(--ink) 7%,var(--bg));--skh:color-mix(in srgb,var(--ink) 2%,var(--bg))}
+.loading.skel::before{display:none}
+.skel .cap{font-size:13px;color:var(--mute)}
+.skel i{display:block;height:14px;border-radius:6px;background:linear-gradient(90deg,var(--skb) 0%,var(--skb) 35%,var(--skh) 50%,var(--skb) 65%,var(--skb) 100%);background-size:300% 100%;animation:shimmer 1.6s ease-in-out infinite}
+.skel .srow{display:flex;gap:12px}
+.skel .srow .blk{flex:1;height:64px;border-radius:10px}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.skel i{animation:none}}
