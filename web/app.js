@@ -15,13 +15,21 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 표기 ---------- */
+// 느린 이유(분석기 규칙) 이름. 처음 보는 사람이 읽을 말로 쓴다
 const RULES = {
-  R1: '생성 속도 저하', R2: '저장 대기', R3: '모델 서버 대기열', R4: '큰 파일 파싱', R5: '답 붙잡기',
-  R6: '답 되돌림', R7: '첫 토큰 없음', R8: '도구 오류 반복', R9: '모델 입력 한도 초과', R10: '에이전트 준비 지연',
-  C1: '느린 DB 쿼리', C2: '외부 호출 대기', C3: '평소보다 느림', C4: '오류 연쇄', R11: '도구가 오류를 결과로 넘김',
+  R1: 'AI 글쓰기 속도 저하', R2: '기록 저장 대기', R3: '사내 AI 서버 대기 줄', R4: '큰 첨부 파일 읽기', R5: '답 확인 대기',
+  R6: '답 다시 만들기', R7: 'AI 첫 글자가 오지 않음', R8: '도구 실패 반복', R9: 'AI 입력 한도 초과', R10: 'AI 작업 준비 지연',
+  C1: '느린 데이터베이스 조회', C2: '다른 서버 응답 대기', C3: '평소보다 느림', C4: '오류가 이어짐', R11: '도구 실패를 숨기고 계속함',
 };
-const SERVICE_LABEL = {'demo-front': '브라우저', 'demo-spring': '웹 서버'};
+const SERVICE_LABEL = {
+  aichatter: 'AI 서버', 'demo-spring': '웹 서버', 'demo-spring-test': '웹 서버(시험용)', vllm: '사내 AI 모델',
+  elasticsearch: '문서 검색 저장소', 'file-server': '파일 서버', 'demo-front': '브라우저',
+};
 const svcLabel = s => SERVICE_LABEL[s] || s;
+// 토큰을 처음 보는 사람에게 한 줄로 풀어 주는 말(툴팁)
+const TOK_TIP = '토큰 = AI가 글을 세는 단위(한글 1-2자쯤)';
+// 화면 전체에서 "단계" = 요청 하나가 거쳐 간 일 하나하나(기록 단위 span)
+const STEP_TIP = '단계 = 요청 하나가 처리되며 거쳐 간 일 하나하나(서버가 받은 일, AI 호출, 데이터베이스 조회 등)';
 // [표시 이름, 막대 색, 글자 칩 배경]
 const KC = {
   http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['도구', 'var(--green)', '#0a7343'],
@@ -52,12 +60,14 @@ const PII = {api_key: 'API 키 모양', email: '이메일', phone: '전화번호
 const EGRESS_KIND = {llm: '외부 AI 모델', search: '웹 검색', url: '웹 페이지 읽기', internal_llm: '회사 안 AI 모델'};
 const SEV = {high: 0, mid: 1, low: 2};
 
+// 시간 표기는 이 함수 한 곳에서 한국어 단위로: 0.4ms → 1ms 미만, 450ms, 30.6초, 2분 10초
 function fmtMs(ms) {
   if (ms == null || isNaN(ms)) return '—';
+  if (ms < 0.5) return '1ms 미만';
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1).replace(/\.0$/, '')}초`;
   const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
-  return s ? `${m}m ${s}s` : `${m}m`;
+  return s ? `${m}분 ${s}초` : `${m}분`;
 }
 function fmtK(n) {
   if (n == null || isNaN(n)) return '—';
@@ -126,14 +136,14 @@ function withBaseline(path) {
 }
 const fmtShort = us => { const d = new Date(us / 1000); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 const windowLabel = h => { const w = BL_WINDOWS.find(([v]) => v === +h); return `최근 ${w ? w[1] : `${h}시간`}`; };
-const groupLabel = gs => ['같은 구간', ...BL_GROUPS.filter(([k]) => gs.includes(k)).map(([, l]) => l)].slice(gs.length ? 1 : 0).join('+');
+const groupLabel = gs => ['같은 단계끼리', ...BL_GROUPS.filter(([k]) => gs.includes(k)).map(([, l]) => l)].slice(gs.length ? 1 : 0).join('+');
 // cause.evidence 의 평소 기준 한 줄
 const BL_KEYS = ['baseline_window_hours', 'baseline_from_us', 'baseline_to_us', 'baseline_group', 'baseline_group_requested', 'baseline_group_used', 'baseline_samples', 'baseline_source'];
 function baselineText(ev) {
   if (!ev) return '';
   // 표본이 BL_MIN_SAMPLES(분석기 설정 min_samples) 보다 적어 설정 기본값을 쓴 경우
-  if (ev.baseline_source === 'default') return `평소: 기본값 사용${ev.baseline_samples != null ? ` · 표본 ${fmtInt(ev.baseline_samples)}건(${BL_MIN_SAMPLES}건 미만)` : ''}`;
-  if (ev.baseline_source === 'none') return '평소: 표본 없음';
+  if (ev.baseline_source === 'default') return `비교할 기록이 ${ev.baseline_samples != null ? `${fmtInt(ev.baseline_samples)}건뿐이라` : `${BL_MIN_SAMPLES}건보다 적어`} 미리 정한 기준 시간과 비교`;
+  if (ev.baseline_source === 'none') return '비교할 기록 없음';
   if (!BL_KEYS.some(k => ev[k] != null)) return '';
   const parts = [];
   if (ev.baseline_window_hours != null) parts.push(windowLabel(ev.baseline_window_hours));
@@ -146,20 +156,20 @@ function baselineText(ev) {
   const used = parseGroups(ev.baseline_group_used ?? ev.baseline_group);
   const req = ev.baseline_group_requested != null ? parseGroups(ev.baseline_group_requested) : used;
   const same = req.length === used.length && req.every(g => used.includes(g));
-  parts.push(same ? groupLabel(used) : `표본 부족으로 ${groupLabel(used)} 기준`);
-  if (ev.baseline_samples != null) parts.push(`표본 ${fmtInt(ev.baseline_samples)}건`);
-  return `평소: ${parts.join(' · ')}`;
+  parts.push(same ? groupLabel(used) : `기록이 적어 ${groupLabel(used)}로 넓힘`);
+  if (ev.baseline_samples != null) parts.push(`${fmtInt(ev.baseline_samples)}건과 비교`);
+  return `비교 기준: ${parts.join(' · ')}`;
 }
 // 상세·현황 응답의 baseline: 실제 기록이 요청 기간보다 짧으면 설정 칸 옆에 표시
+// 시각을 "오늘 13:24" 또는 "12-01 13:24" 로
+const fmtWhen = us => { const d = new Date(us / 1000); const t = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; return new Date().toDateString() === d.toDateString() ? `오늘 ${t}` : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${t}`; };
 function showActual(b) {
   const el = $('blActual');
   if (!el) return;
   const short = b && b.actual_earliest_us && b.requested_from_us && b.actual_earliest_us > b.requested_from_us;
   const capped = b && b.max_traces != null && b.traces_scanned != null && b.traces_scanned >= b.max_traces;
-  const parts = [];
-  if (capped) parts.push(`최근 추적 ${fmtInt(b.max_traces)}개까지만 사용(기간 일부)`);
-  if (short) parts.push(`실제 기록: ${fmtShort(b.actual_earliest_us)} 부터${capped || b.traces_scanned == null ? '' : ` · 추적 ${fmtInt(b.traces_scanned)}개`}`);
-  el.textContent = parts.join(' · ');
+  el.textContent = capped ? `기록이 많아 최근 ${fmtInt(b.max_traces)}건${short ? `(${fmtWhen(b.actual_earliest_us)} 이후)` : ''}만 비교에 썼습니다`
+    : short ? `고른 기간 중 ${fmtWhen(b.actual_earliest_us)} 이후 기록만 있어 그것만 비교에 썼습니다` : '';
 }
 
 /* ---------- API ---------- */
@@ -175,12 +185,12 @@ async function api(path, body) {
       ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)}
       : {headers: {Accept: 'application/json'}});
   } catch (e) {
-    throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
+    throw new ApiError('offline', '');
   }
   if (res.status === 404) throw new ApiError('notfound', 'HTTP 404');
   if (res.status === 502 || res.status === 503 || res.status === 504) throw new ApiError('store', `HTTP ${res.status}`);
-  if (!res.ok) throw new ApiError('http', `HTTP ${res.status} · ${path.split('?')[0]}`);
-  try { return await res.json(); } catch (e) { throw new ApiError('http', '응답이 JSON 이 아닙니다'); }
+  if (!res.ok) throw new ApiError('http', `분석 서버가 오류를 돌려주었습니다(${res.status}). 잠시 뒤 다시 시도하고, 계속되면 관리자에게 알려 주세요.`);
+  try { return await res.json(); } catch (e) { throw new ApiError('http', '분석 서버의 응답을 읽을 수 없습니다. 관리자에게 알려 주세요.'); }
 }
 // 분석 API 는 Jaeger 가 꺼져도 빈 결과를 준다. 빈 결과일 때만 /healthz 로 저장소 상태를 본다.
 async function storeDown() {
@@ -230,8 +240,8 @@ async function fixture(path, body) {
   const hit = FIX_FILES.map(([re, f]) => [re.exec(p), f]).find(([m]) => m);
   if (!hit) throw new ApiError('notfound', 'HTTP 404');
   const file = hit[1](hit[0]);
-  if (FIX_STATE === 'offline') throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
-  if (FIX_STATE === 'error') throw new ApiError('http', 'HTTP 500 · 고정 데이터 상태 시험');
+  if (FIX_STATE === 'offline') throw new ApiError('offline', '');
+  if (FIX_STATE === 'error') throw new ApiError('http', '분석 서버가 오류를 돌려주었습니다(500). 고정 데이터 상태 시험입니다.');
   if (FIX_STATE === 'empty' || FIX_STATE === 'down') {
     if (file.startsWith('trace-')) throw new ApiError('notfound', 'HTTP 404');
     return file in FIX_EMPTY ? FIX_EMPTY[file] : [];
@@ -278,11 +288,11 @@ async function fixture(path, body) {
 /* ---------- 상태 화면 ---------- */
 function stateHtml(kind, detail) {
   const S = {
-    empty: ['', '아직 수집된 요청이 없습니다', '브라우저나 웹 서버에서 요청을 보내면 몇 초 안에 여기에 나타납니다.'],
-    store: ['wait', 'Collector·Jaeger 에 연결할 수 없습니다', '추적 저장소가 꺼져 있거나 아직 수집 중입니다. 저장소를 띄운 뒤 다시 시도하세요.'],
-    offline: ['err', '분석 서버에 연결할 수 없습니다', '분석 API(같은 주소의 /api)가 응답하지 않습니다. 고정 데이터로 보려면 주소에 ?fixtures=1 을 붙이세요.'],
-    notfound: ['', '이 요청을 찾을 수 없습니다', 'trace 가 아직 저장되지 않았거나 보관 기간이 지났습니다. 몇 초 뒤 다시 시도하세요.'],
-    http: ['err', 'API 오류', ''],
+    empty: ['', '아직 기록된 요청이 없습니다', '채팅 화면에서 질문을 보내면 몇 초 안에 여기에 나타납니다.'],
+    store: ['wait', '기록 저장소에 연결할 수 없습니다', '요청 기록을 모아 두는 저장소가 응답하지 않습니다. 관리자에게 알려 주세요.'],
+    offline: ['err', '분석 서버에 연결할 수 없습니다', FIX ? '고정 데이터 모드의 연결 실패 시험입니다.' : '이 화면에 기록을 보내 주는 분석 서버가 응답하지 않습니다. 잠시 뒤 다시 시도하고, 계속되면 관리자에게 알려 주세요.'],
+    notfound: ['', '이 요청 기록을 찾을 수 없습니다', '방금 보낸 요청이면 몇 초 뒤 다시 시도하세요. 오래된 요청이면 보관 기간이 지나 지워졌을 수 있습니다.'],
+    http: ['err', '화면을 불러오지 못했습니다', ''],
   };
   const [cls, title, msg] = S[kind] || S.http;
   return `<div class="state ${cls}" role="status"><b>${esc(title)}</b><p>${esc(detail || msg)}</p><button class="btn" data-act="retry">다시 시도</button></div>`;
@@ -327,7 +337,8 @@ function route() {
   });
   const token = ++gen;
   showActual(null);
-  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security'; // 평소 값을 쓰지 않는 화면
+  document.querySelector('.bbar').hidden = ['skills', 'security', 'map', 'threads', 'thread', 'compare'].includes(r.name); // 비교 기준을 쓰지 않는 화면
+  $('navTrace').hidden = !cache.lastTrace && r.name !== 'trace'; // 고른 요청이 있을 때만
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -346,13 +357,20 @@ $('searchForm').addEventListener('submit', e => {
 
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
-const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
-const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, q: '', bin: null, auto: true};
+const MINS = [[0, '걸린 시간 전체'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
+const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, q: '', bin: null, auto: true, aux: false, rule: ''};
+// 화면 부속 요청: 질문·AI 호출 없이 화면을 그리려고 오가는 짧은 GET/POST(설정·파일 목록 등). 기본으로 숨긴다
+const isAux = t => !t.query_preview && !t.tokens_in && !t.tokens_out && !t.error && !t.in_progress && !(t.causes || []).length
+  && (/^(GET|POST|PUT|PATCH|DELETE|HEAD)\b/.test(t.root_name || '') || /\/api\/demo-/.test(t.root_name || '')) && (t.total_ms || 0) < 5000;
+const isQuestion = t => !!t.query_preview || !!(t.tokens_in || t.tokens_out);
+// 단계(span)·요청의 한국어 이름. 분석 API 가 label 을 주면 그것, 없으면 원문
+const stepName = s => (s && s.label) || (s && (s.name || s.root_name)) || '';
 const picked = new Set();
 
 ROUTES.traces = async (r, token) => {
   crumb(['요청 목록']);
-  view.innerHTML = `<div class="pad"><div class="chips" id="lfil"></div><div id="lbody">${loadingHtml()}</div></div>
+  view.innerHTML = `<div class="pad"><div class="intro" id="lintro"><b>질문 하나가 어느 단계에서 시간을 썼는지 보여 줍니다</b><span class="mute">줄을 누르면 그 요청을 단계별로 펼쳐 봅니다</span><span id="lquick"></span></div>
+    <div class="chips" id="lfil"></div><div id="lbody">${loadingHtml()}</div></div>
     <div class="bar" id="cbar" hidden></div>`;
   renderFilters();
   renderCbar();
@@ -364,17 +382,18 @@ function renderFilters() {
   const svcs = [...new Set((cache.list || []).map(t => t.service).concat(LF.service ? [LF.service] : []))].sort();
   const pressed = b => `aria-pressed="${b}"`;
   $('lfil').innerHTML = `
-    <select id="fSort" aria-label="정렬"><option value="time"${LF.sort === 'time' ? ' selected' : ''}>최근 순</option><option value="tokens"${LF.sort === 'tokens' ? ' selected' : ''}>토큰 많은 순</option></select>
-    <select id="fSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(s => `<option value="${esc(s)}"${s === LF.service ? ' selected' : ''}>${esc(svcLabel(s))}</option>`).join('')}</select>
+    <select id="fSort" aria-label="정렬"><option value="time"${LF.sort === 'time' ? ' selected' : ''}>최근 순</option><option value="tokens"${LF.sort === 'tokens' ? ' selected' : ''}>AI가 읽고 쓴 글 많은 순</option></select>
+    <select id="fSvc" aria-label="처음 받은 서버"><option value="">모든 서버</option>${svcs.map(s => `<option value="${esc(s)}"${s === LF.service ? ' selected' : ''}>${esc(svcLabel(s))}</option>`).join('')}</select>
     ${RANGES.map(([k, l]) => `<button data-range="${k}" ${pressed(LF.range === k)}>${l === '전체' ? '전체 기간' : `최근 ${esc(l)}`}</button>`).join('')}
     ${MINS.map(([v, l]) => `<button data-min="${v}" ${pressed(LF.min === v)}>${esc(l)}</button>`).join('')}
-    <button data-tog="error" ${pressed(LF.error)}>오류만</button>
-    <button data-tog="causes" ${pressed(LF.causes)}>원인 있음</button>
-    <button data-tog="precheck" ${pressed(LF.precheck)}>검사에 걸림</button>
-    ${LF.q ? `<button data-clear="q" aria-pressed="true">검색: ${esc(LF.q)} ✕</button>` : ''}
-    ${LF.bin ? `<button data-clear="bin" aria-pressed="true">${esc(fmtMs(LF.bin[0]))}–${LF.bin[1] === Infinity ? '' : esc(fmtMs(LF.bin[1]))} ✕</button>` : ''}
+    <button data-tog="error" ${pressed(LF.error)}>실패한 요청만</button>
+    <button data-tog="causes" ${pressed(LF.causes)}>느린 이유 있음</button>
+    <button data-tog="precheck" ${pressed(LF.precheck)}>금지어·개인정보 검사에 걸림</button>
+    ${LF.rule ? `<button data-clear="rule" aria-pressed="true">느린 이유: ${esc(RULES[LF.rule] || LF.rule)} ✕</button>` : ''}
+    ${LF.q ? `<button data-clear="q" aria-pressed="true">찾기: ${esc(LF.q)} ✕</button>` : ''}
+    ${LF.bin ? `<button data-clear="bin" aria-pressed="true">걸린 시간 ${esc(fmtMs(LF.bin[0]))}–${LF.bin[1] === Infinity ? '' : esc(fmtMs(LF.bin[1]))} ✕</button>` : ''}
     <span class="sp"></span>
-    <button data-tog="auto" ${pressed(LF.auto)} title="5초마다 목록을 다시 불러온다">5초 새로고침</button>`;
+    <button class="switch" data-tog="auto" ${pressed(LF.auto)} role="switch" aria-checked="${LF.auto}" title="켜 두면 5초마다 목록을 다시 불러옵니다"><i aria-hidden="true"></i>자동 새로고침(5초마다)</button>`;
 }
 document.addEventListener('change', e => {
   if (e.target.id === 'fSvc') { LF.service = e.target.value; LF.bin = null; reloadList(); }
@@ -386,13 +405,20 @@ document.addEventListener('change', e => {
   }
 });
 document.addEventListener('click', e => {
-  const b = e.target.closest('#lfil button');
+  if (e.target.closest('[data-act=lfclear]')) {
+    Object.assign(LF, {service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, q: '', bin: null, rule: ''});
+    $('searchBox').value = '';
+    reloadList(); return;
+  }
+  const qk = e.target.closest('[data-quick]');
+  if (qk) { Object.assign(LF, {causes: qk.dataset.quick === 'slow', error: qk.dataset.quick === 'fail', bin: null, rule: ''}); reloadList(); return; }
+  const b = e.target.closest('#lfil button, #lbody [data-tog=aux]');
   if (!b) return;
   if (b.dataset.range) LF.range = b.dataset.range;
   else if (b.dataset.min) LF.min = +b.dataset.min;
   else if (b.dataset.tog) LF[b.dataset.tog] = !LF[b.dataset.tog];
-  else if (b.dataset.clear) LF[b.dataset.clear] = b.dataset.clear === 'q' ? '' : null;
-  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.tog === 'precheck' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
+  else if (b.dataset.clear) LF[b.dataset.clear] = b.dataset.clear === 'bin' ? null : '';
+  if (['auto', 'causes', 'precheck', 'aux'].includes(b.dataset.tog) || b.dataset.clear === 'bin' || b.dataset.clear === 'rule') { renderFilters(); renderList(); return; }
   LF.bin = null;
   reloadList();
 });
@@ -436,33 +462,56 @@ function histBins(rows) {
 async function renderList() {
   const el = $('lbody');
   if (!el) return;
-  const data = cache.list || [];
-  if (!data.length) { el.innerHTML = await emptyHtml(); return; }
+  const all = cache.list || [];
+  renderQuick(all);
+  if (!all.length) { el.innerHTML = await emptyHtml(); return; }
+  const auxN = all.filter(isAux).length;
+  const data = LF.aux ? all : all.filter(t => !isAux(t));
+  const auxBtn = auxN ? `<button type="button" class="lnk" data-tog="aux" aria-pressed="${LF.aux}">${LF.aux ? `화면 부속 요청 ${fmtInt(auxN)}건 숨기기` : `화면 부속 요청도 보기(${fmtInt(auxN)}건)`}</button>` : '';
+  const auxTip = '<span class="mute" title="질문이나 AI 호출 없이 화면을 그리려고 오간 짧은 요청(설정·파일 목록 불러오기 등)">화면 부속 요청이란? ⓘ</span>';
+  if (!data.length) { el.innerHTML = `<div class="vlh">${auxBtn}</div>${stateHtml('empty', '이 기간에는 질문 없이 화면을 그리려고 오간 요청만 있습니다. 위 「화면 부속 요청도 보기」를 누르면 보입니다.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`; return; }
   const {bins, hi} = histBins(data);
   const mx = Math.max(...bins.map(b => b.all), 1);
-  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.precheck || t.precheck_blocked || t.precheck_hits > 0) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
+  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.rule || (t.causes || []).includes(LF.rule)) && (!LF.precheck || t.precheck_blocked || t.precheck_hits > 0) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
   const hist = bins.map((b, i) => {
     const on = LF.bin && LF.bin[0] === b.lo;
-    const label = `${fmtMs(b.lo)}${b.hi === Infinity ? ' 이상' : `–${fmtMs(b.hi)}`} · ${b.all}건${b.cz ? ` (원인 ${b.cz})` : ''}`;
+    const label = `${b.lo ? fmtMs(b.lo) : '0초'}${b.hi === Infinity ? ' 이상' : `–${fmtMs(b.hi)}`} 걸린 요청 ${b.all}건${b.cz ? ` (느린 이유를 찾은 요청 ${b.cz}건)` : ''}`;
     const h = (b.all / mx) * 100, czh = b.all ? (b.cz / b.all) * h : 0;
     return `<button data-bin="${i}" class="${b.cz && b.cz * 2 >= b.all ? 'sl' : ''}${LF.bin && !on ? ' dim' : ''}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${!!on}" style="flex-direction:column;justify-content:flex-end">
       <i style="height:${(h - czh).toFixed(1)}%;border-radius:${czh ? '0' : '2px 2px 0 0'}"></i>${czh ? `<i style="height:${czh.toFixed(1)}%;background:var(--red);border-radius:${h - czh > 0.5 ? '0' : '2px 2px 0 0'};order:-1"></i>` : ''}</button>`;
   }).join('');
+  const badges = t => `${t.error ? '<span class="rid" title="요청이 끝까지 처리되지 못하고 실패함">실패</span>' : ''}${t.in_progress ? '<span class="ip" title="아직 처리 중인 요청"><i></i>진행 중</span>' : ''}${t.incomplete ? '<span class="cn inc" title="기록이 중간에 끊겨 끝까지 보이지 않음">끊김</span>' : ''}${t.cancelled ? '<span class="cn" title="사용자가 답을 받다가 멈춤">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb" title="보내기 전 금지어·개인정보 검사에서 막힘">검사에서 막힘</span>' : t.precheck_hits > 0 ? `<span class="pch" title="보내기 전 금지어·개인정보 검사에서 찾은 개수">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}`;
+  const nameCell = t => (t.query_preview
+    ? `<div class="qt" title="${esc(t.query_preview)}">${badges(t)}${esc(t.query_preview)}</div><div class="qs" title="${esc(t.root_name)}">${esc(stepName(t))}</div>`
+    : `<div class="qn">${badges(t)}${esc(stepName(t))}</div>${t.label && t.label !== t.root_name ? `<div class="qs">${esc(t.root_name)}</div>` : ''}`);
   el.innerHTML = `
-    <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">막대 하나는 응답 시간이 비슷한 요청 묶음입니다 &nbsp;<i class="sw" style="background:var(--red)"></i>느려진 원인을 찾은 요청 &nbsp;막대를 누르면 그 응답 시간대 요청만 아래 목록에 남습니다</span></div>
+    <div class="vlh hlh"><div class="hleg"><b>요청이 몇 초 걸렸나 <span class="mute">(막대 높이 = 요청 수 · 모두 ${fmtInt(data.length)}건)</span></b>
+      <span class="mute"><i class="sw" style="background:var(--red)"></i>빨강 = 느린 이유를 찾은 요청</span>
+      <span class="mute">막대를 누르면 그 시간대 요청만 아래에 보입니다</span></div><div class="hleg hlr">${auxBtn}${auxN ? auxTip : ''}</div></div>
     <div class="hist" id="hist">${hist}</div>
-    <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
+    <div class="hax"><span>0초</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)} 이상</span></div>
     <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
-    ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="여러 요청을 단계별 시간으로 나란히 봅니다">비교</span></th><th>시작 시각</th><th>요청</th><th>처음 받은 서버</th><th class="num">걸린 시간</th><th class="num" title="${esc(TOK_TIP)}">AI가 읽은 글 / 쓴 글(토큰)</th><th>느린 이유</th></tr></thead><tbody>
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
-      <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
-      <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
-      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.in_progress ? '<span class="ip"><i></i>진행 중</span>' : ''}${t.incomplete ? '<span class="cn inc" title="끝 구간이 들어오지 않은 기록">끊김</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}${t.query_preview ? `<div class="qp" title="${esc(t.query_preview)}">${esc(t.query_preview)}</div>` : ''}</td>
-      <td data-l="서비스">${esc(svcLabel(t.service))}</td>
-      <td data-l="전체" class="num">${t.in_progress ? `경과 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}</td>
-      <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
-      <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="규칙 ${esc(c)}">${esc(RULES[c] || c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
-    </tbody></table></div>` : stateHtml('empty', '조건에 맞는 요청이 없습니다. 필터를 풀어 보세요.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`;
+      <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="여러 요청 비교에 담기" title="여러 요청을 단계별 시간으로 나란히 봅니다"${picked.has(t.trace_id) ? ' checked' : ''}></td>
+      <td data-l="시작 시각" class="mono">${esc(fmtTime(t.started_us))}</td>
+      <td data-l="요청" class="nmcell">${nameCell(t)}</td>
+      <td data-l="처음 받은 서버">${esc(svcLabel(t.service))}</td>
+      <td data-l="걸린 시간" class="num">${t.in_progress ? `지금까지 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}</td>
+      <td data-l="AI가 읽은 글 / 쓴 글" class="num" title="${esc(TOK_TIP)}">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
+      <td data-l="느린 이유"><span>${(t.causes || []).map(c => `<span class="rid">${esc(RULES[c] || c)}</span>`).join('') || '<span class="mute">특이사항 없음</span>'}</span></td></tr>`).join('')}
+    </tbody></table></div>` : `<div class="state" role="status"><b>조건에 맞는 요청이 없습니다</b><p>고른 필터를 모두 풀면 이 기간의 요청이 다시 보입니다.</p><button class="btn" data-act="lfclear">필터 모두 풀기</button></div>`}`;
+}
+// 목록 맨 위 바로가기: 지금 기간의 느렸던 질문·실패한 요청 수
+function renderQuick(all) {
+  const el = $('lquick');
+  if (!el) return;
+  const qs = all.filter(isQuestion);
+  const slow = qs.filter(t => (t.causes || []).length).length, fail = all.filter(t => t.error).length;
+  const range = (RANGES.find(x => x[0] === LF.range) || [0, ''])[1];
+  el.innerHTML = all.length ? `<span class="mute">${range === '전체' ? '전체 기간' : `최근 ${esc(range)}`}</span>
+    <button type="button" class="lnk" data-quick="slow"${slow ? '' : ' disabled'}>느렸던 질문 ${fmtInt(slow)}건 → 보기</button>
+    <button type="button" class="lnk" data-quick="fail"${fail ? '' : ' disabled'}>실패 ${fmtInt(fail)}건 → 보기</button>` : '';
 }
 document.addEventListener('click', e => {
   const hb = e.target.closest('#hist button');
@@ -485,9 +534,9 @@ function renderCbar() {
   const bar = $('cbar');
   if (!bar) return;
   bar.hidden = picked.size === 0;
-  bar.innerHTML = `<span class="mute">회차 비교에 ${picked.size}건 담음</span>
+  bar.innerHTML = `<span class="mute">여러 요청 비교에 ${picked.size}건 담음</span>
     <button class="btn" data-act="unpick">비우기</button>
-    <button class="btn pri" data-act="compare" ${picked.size < 2 ? 'disabled title="2건 이상 고르세요"' : ''}>회차 비교 열기</button>`;
+    <button class="btn pri" data-act="compare" ${picked.size < 2 ? 'disabled title="2건 이상 고르세요"' : ''}>단계별 시간 나란히 보기</button>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
@@ -2047,9 +2096,9 @@ let customOpen = false; // 「직접」 입력 칸이 열려 있는지. 유효�
 // 줄에 보이는 버튼 글자. 비교 묶음은 짧은 이름으로 줄인다
 const BL_SHORT = {route: '같은 경로', model: '같은 모델', file_ext: '같은 첨부 형식'};
 function blSummary() {
-  const per = BL.window !== 'custom' ? windowLabel(BL.window) : BL.from_us ? `${fmtShort(BL.from_us)} ~ ${fmtShort(BL.to_us)}` : '직접';
-  const grp = BL.groups.length ? BL.groups.map(k => BL_SHORT[k]).join('+') : '같은 구간';
-  return `평소: ${per} · ${grp} · ${fmtInt(BL.max)}건`;
+  const per = BL.window !== 'custom' ? windowLabel(BL.window) : BL.from_us ? `${fmtShort(BL.from_us)} ~ ${fmtShort(BL.to_us)}` : '직접 고른 기간';
+  const grp = BL.groups.length ? ` · ${BL.groups.map(k => BL_SHORT[k]).join('+')}끼리` : '';
+  return `비교 기준: ${per} 기록(최대 ${fmtInt(BL.max)}건)${grp}`;
 }
 function renderBaselineBar() {
   const custom = customOpen || BL.window === 'custom';
@@ -2059,7 +2108,7 @@ function renderBaselineBar() {
   $('blRange').hidden = !custom;
   if (BL.window === 'custom') { $('blFrom').value = toLocalInput(BL.from_us); $('blTo').value = toLocalInput(BL.to_us); }
   $('blMax').innerHTML = BL_MAX.map(v => `<button type="button" data-m="${v}" aria-pressed="${BL.max === v}">${esc(fmtInt(v))}</button>`).join('');
-  $('blGroups').innerHTML = `<label><input type="checkbox" checked disabled> 같은 구간</label>`
+  $('blGroups').innerHTML = `<label><input type="checkbox" checked disabled> 같은 단계끼리(항상)</label>`
     + BL_GROUPS.map(([k, l]) => `<label><input type="checkbox" data-g="${k}"${BL.groups.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('');
 }
 function applyBaseline() { renderBaselineBar(); saveBaseline(); if (blReady()) route(); }
@@ -2108,7 +2157,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('blPop'
 renderBaselineBar();
 
 /* ---------- 시작 ---------- */
-$('env').innerHTML = FIX ? '고정 데이터 모드<br><span class="fx">fixtures</span>' : '분석 API · 같은 주소<br>원문 저장은 데이터 보안 화면에서';
+$('env').innerHTML = FIX ? '고정 데이터 모드<br><span class="fx">예시 데이터</span>' : '';
 api('/api/errors').then(d => {
   const all = asList(d, 'groups', 'errors').filter(g => errHow(g) !== 'cancelled');
   if (all.length) $('navErr').textContent = `${all.length}종 · ${fmtInt(all.reduce((a, g) => a + (g.count || 0), 0))}건`;

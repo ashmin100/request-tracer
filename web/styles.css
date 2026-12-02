@@ -48,7 +48,7 @@ button{font:inherit;color:inherit}
 .crumb a:hover{color:var(--ink)}
 .crumb b{color:var(--ink);overflow-wrap:anywhere}
 .search{margin-left:auto;display:flex;gap:6px}
-.search input{border:1px solid var(--line);border-radius:8px;padding:4px 10px;width:220px;background:var(--bg);color:var(--ink);font:13px var(--mono)}
+.search input{border:1px solid var(--line);border-radius:8px;padding:4px 10px;width:260px;background:var(--bg);color:var(--ink);font-size:13px}
 .bbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:7px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
 .bbar .bl{font-weight:600;color:var(--ink)}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:7px;overflow:hidden}
@@ -61,7 +61,7 @@ button{font:inherit;color:inherit}
 .blbtn:hover,.blbtn[aria-expanded=true]{border-color:var(--mute)}
 .blbtn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .blpop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:540px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(16,20,24,.14)}
-.blrow{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:start}
+.blrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px;align-items:start}
 .blrow .bl{padding-top:2px}
 .blpop .grp{flex-direction:column;gap:4px}
 .blpop .seg{flex-wrap:nowrap}
@@ -126,7 +126,7 @@ button{font:inherit;color:inherit}
 .tsl>.mute{font-size:12px;margin-right:2px}
 .tj{display:inline-flex;gap:4px;align-items:center}
 .tgo{cursor:pointer;border:1px solid var(--line);border-radius:999px;background:var(--bg);padding:1px 8px;font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tgo b{font:600 12px var(--mono)}
+.tgo b{font-weight:600;font-size:12px;font-variant-numeric:tabular-nums}
 .tgo:hover{border-color:var(--mute)}.tgo:disabled{opacity:.45;cursor:default}
 .tgo:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .tj .seg button:disabled{opacity:.4;cursor:default}
@@ -154,9 +154,9 @@ button{font:inherit;color:inherit}
 .dpv{font-size:12px;color:var(--mute);overflow-wrap:anywhere;margin-top:1px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .dist{display:flex;flex-direction:column;gap:4px}
 .dfig{width:100%;height:auto;display:block}
-.dax{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute)}
+.dax{display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums;color:var(--mute)}
 .dleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute)}
-.dleg b{font:600 12px var(--mono);color:var(--ink)}
+.dleg b{font-weight:600;font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .dleg i{display:inline-block;vertical-align:middle;margin-right:4px}
 .dleg .dot{width:8px;height:8px;border-radius:50%}
 .dleg .dash{width:14px;border-top:1px dashed var(--mute)}.dleg .dot2{border-top-style:dotted}
@@ -184,7 +184,7 @@ button{font:inherit;color:inherit}
 .tbar{display:flex;height:9px;margin:4px 0 2px;background:var(--panel);border-radius:2px;overflow:hidden}
 .tbar i{display:block;height:100%}
 .kvbtn{all:unset;cursor:pointer;font-size:13px;color:var(--mute);white-space:nowrap;border-bottom:1px dashed var(--line)}
-.kvbtn b{color:var(--ink);font:600 14px var(--mono);margin-left:4px}
+.kvbtn b{color:var(--ink);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums;margin-left:4px}
 .kvbtn:hover,.kvbtn[aria-expanded=true]{color:var(--ink)}
 .kvbtn:focus-visible{outline:2px solid var(--blue)}
 .tokbox{margin:0 16px;padding:10px 14px;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;background:var(--panel);font-size:13px;display:flex;flex-direction:column;gap:8px}
@@ -193,7 +193,7 @@ button{font:inherit;color:inherit}
 .tkr{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:8px;align-items:center;padding:2px 0}
 .tkl{font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkr .tbar{height:6px;margin:0}
-.tkv{font:12px var(--mono);color:var(--mute);white-space:nowrap}
+.tkv{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
 .tkf{font-size:13px}.tkf b{font-family:var(--mono)}
 .qp{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
 .lnk{all:unset;cursor:pointer;font-size:12px;color:var(--blue)}.lnk:hover{text-decoration:underline}.lnk:focus-visible{outline:2px solid var(--blue)}
@@ -222,7 +222,7 @@ button{font:inherit;color:inherit}
 .tcard{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:0 10px 10px 0;color:inherit;text-decoration:none;font-size:14px}
 .tcard:hover{background:var(--panel)}.tcard.bad{border-left-color:var(--red)}
 .tch{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
-.tcm{margin-left:auto;font:12px var(--mono);color:var(--mute)}
+.tcm{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute)}
 .tcq,.tca{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px}
 .tca span:last-child{color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere}
 td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -259,12 +259,12 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .skfoot{margin-top:4px}
 .st.ok{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--greent)}
 .kv{font-size:13px;color:var(--mute);white-space:nowrap}
-.kv b{color:var(--ink);font:600 14px var(--mono);margin-left:4px}
+.kv b{color:var(--ink);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums;margin-left:4px}
 .tid{font:12px var(--mono);color:var(--mute);overflow-wrap:anywhere}
 .mini{position:relative;height:30px;margin:10px 16px 2px;background:var(--panel);border-radius:6px;overflow:hidden}
 .mini i{position:absolute;height:3px;border-radius:2px}
 .mini s{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--red) 14%,transparent);border-left:1px solid var(--red);border-right:1px solid var(--red);text-decoration:none}
-.ticks{display:flex;justify-content:space-between;margin:0 16px 6px;font:12px var(--mono);color:var(--mute)}
+.ticks{display:flex;justify-content:space-between;margin:0 16px 6px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute)}
 .body{display:grid;grid-template-columns:minmax(0,1fr) 380px;flex:1;border-top:1px solid var(--line)}
 .tree{padding:6px 0 10px;border-right:1px solid var(--line)}
 #rows{max-height:min(64vh,720px);overflow-y:auto;overscroll-behavior:contain}
@@ -279,12 +279,12 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nm .g{flex:none;align-self:stretch;border-left:1px solid var(--line);margin-left:7px}
 .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .k{flex:none;font:600 11px/1 var(--disp);padding:3px 5px;border-radius:4px;color:#fff}
-.chip{flex:none;font:11px var(--mono);color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+.chip{flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
 .cz{flex:none;width:8px;height:8px;border-radius:50%;background:var(--red)}
 .lane{position:relative;height:18px;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
 .lane i{position:absolute;top:4px;height:10px;border-radius:3px;min-width:2px}
 .lane u{position:absolute;top:1px;width:2px;height:16px;background:var(--ink)}
-.d{text-align:right;font:12px var(--mono);color:var(--ink);white-space:nowrap}
+.d{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 .side{background:var(--panel);display:flex;flex-direction:column}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{all:unset;cursor:pointer;padding:10px 14px;font-size:14px;color:var(--mute);border-bottom:2px solid transparent}
@@ -319,8 +319,8 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lg.err{border-left-color:var(--red)}.lg.err .lgl{color:var(--redt);font-weight:600}
 .lg.warn{border-left-color:var(--amber)}.lg.warn .lgl{color:var(--ambt);font-weight:600}
 .lg.in{background:var(--sel)}
-.lgt{font-family:var(--mono);color:var(--mute)}
-.lgl{font-family:var(--mono);color:var(--mute)}
+.lgt{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.lgl{color:var(--mute)}
 .lgf{font-family:var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lgx{grid-column:1/-1;margin:2px 0 0;font:11px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .warnnote{border-color:var(--amber);color:var(--ambt)}
@@ -343,14 +343,14 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hist button:hover i{opacity:.75}
 .hist button.dim i{opacity:.25}
 .hist button:focus-visible{outline:2px solid var(--blue)}
-.hax{display:flex;justify-content:space-between;font:12px var(--mono);color:var(--mute);margin:4px 0 14px}
+.hax{display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);margin:4px 0 14px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--mute);font-weight:600}
-.num{text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
+.num{text-align:right;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 /* 요청 목록: 칸을 억지로 줄이지 않고, 화면보다 넓으면 좌우로 스크롤 */
-.lstwrap{scrollbar-gutter:stable}.lstwrap table{min-width:1180px}.lstwrap td,.lstwrap th{white-space:nowrap}.lstwrap .qp{max-width:520px;overflow:hidden;text-overflow:ellipsis}
+.lstwrap{scrollbar-gutter:stable}.lstwrap table{min-width:1080px}.lstwrap td,.lstwrap th{white-space:nowrap}.lstwrap td:last-child{white-space:normal;min-width:200px}.lstwrap td:last-child .rid{margin-bottom:3px}.lstwrap .qp{max-width:520px;overflow:hidden;text-overflow:ellipsis}
 tr.row{cursor:pointer}
 tr.row:hover{background:var(--panel)}
 tr.row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
@@ -509,3 +509,24 @@ tr.in td{color:var(--mute)}
 .skl2 .skscroll{max-height:none;overflow:visible}
 .skl2 #skList{flex:1;min-height:0;max-height:none}
 .skl2 #skResult>*{flex-shrink:0}
+
+/* 요청 목록: 맨 위 소개 줄, 질문 제목, 분포 범례, 자동 새로고침 스위치 */
+.intro{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:12px}
+.intro>b{font-size:15px}
+#lquick{display:inline-flex;gap:12px;align-items:baseline;margin-left:auto}
+#lquick .lnk[disabled]{color:var(--mute);text-decoration:none;cursor:default}
+.qt{font-weight:600;max-width:560px;overflow:hidden;text-overflow:ellipsis}
+.qs{font-size:12px;color:var(--mute);font-family:var(--mono);max-width:560px;overflow:hidden;text-overflow:ellipsis}
+.hlh{align-items:flex-start;flex-wrap:nowrap;margin-bottom:6px}
+.hleg{display:flex;flex-direction:column;gap:1px;flex:1}
+.hleg.hlr{align-items:flex-end;gap:3px;flex:none}
+.chips button.switch{display:inline-flex;align-items:center;gap:7px;border-radius:8px;border-style:dashed}
+.chips button.switch[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--line);border-style:solid}
+.switch i{position:relative;width:28px;height:16px;border-radius:999px;background:var(--slate);flex:none}
+.switch i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+.switch[aria-pressed=true] i{background:var(--green)}
+.switch[aria-pressed=true] i::after{left:14px}
+/* 긴 목록·표는 화면 전체가 길어지지 않게 일정 높이 칸 안에서 스크롤(머리줄은 칸 위에 고정) */
+.lstwrap{max-height:min(66vh,760px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px}
+.vscroll{max-height:min(66vh,720px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px}
+.lstwrap thead th,.vscroll thead th{position:sticky;top:0;z-index:1;background:var(--bg);box-shadow:inset 0 -1px 0 var(--line)}
