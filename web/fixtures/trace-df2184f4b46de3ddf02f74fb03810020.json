@@ -16,7 +16,9 @@
    "events": [],
    "error": false,
    "error_message": null,
-   "in_progress": true
+   "in_progress": true,
+   "tokens_in_total": 9500,
+   "tokens_out_total": 940
   },
   {
    "span_id": "2bc0e21ba3c958cc",
@@ -56,7 +58,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 6400,
+   "tokens_out_total": 120
   },
   {
    "span_id": "34a2ed7d50839b2c",
@@ -74,7 +78,9 @@
    "error": false,
    "error_message": null,
    "in_progress": true,
-   "skill": "pptx-generator"
+   "skill": "pptx-generator",
+   "tokens_in_total": 3100,
+   "tokens_out_total": 820
   },
   {
    "span_id": "13b1024ea662daf2",
@@ -101,7 +107,9 @@
    ],
    "error": false,
    "error_message": null,
-   "skill": "pptx-generator"
+   "skill": "pptx-generator",
+   "tokens_in_total": 3100,
+   "tokens_out_total": 820
   },
   {
    "span_id": "b245dc4840fc7c8a",

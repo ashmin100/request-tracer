@@ -13,7 +13,9 @@
    "attrs": {},
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 12300,
+   "tokens_out_total": 480
   },
   {
    "span_id": "2e28588204ca45de",
@@ -27,7 +29,9 @@
    "attrs": {},
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 12300,
+   "tokens_out_total": 480
   },
   {
    "span_id": "d44df7524df8de46",
@@ -44,7 +48,9 @@
    },
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 12300,
+   "tokens_out_total": 480
   },
   {
    "span_id": "0e99538dfa9e9dec",
@@ -61,7 +67,9 @@
    },
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 12300,
+   "tokens_out_total": 480
   },
   {
    "span_id": "c3292da3dbd7bf80",
@@ -102,7 +110,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 5200,
+   "tokens_out_total": 60
   },
   {
    "span_id": "b4e420e38af25a59",
@@ -147,7 +157,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 7100,
+   "tokens_out_total": 420
   },
   {
    "span_id": "73cc16c2e79c7497",

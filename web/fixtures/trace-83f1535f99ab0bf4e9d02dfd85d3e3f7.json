@@ -17,7 +17,9 @@
    },
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 21436,
+   "tokens_out_total": 2148
   },
   {
    "span_id": "d378713b542aba24",
@@ -52,7 +54,9 @@
    },
    "events": [],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 21436,
+   "tokens_out_total": 2148
   },
   {
    "span_id": "bd8c253adf6bc3c1",
@@ -116,7 +120,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 17916,
+   "tokens_out_total": 736
   },
   {
    "span_id": "59a4f60552df7543",
@@ -198,7 +204,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 9812,
+   "tokens_out_total": 640
   },
   {
    "span_id": "7d2c5d68ea3047a2",
@@ -244,7 +252,9 @@
     }
    ],
    "error": false,
-   "error_message": null
+   "error_message": null,
+   "tokens_in_total": 3520,
+   "tokens_out_total": 1412
   },
   {
    "span_id": "441bb97a30daf622",
