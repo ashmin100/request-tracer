@@ -530,4 +530,6 @@ tr.in td{color:var(--mute)}
 .qa .lnk[data-copy]::before{content:"";width:7px;height:8px;border:1.2px solid currentColor;border-radius:1.5px;box-shadow:2.5px -2.5px 0 -1.2px var(--bg),2.5px -2.5px 0 0 currentColor;margin:3px 3px 0 0}
 .qa .lnk[data-act=qa]::before{content:"▾";font-size:11px}
 .qa .qar.open .lnk[data-act=qa]::before{content:"▴"}
-.qa .qar{align-items:center}
+.qa .qar{align-items:start}
+.qa .qar .qal{line-height:24px}.qa .qar .qat{line-height:24px}
+.qa .qar.open .qat{max-height:min(40vh,360px);overflow-y:auto;overscroll-behavior:contain;line-height:1.6;padding:2px 0}
