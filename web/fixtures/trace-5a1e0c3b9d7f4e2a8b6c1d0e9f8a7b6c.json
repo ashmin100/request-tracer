@@ -110,13 +110,14 @@
       "parts": [
        {
         "type": "tool_call",
-        "id": "c0",
+        "id": "chatcmpl-tool-0000",
         "name": "docsbot_retrieve",
         "arguments": {
          "query": "지난주 회의록 핵심 결정"
         }
        }
-      ]
+      ],
+      "finish_reason": "tool_calls"
      }
     ]
    }
@@ -249,8 +250,9 @@
       "role": "tool",
       "parts": [
        {
-        "type": "text",
-        "content": "회의록 3건, 분기 보고서 2건을 찾았습니다."
+        "type": "tool_call_response",
+        "id": "chatcmpl-tool-0001",
+        "response": "회의록 3건, 분기 보고서 2건을 찾았습니다."
        }
       ]
      }
@@ -265,13 +267,14 @@
        },
        {
         "type": "tool_call",
-        "id": "c0",
+        "id": "chatcmpl-tool-0000",
         "name": "task",
         "arguments": {
          "description": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
         }
        }
-      ]
+      ],
+      "finish_reason": "tool_calls"
      }
     ]
    }
@@ -352,13 +355,14 @@
       "parts": [
        {
         "type": "tool_call",
-        "id": "c0",
+        "id": "chatcmpl-tool-0000",
         "name": "load_file_content",
         "arguments": {
          "file_id": "f1"
         }
        }
-      ]
+      ],
+      "finish_reason": "tool_calls"
      }
     ]
    }
@@ -454,8 +458,9 @@
       "role": "tool",
       "parts": [
        {
-        "type": "text",
-        "content": "3분기 보고서 본문 …"
+        "type": "tool_call_response",
+        "id": "chatcmpl-tool-0001",
+        "response": "3분기 보고서 본문 …"
        }
       ]
      }
@@ -470,13 +475,14 @@
        },
        {
         "type": "tool_call",
-        "id": "c0",
+        "id": "chatcmpl-tool-0000",
         "name": "report_artifact",
         "arguments": {
          "name": "결정사항.md"
         }
        }
-      ]
+      ],
+      "finish_reason": "tool_calls"
      }
     ]
    }
@@ -541,7 +547,8 @@
         "type": "text",
         "content": "결정 사항 3개를 정리했습니다."
        }
-      ]
+      ],
+      "finish_reason": "stop"
      }
     ]
    }
@@ -1088,8 +1095,9 @@
       "role": "tool",
       "parts": [
        {
-        "type": "text",
-        "content": "결정 사항 3개를 정리했습니다."
+        "type": "tool_call_response",
+        "id": "chatcmpl-tool-0001",
+        "response": "결정 사항 3개를 정리했습니다."
        }
       ]
      }
@@ -1102,7 +1110,8 @@
         "type": "text",
         "content": "핵심 결정은 세 가지입니다.\n\n1. 신규 고객사 계약 일정을 2주 앞당긴다.\n2. 문서함 검색 품질 점검을 매주 한다.\n3. 분기 보고서 초안은 금요일까지 공유한다.\n\n<script>alert(1)</script> 같은 글자는 그대로 보인다."
        }
-      ]
+      ],
+      "finish_reason": "stop"
      }
     ]
    }

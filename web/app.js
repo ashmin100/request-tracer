@@ -613,10 +613,11 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     return s.duration_us - cov;
   };
   const slow = spans.map(s => [s, selfUs(s)]).filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  // 원인 카드는 규칙별로 묶는다. 묶음 안·묶음 사이 모두 대상 구간 시간이 긴 순
+  // 원인 카드는 규칙별로 묶는다. 묶음 안은 대상 구간 시간이 긴 순, 묶음 사이는 심각도(카드 색) 먼저, 그다음 대표의 시간 순
   const impact = c => (byId.get(c.span_id) || {duration_us: 0}).duration_us;
+  const sev = g => Math.min(...g.map(c => SEV[c.severity] ?? 3));
   const czGroups = [...causes.reduce((m, c) => m.set(c.rule_id, [...(m.get(c.rule_id) || []), c]), new Map()).values()]
-    .map(g => g.sort((a, b) => impact(b) - impact(a))).sort((a, b) => impact(b[0]) - impact(a[0]));
+    .map(g => g.sort((a, b) => impact(b) - impact(a))).sort((a, b) => sev(a) - sev(b) || impact(b[0]) - impact(a[0]));
   TV.czOpen = TV.czOpen || new Set();
   const services = new Set(spans.map(s => s.service));
   let tin = 0, tout = 0;
@@ -1269,7 +1270,8 @@ ROUTES.compare = async (r, token) => {
 };
 
 /* ---------- 입력·출력 ---------- */
-// 마크다운으로 그리지 않고 모두 글자로 보인다. 긴 내용은 접고, 복사 버튼을 단다
+// 마크다운으로 그리지 않고 모두 글자로 보인다. 긴 내용은 접고, 복사 버튼을 단다.
+// 메시지는 content·tool_calls 형식과 parts 형식을 모두 msgParts() 로 읽는다
 const COPY = [];
 const IO_FOLD = 800;
 function foldText(text, cls = '', lim = IO_FOLD, lines = 14, more = '전체 보기') {
@@ -1284,10 +1286,10 @@ function ioValue(v) {
   if (Array.isArray(v) && v.length && v.every(m => m && typeof m === 'object' && 'role' in m)) {
     return `<div class="msgs">${v.map(m => {
       const role = String(m.role || '').toLowerCase();
-      const body = msgText(m.content);
-      const calls = asList(m.tool_calls).map(c => {
-        const args = typeof c.args === 'string' ? c.args : JSON.stringify(c.args ?? c.arguments ?? {}, null, 2);
-        return `<div class="tc"><span class="mute">도구 호출</span> <b>${esc(c.name || (c.function && c.function.name) || '')}</b>${foldText(args, 'code')}</div>`;
+      const {text: body, calls: cs} = msgParts(m);
+      const calls = cs.map(c => {
+        const args = typeof c.args === 'string' ? c.args : JSON.stringify(c.args ?? {}, null, 2);
+        return `<div class="tc"><span class="mute">도구 호출</span> <b>${esc(c.name)}</b>${foldText(args, 'code')}</div>`;
       }).join('');
       const head = `${esc(ROLE[role] || role)}${m.name ? ` · ${esc(m.name)}` : ''}`;
       if (role === 'system') return `<details class="msg sys"><summary>${head} <span class="mute">${esc(fmtInt(body.length))}자 · 펼치기</span></summary>${foldText(body)}</details>`;
@@ -1309,7 +1311,8 @@ function ioHtml(s, anyIo) {
 // 메시지 한 개 → 글과 도구 호출. content(문자열·배열)·tool_calls 형식과 parts(type text·tool_call) 형식을 모두 읽는다
 function msgParts(m) {
   const parts = asList(m && m.parts);
-  const text = [msgText(m && m.content), ...parts.filter(p => p && p.type === 'text').map(p => p.content ?? p.text ?? '')].filter(Boolean).join('\n');
+  const text = [msgText(m && m.content), ...parts.filter(p => p && (p.type === 'text' || p.type === 'tool_call_response'))
+    .map(p => (p.type === 'text' ? p.content ?? p.text ?? '' : typeof p.response === 'string' ? p.response : JSON.stringify(p.response ?? '', null, 2)))].filter(Boolean).join('\n');
   const calls = [...asList(m && m.tool_calls).map(c => ({name: c.name || (c.function && c.function.name) || '', args: c.args ?? c.arguments ?? (c.function && c.function.arguments)})),
     ...parts.filter(p => p && p.type === 'tool_call').map(p => ({name: p.name || '', args: p.arguments}))];
   return {text, calls};
