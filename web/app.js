@@ -512,9 +512,10 @@ ROUTES.trace = async (r, token) => {
     let nd;
     try { nd = await api(`/api/traces/${encodeURIComponent(id)}`); } catch (e) { return; }
     if (token !== gen || !nd) return;
-    const y = window.scrollY;
+    const y = window.scrollY, ry = document.getElementById('rows')?.scrollTop || 0;
     const live = drawTraceData(id, nd, true);
     window.scrollTo(0, y);
+    const rows = document.getElementById('rows'); if (rows) rows.scrollTop = ry;
     if (!live) clearInterval(tm);
   }, 3000);
   timers.push(tm);
