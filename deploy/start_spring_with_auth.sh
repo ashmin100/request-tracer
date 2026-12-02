@@ -27,11 +27,11 @@ ask DEMO_DOMAIN_ID "도메인 번호 domain_id"
 
 read -rsp "AI 서버 로그인 토큰(Authorization 값, 'Bearer ' 는 있어도 없어도 됨, 입력은 보이지 않음): " token; echo
 [ -z "$token" ] && { echo "토큰이 비어 있어 중단한다." >&2; exit 1; }
-raw_token="$token"
+
 case "$token" in Bearer\ *) ;; *) token="Bearer $token" ;; esac
 read -rsp "ES 비밀번호(없으면 Enter, 입력은 보이지 않음): " es_pass; echo
-read -rsp "파일 서버 토큰(위 로그인 토큰과 같으면 Enter, 입력은 보이지 않음): " file_token; echo
-[ -z "$file_token" ] && file_token="$raw_token"
+# 비워 두면 보내지 않는다. 그러면 AI 서버가 받은 Authorization 헤더(Bearer 포함)를 파일 서버에도 그대로 쓴다.
+read -rsp "파일 서버 토큰(로그인 토큰과 같으면 Enter, 입력은 보이지 않음): " file_token; echo
 if [ -z "${DEMO_REAL_FILES:-}" ]; then
   read -rp "실제 첨부 목록(file_id 또는 표시 이름=file_id 를 쉼표로, 없으면 Enter): " DEMO_REAL_FILES
 fi
@@ -45,5 +45,5 @@ AI_MODEL="${AI_MODEL:-}" DEMO_REAL_FILES="${DEMO_REAL_FILES:-}" \
 DEMO_SKILLS="${DEMO_SKILLS:-}" DEMO_BLOCK_WORDS="${DEMO_BLOCK_WORDS:-}" DEMO_PRECHECK_BLOCK="${DEMO_PRECHECK_BLOCK:-}" \
   "$ROOT/deploy/start.sh" spring
 
-unset token raw_token es_pass file_token
+unset token es_pass file_token
 echo "spring 을 다시 띄웠다. 상태: curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8102/api/demo-files"
