@@ -33,7 +33,7 @@ from tracer.io import answer_of, chatroom_of, preview, query_of, span_io
 from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
-from tracer.security import SecuritySummary, internal_providers_from_env, summarize
+from tracer.security import SecurityReport, SecuritySummary, internal_providers_from_env, report, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
 from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
@@ -613,6 +613,23 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize_prechecks(traces)
+
+    @r.get("/api/security/report", response_model=SecurityReport)
+    async def security_report(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                              service: str | None = None) -> SecurityReport:
+        """데이터 보안 화면. 들어온 요청 단위로, 이번 기간과 직전 같은 길이 기간을 함께 읽는다."""
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        cur = await a.search(service=service, start_us=start, end_us=end, limit=SORT_SCAN_LIMIT)
+        status = a.jaeger
+        prev = await a.search(service=service, start_us=start - (end - start), end_us=start, limit=SORT_SCAN_LIMIT)
+        response.headers["X-Jaeger-Status"] = status
+        seen: set[str] = set()
+        traces = [t for t in cur + prev if not (t.trace_id in seen or seen.add(t.trace_id))
+                  and (t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans))]
+        out = report(traces, start, end, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
+        services = [s for s in await a.store.services() if s != "tracer-selftest"]
+        return out.model_copy(update={"services": services, "limited": len(cur) >= SORT_SCAN_LIMIT})
 
     @r.get("/api/threads", response_model=list[ThreadSummary])
     async def threads(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,

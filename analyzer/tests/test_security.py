@@ -45,6 +45,17 @@ def test_redacted_counts_and_content_flag():
     assert s.content_enabled is True  # 원문 미리보기가 실제로 저장돼 있으면 켜진 것으로 본다
 
 
+def test_content_flag_from_stored_input_output():
+    t = tr(root(), sp("chat m", 1, 2, parent="r", attrs={"gen_ai.provider.name": "vllm", "gen_ai.input.messages": "[]"}))
+    assert summarize([t], internal_providers={"vllm"}, content_enabled=False).content_enabled is True
+
+
+def test_url_read_tool_is_external():
+    t = tr(root(), sp("execute_tool fetch_url", 1, 2, parent="r", attrs={"app.tool.args_chars": 25}))
+    s = summarize([t], internal_providers=set(), content_enabled=False)
+    assert s.external_calls == 1 and (s.egress[0].kind, s.egress[0].chars_sent) == ("url", 25)
+
+
 def test_empty():
     s = summarize([], internal_providers={"vllm"}, content_enabled=False)
     assert s.external_calls == 0 and s.internal_only_ratio == 0.0 and s.egress == []

@@ -31,3 +31,15 @@ rules:
   C2: {severity: low, ratio: 0.5, min_ms: 300}
   C3: {severity: low, ratio: 3.0, min_ms: 200}
   C4: {severity: high, min_chain: 2}
+
+# 데이터 보안 화면의 요청별 위험 등급. 위에서부터 처음 맞는 줄의 등급(high·mid·low)을 준다.
+# 조건은 두 가지이고, 빠진 조건은 따지지 않는다. 어느 줄에도 맞지 않는 요청은 low 다.
+#   external: 회사 밖으로 나간 호출(사내 목록에 없는 모델·웹 검색·URL 읽기)이 있다
+#   sensitive: 민감 값이 확인됐다(Collector 가 저장 전에 지운 값, 사전 검사가 찾은 개인정보)
+# 화면의 「등급 기준」 문장은 이 조건에서 만든다.
+security:
+  risk_levels:
+    - {level: high, external: true, sensitive: true}
+    - {level: mid, external: true, sensitive: false}
+    - {level: mid, external: false, sensitive: true}
+    - {level: low, external: false, sensitive: false}
