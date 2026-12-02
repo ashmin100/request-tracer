@@ -1,0 +1,80 @@
+from hypothesis import given
+from hypothesis import strategies as st
+
+from tests.factory import ev, sp, tr
+from tracer.errors import fingerprint, group_errors
+from tracer.rules import Cause
+
+
+def test_context_length_messages_share_fingerprint():
+    a = fingerprint("context length 140213 > 131072")
+    assert a == fingerprint("context length 150002 > 131072")
+    assert a == "context length <N> > <N>"
+
+
+def test_paths_urls_quotes_numbers():
+    assert fingerprint("FileServer 404: /files/a/b.pptx") == "FileServer <N>: <path>"
+    assert fingerprint("GET http://10.0.0.1:9200/usage/_doc failed") == "GET <path> failed"
+    assert fingerprint("pandas KeyError: '매출액'") == "pandas KeyError: <val>"
+    assert fingerprint('KeyError: "col"') == "KeyError: <val>"
+    assert fingerprint("ES write timeout after 15.2s") == "ES write timeout after <N>s"
+
+
+def test_emails_and_keys_removed():
+    fp = fingerprint("auth failed for kim@example.com with key sk-abcdefghijklmnop1234 Bearer abcdefghijklmnopqrstu")
+    assert "@" not in fp and "sk-" not in fp and "abcdefghijklmnopqrstu" not in fp
+    assert fingerprint("메일 [REDACTED] 로 전송 실패") == "메일 로 전송 실패"
+
+
+@given(st.text(max_size=200))
+def test_fingerprint_is_idempotent_and_has_no_digits(msg):
+    fp = fingerprint(msg)
+    assert fingerprint(fp) == fp
+    assert not any(ch.isdigit() for ch in fp.replace("<N>", ""))
+
+
+@given(st.emails())
+def test_fingerprint_never_keeps_email(email):
+    assert email not in fingerprint(f"send to {email} failed")
+
+
+def _trace(tid, t0, msg="context length 140213 > 131072"):
+    return tr(
+        sp("POST /chat", t0, t0 + 5, id=f"{tid}r", kind="server", error=True, msg="500"),
+        sp("execute_tool read_file", t0 + 1, t0 + 3, id=f"{tid}t", parent=f"{tid}r", error=True, msg="tool failed"),
+        sp("chat qwen", t0 + 1, t0 + 2, id=f"{tid}c", parent=f"{tid}t", error=True, msg=msg),
+        trace_id=tid,
+    )
+
+
+def test_groups_origin_errors_with_chain_buckets_and_rule():
+    traces = [_trace("a", 0), _trace("b", 60, "context length 150002 > 131072"), _trace("c", 120)]
+    causes = {"a": [Cause(span_id="ac", rule_id="R9", severity="high", message="모델 입력 한도 초과", evidence={})]}
+    [g] = group_errors(traces, causes)
+    assert g.fingerprint == "context length <N> > <N>"
+    assert g.count == 3 and g.service == "aichatter" and g.span_name == "chat qwen"
+    assert g.swallowed is False and g.rule_id == "R9"
+    assert g.chain == ["chat qwen · context length <N> > <N>", "execute_tool read_file · tool failed", "POST /chat · <N>"]
+    assert sum(g.buckets) == 3 and len(g.buckets) == 12
+    assert set(g.trace_ids) == {"a", "b", "c"}
+    assert g.first_us < g.last_us
+    assert "3건" in g.analysis and "R9" in g.analysis
+
+
+def test_swallowed_tool_errors_are_separate_groups():
+    t = tr(
+        sp("POST /chat", 0, 9, id="r", kind="server"),
+        sp("execute_tool analyze_table", 1, 3, id="t1", parent="r",
+           events=[ev("tool.error_swallowed", 2, **{"exception.type": "KeyError", "exception.message": "'매출'"})]),
+        sp("execute_tool analyze_table", 4, 6, id="t2", parent="r",
+           events=[ev("tool.error_swallowed", 5, **{"exception.type": "KeyError", "exception.message": "'비용'"})]),
+    )
+    [g] = group_errors([t], {})
+    assert g.swallowed is True and g.count == 2
+    assert g.fingerprint == "KeyError: <val>"
+    assert "삼" in g.analysis
+    assert group_errors([t], {}, swallowed=False) == []
+
+
+def test_no_errors_no_groups():
+    assert group_errors([tr(sp("POST /chat", 0, 1))], {}) == []
