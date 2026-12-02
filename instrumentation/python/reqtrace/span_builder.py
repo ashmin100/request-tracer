@@ -44,8 +44,11 @@ class _Run:
 
 class SpanBuilder:
     def __init__(self, tracer: trace.Tracer | None = None, root_name: str = "agent.run",
-                 attributes: dict[str, Any] | None = None):
+                 attributes: dict[str, Any] | None = None, provider_override: str | None = None):
+        """provider_override: LangChain 이 알려 주는 제공자 대신 쓸 값. OpenAI 호환 클라이언트로
+        사내 모델 서버를 부르면 제공자가 openai 로 잡히므로 호출하는 쪽이 바로잡는다."""
         self._tracer = tracer or get_tracer()
+        self._provider_override = provider_override
         self._root_name = root_name
         self._root_attrs = dict(attributes or {})
         self._outer = otel_context.get_current()
@@ -159,7 +162,7 @@ class SpanBuilder:
         attrs = {
             "gen_ai.operation.name": "chat",
             "gen_ai.request.model": model,
-            "gen_ai.provider.name": meta.get("ls_provider"),
+            "gen_ai.provider.name": self._provider_override or meta.get("ls_provider"),
             "gen_ai.request.temperature": meta.get("ls_temperature"),
             "gen_ai.request.max_tokens": meta.get("ls_max_tokens"),
             "app.agent.name": self._agent_of(event),

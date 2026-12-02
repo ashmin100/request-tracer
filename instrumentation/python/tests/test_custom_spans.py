@@ -99,3 +99,14 @@ def test_span_hold_helper(tracer, exporter, monkeypatch):
     assert by_name(exporter.get_finished_spans(), "stream.hold")
     with span("x", {"a": 1}):
         pass
+
+
+def test_span_inside_builder_ignores_unrelated_current_span(tracer, exporter, monkeypatch):
+    monkeypatch.setattr("reqtrace.spans.get_tracer", lambda: tracer)
+    sb = SpanBuilder(tracer=tracer)
+    with tracer.start_as_current_span("POST"):
+        with es_write("usage"):
+            pass
+    sb.close_all()
+    spans = exporter.get_finished_spans()
+    assert by_name(spans, "es.write")[0].parent.span_id == by_name(spans, "agent.run")[0].context.span_id

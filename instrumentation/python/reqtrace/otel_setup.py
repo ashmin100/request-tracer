@@ -61,7 +61,8 @@ def _instrument_web(app, provider: TracerProvider) -> None:
     try:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-        FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
+        # SSE 는 조각마다 send span 이 생겨 trace 가 묻힌다. 서버 span 하나만 남긴다.
+        FastAPIInstrumentor.instrument_app(app, tracer_provider=provider, exclude_spans=["send", "receive"])
     except ImportError:
         logger.warning("[reqtrace] opentelemetry-instrumentation-fastapi 없음, 서버 span 생략")
     for module, cls in (("opentelemetry.instrumentation.httpx", "HTTPXClientInstrumentor"),

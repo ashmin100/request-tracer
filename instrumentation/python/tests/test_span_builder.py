@@ -196,3 +196,31 @@ def test_current_builder_is_registered_and_cleared(tracer):
     assert current_builder() is sb
     sb.close_all()
     assert current_builder() is None
+
+
+def test_parent_falls_back_to_run_even_if_another_span_is_current(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    run(sb, [ev("on_chain_start", "g", [], "LangGraph")])
+    with tracer.start_as_current_span("POST"):  # 그 순간 열려 있던 httpx span
+        run(sb, [ev("on_tool_start", "t1", ["g", "tools"], "summary")])
+        run(sb, llm_events("m2", ["g", "model"]))
+    run(sb, [ev("on_tool_end", "t1", ["g", "tools"], "summary", {"output": "x"})])
+    sb.close_all()
+    spans = exporter.get_finished_spans()
+    root = by_name(spans, "agent.run")[0]
+    assert by_name(spans, "execute_tool summary")[0].parent.span_id == root.context.span_id
+    assert by_name(spans, "chat qwen")[0].parent.span_id == root.context.span_id
+
+
+def test_provider_override_replaces_reported_provider(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer, provider_override="vllm")
+    run(sb, llm_events("m1", []))
+    sb.close_all()
+    assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["gen_ai.provider.name"] == "vllm"
+
+
+def test_provider_kept_without_override(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    run(sb, llm_events("m1", []))
+    sb.close_all()
+    assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["gen_ai.provider.name"] == "openai"
