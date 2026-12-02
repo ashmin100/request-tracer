@@ -136,9 +136,8 @@ PII_LABEL = {"email": "이메일 주소", "phone": "전화번호", "mobile_phone
              "rrn": "주민등록번호", "resident_number": "주민등록번호", "card": "카드 번호", "credit_card": "카드 번호",
              "account": "계좌 번호", "bank_account": "계좌 번호", "passport": "여권 번호", "api_key": "API 키"}
 _COND_TEXT = {
-    "external": {True: "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감",
-                 False: "회사 밖으로 나간 내용이 없음(회사 안 AI 모델만 썼거나 AI 를 쓰지 않음)"},
-    "sensitive": {True: "개인정보나 비밀번호 같은 민감한 값이 들어 있었음", False: "민감한 값은 발견되지 않음"},
+    "external": {True: "회사 밖으로 나간 내용이 있음", False: "회사 밖으로 나간 내용이 없음(회사 안에서만 처리)"},
+    "sensitive": {True: "민감한 값이 들어 있었음", False: "민감한 값은 없었음"},
 }
 
 

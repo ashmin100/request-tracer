@@ -78,9 +78,8 @@ def test_risk_rules_are_generated_from_config_conditions():
     rules = risk_rules([{"level": "high", "external": True, "sensitive": True},
                         {"level": "mid", "external": True}])
     assert [(x.level, x.text) for x in rules] == [
-        ("high", "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감, "
-                 "그리고 개인정보나 비밀번호 같은 민감한 값이 들어 있었음"),
-        ("mid", "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감"),
+        ("high", "회사 밖으로 나간 내용이 있음, 그리고 민감한 값이 들어 있었음"),
+        ("mid", "회사 밖으로 나간 내용이 있음"),
         ("low", "위 조건에 맞지 않는 나머지 요청"),  # 빠진 조합은 낮음으로, 그 사실도 문장으로 보인다
     ]
     assert risk_rules([{"level": "low"}])[-1].text == "모든 요청"
