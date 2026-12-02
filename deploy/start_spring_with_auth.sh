@@ -16,7 +16,7 @@ read -rp "도메인 번호 domain_id(모르면 Enter): " domain_id
 read -rp "모델 이름(AI 서버 요청의 model 값, 모르면 Enter): " model
 read -rp "파일 서버 주소(AI 서버 요청의 file_server_url, 시연 파일만 쓰면 Enter): " file_url
 read -rsp "파일 서버 토큰(AI 서버 요청의 file_server_token, 없으면 Enter, 입력은 보이지 않음): " file_token; echo
-read -rp "실제 첨부 목록(표시 이름=file_id 를 쉼표로, 예: 분기보고서.pptx=abc123, 없으면 Enter): " real_files
+read -rp "실제 첨부 목록(file_id 또는 표시 이름=file_id 를 쉼표로, 예: 분기보고서.pptx=abc123,def456, 없으면 Enter): " real_files
 
 "$ROOT/deploy/stop.sh" spring || true
 
