@@ -10,7 +10,7 @@ defaults:
   tps: 80                       # LLM 생성 속도(tok/s)
   ttft_ms_per_ktok: 60          # 입력 1k 토큰당 첫 토큰 시간(ms)
   parse_s_per_mb: 0.2           # 파싱 MB 당 초
-  duration:aichatter:agent.prepare: 1000   # 에이전트 준비(ms)
+  agent_prepare_ms: 1000        # 에이전트 준비(ms). 서비스 이름과 무관
 
 rules:
   R1: {severity: high, ratio: 0.7, min_output_tokens: 50}

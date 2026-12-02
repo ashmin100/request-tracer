@@ -10,7 +10,7 @@ def check(ctx: RuleContext) -> list[Cause]:
     out = []
     for s in ctx.trace.by_name("agent.prepare"):
         key = f"duration:{s.service}:{s.name}"
-        lk = ctx.lookup(key, s, "duration:aichatter:agent.prepare")
+        lk = ctx.lookup(key, s, "agent_prepare_ms")
         base, source = lk.value, lk.source
         ms = s.duration_us / 1000
         if not base or ms < base * ctx.cfg["ratio"]:

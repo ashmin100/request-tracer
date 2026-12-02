@@ -86,7 +86,7 @@ def test_group_falls_back_when_samples_short(now_us):
 def test_none_source_reports_samples_after_all_conditions_dropped():
     traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(2)]
     traces += [parse_trace("q", "POST /b", "xlsx", 2.0)]
-    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:ai-server:parse x", target=TARGET)
     assert (lk.source, lk.samples, lk.used) == ("none", 3, [])
 
 
@@ -196,7 +196,7 @@ def test_fallback_drops_condition_that_adds_most_samples():
     traces += [parse_trace(f"q{i}", "POST /a", "xlsx", 9.0) for i in range(3)]  # 같은 경로, 다른 형식
     traces += [parse_trace(f"r{i}", "POST /b", "pptx", 0.5) for i in range(5)]  # 다른 경로, 같은 형식
     b = Baseline.from_traces(traces, group=("route", "model", "file_ext"))
-    lk = b.lookup("duration:aichatter:parse x", target=TARGET)
+    lk = b.lookup("duration:ai-server:parse x", target=TARGET)
     # 형식을 풀면 6개, 경로를 풀면 8개 → 경로를 먼저 푼다
     assert lk.used == ["file_ext"] and lk.samples == 8 and lk.value == 500.0
 
@@ -205,7 +205,7 @@ def test_fallback_tie_uses_fixed_order_file_ext_first():
     traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(3)]
     traces += [parse_trace(f"q{i}", "POST /a", "xlsx", 9.0) for i in range(3)]  # 형식을 풀면 6개
     traces += [parse_trace(f"r{i}", "POST /b", "pptx", 0.5) for i in range(3)]  # 경로를 풀면 6개
-    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:ai-server:parse x", target=TARGET)
     assert lk.used == ["route"] and lk.samples == 6
 
 
@@ -214,7 +214,7 @@ def test_fallback_recomputes_each_step():
     traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(3)]
     traces += [parse_trace("q", "POST /a", "xlsx", 9.0), parse_trace("r", "POST /b", "pptx", 0.5),
                parse_trace("s", "POST /b", "xlsx", 0.5)]
-    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:ai-server:parse x", target=TARGET)
     assert lk.used == [] and lk.samples == 6
 
 
@@ -224,13 +224,13 @@ def test_model_condition_only_for_llm_spans():
     traces += [tr(sp("POST /chat", 0, 9, id=f"g{i}r", kind="server"),
                   llm(1, 3, parent=f"g{i}r", model="gpt", out=400, ft=2), trace_id=f"g{i}") for i in range(5)]
     b = Baseline.from_traces(traces, group=("model",))
-    lk = b.lookup("duration:aichatter:chat qwen", target={"route": None, "model": "qwen", "file_ext": None})
+    lk = b.lookup("duration:ai-server:chat qwen", target={"route": None, "model": "qwen", "file_ext": None})
     assert lk.used == ["model"] and lk.samples == 5
 
 
 def test_default_source_evidence_reports_samples_actually_found():
     t = tr(*base_spans(40), sp("agent.prepare", 0, 6, id="prep", parent="run"))
-    [c] = [x for x in run_rules(t, Baseline({"duration:aichatter:agent.prepare": [800.0] * 3}), [])
+    [c] = [x for x in run_rules(t, Baseline({"duration:ai-server:agent.prepare": [800.0] * 3}), [])
            if x.rule_id == "R10"]
     assert c.evidence["baseline_samples"] == 3 and c.evidence["baseline_source"] == "default"
     [c] = [x for x in run_rules(t, Baseline({}), []) if x.rule_id == "R10"]

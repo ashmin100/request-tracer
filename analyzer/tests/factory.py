@@ -26,7 +26,7 @@ def sp(
     *,
     id: str | None = None,
     parent: str | None = None,
-    service: str = "aichatter",
+    service: str = "ai-server",
     kind: str = "internal",
     attrs: dict[str, Any] | None = None,
     events: list[Event] | None = None,

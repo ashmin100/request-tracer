@@ -42,7 +42,7 @@ def traces(draw):
         ]
         spans.append(Span(
             span_id=ids[i], parent_id=parent, trace_id="t", name=draw(st.sampled_from(NAMES)),
-            service=draw(st.sampled_from(["aichatter", "demo-spring", "demo-front"])),
+            service=draw(st.sampled_from(["ai-server", "demo-spring", "demo-front"])),
             kind=draw(st.sampled_from(["server", "client", "internal"])),
             start_us=start, duration_us=draw(st.integers(0, 200_000_000)),
             attrs=draw(st.dictionaries(st.sampled_from(ATTR_KEYS), values, max_size=8)),

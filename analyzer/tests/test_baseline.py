@@ -33,7 +33,7 @@ def test_from_traces_collects_tps_duration_and_parse_rate():
     b = Baseline.from_traces(traces)
     assert b.value("tps:qwen", "tps") == (100.0, "data")
     assert b.value("parse_s_per_mb:pptx", "parse_s_per_mb")[0] == 0.5
-    assert round(b.value("duration:aichatter:agent.prepare")[0], 3) == 800.0
+    assert round(b.value("duration:ai-server:agent.prepare")[0], 3) == 800.0
 
 
 def test_error_and_4xx_5xx_spans_excluded_from_samples():
@@ -47,7 +47,7 @@ def test_error_and_4xx_5xx_spans_excluded_from_samples():
             trace_id=f"t{i}",
         ))
     b = Baseline.from_traces(traces)
-    assert b.samples["duration:aichatter:POST /chat"] == [10000.0] * 5
+    assert b.samples["duration:ai-server:POST /chat"] == [10000.0] * 5
 
 
 def test_outgoing_calls_keyed_by_target():
@@ -58,8 +58,8 @@ def test_outgoing_calls_keyed_by_target():
     c = sp("GET", 0, 1, kind="client", attrs={"http.url": "https://api.example.com/v1/x"})
     d = sp("POST", 0, 1, kind="client")
     srv = sp("POST /chat", 0, 1, kind="server", attrs={"server.address": "127.0.0.1", "server.port": 8101})
-    assert duration_key(a) == "duration:aichatter:POST@127.0.0.1:8101"
-    assert duration_key(b) == "duration:aichatter:POST@127.0.0.1:18101"
-    assert duration_key(c) == "duration:aichatter:GET@api.example.com:443"
-    assert duration_key(d) == "duration:aichatter:POST"
-    assert duration_key(srv) == "duration:aichatter:POST /chat"
+    assert duration_key(a) == "duration:ai-server:POST@127.0.0.1:8101"
+    assert duration_key(b) == "duration:ai-server:POST@127.0.0.1:18101"
+    assert duration_key(c) == "duration:ai-server:GET@api.example.com:443"
+    assert duration_key(d) == "duration:ai-server:POST"
+    assert duration_key(srv) == "duration:ai-server:POST /chat"

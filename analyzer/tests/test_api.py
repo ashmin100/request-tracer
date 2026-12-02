@@ -80,18 +80,18 @@ def test_healthz(client):
 
 
 def test_trace_list_rows(client, store):
-    r = client.get("/api/traces", params={"from": 1, "to": 2, "min_ms": 1000, "service": "aichatter", "limit": 10})
+    r = client.get("/api/traces", params={"from": 1, "to": 2, "min_ms": 1000, "service": "ai-server", "limit": 10})
     assert r.status_code == 200 and r.headers["x-jaeger-status"] == "ok"
     rows = {x["trace_id"]: x for x in r.json()}
     [call] = [c for c in store.calls if c["min_duration_us"]]
     assert call["start_us"] == 1 and call["end_us"] == 2 and call["min_duration_us"] == 1_000_000
-    assert call["service"] == "aichatter" and call["limit"] == 10
+    assert call["service"] == "ai-server" and call["limit"] == 10
     row = rows["slow"]
     assert row["root_name"] == "POST /api/chat" and row["service"] == "demo-spring"
     assert row["total_ms"] == 64000.0
     assert row["tokens_in"] == 8104 + 3520 and row["tokens_out"] == 96 + 1412
     assert row["error"] is False and "R5" in row["causes"]
-    assert row["model"] == "qwen" and row["services"] == ["demo-spring", "aichatter"]
+    assert row["model"] == "qwen" and row["services"] == ["demo-spring", "ai-server"]
     assert rows["err"]["error"] is True
 
 
@@ -147,8 +147,8 @@ def test_security(client):
 
 def test_service_map(client):
     m = client.get("/api/service-map").json()
-    assert {"demo-spring", "aichatter", "vllm", "openai"} <= {n["name"] for n in m["nodes"]}
-    assert any(e["source"] == "demo-spring" and e["target"] == "aichatter" for e in m["edges"])
+    assert {"demo-spring", "ai-server", "vllm", "openai"} <= {n["name"] for n in m["nodes"]}
+    assert any(e["source"] == "demo-spring" and e["target"] == "ai-server" for e in m["edges"])
 
 
 def test_compare(client):
@@ -184,7 +184,7 @@ def test_overview(client):
     assert o["requests"] == 2 and o["error_requests"] == 1
     assert o["cause_ratio"] == 1.0 and o["rule_counts"]["R5"] == 1
     rows = {r["name"]: r for r in o["services"]}
-    assert rows["aichatter"]["requests"] == 2 and rows["aichatter"]["error_rate"] == 0.5
+    assert rows["ai-server"]["requests"] == 2 and rows["ai-server"]["error_rate"] == 0.5
     assert o["error_groups"] == 1 and o["jaeger"] is True
     assert o["p50_ms"] == 33500.0 and o["error_ratio"] == 0.5
     assert o["p90_prev_ms"] == o["p90_ms"]  # 가짜 저장소는 기간을 무시하므로 이전 기간도 같은 값

@@ -25,14 +25,14 @@ def test_disabled_by_default_does_nothing(monkeypatch, exporter):
 
 def test_enabled_records_server_span_with_service_name(monkeypatch, exporter):
     monkeypatch.setenv("OTEL_TRACING_ENABLED", "true")
-    monkeypatch.setenv("OTEL_SERVICE_NAME", "aichatter")
+    monkeypatch.setenv("OTEL_SERVICE_NAME", "ai-server")
     app = _app()
     provider = setup_tracing(app, exporter=exporter)
     assert provider is not None
     TestClient(app).get("/healthz")
     server = [s for s in exporter.get_finished_spans() if s.kind == SpanKind.SERVER]
     assert len(server) == 1
-    assert server[0].resource.attributes["service.name"] == "aichatter"
+    assert server[0].resource.attributes["service.name"] == "ai-server"
 
 
 def test_streaming_response_has_no_send_receive_spans(monkeypatch, exporter):

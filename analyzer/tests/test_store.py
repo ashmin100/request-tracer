@@ -160,7 +160,7 @@ async def test_jaeger_down_returns_empty_and_logs_warning(caplog):
 
     store = _store(handler)
     with caplog.at_level(logging.WARNING, logger="tracer.store"):
-        assert await store.search(service="aichatter") == []
+        assert await store.search(service="ai-server") == []
         assert await store.get("abc") is None
         assert await store.services() == []
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]

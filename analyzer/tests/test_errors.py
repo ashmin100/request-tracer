@@ -52,7 +52,7 @@ def test_groups_origin_errors_with_chain_buckets_and_rule():
     causes = {"a": [Cause(span_id="ac", rule_id="R9", severity="high", message="모델 입력 한도 초과", evidence={})]}
     [g] = group_errors(traces, causes)
     assert g.fingerprint == "context length <N> > <N>"
-    assert g.count == 3 and g.service == "aichatter" and g.span_name == "chat qwen"
+    assert g.count == 3 and g.service == "ai-server" and g.span_name == "chat qwen"
     assert g.swallowed is False and g.rule_id == "R9"
     assert g.chain == ["chat qwen · context length <N> > <N>", "execute_tool read_file · tool failed", "POST /chat · <N>"]
     assert sum(g.buckets) == 3 and len(g.buckets) == 12
