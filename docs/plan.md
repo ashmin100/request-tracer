@@ -4,23 +4,23 @@
 
 **Goal:** 브라우저 → 웹 서버 → 실제 AI 서버 → 사내 모델까지 한 추적 번호로 잇고, 원인 규칙 14개·오류 묶기·데이터 보안 집계를 화면 7개로 보여 주는 사내 설치형 요청 추적기를 오늘 24:00 전에 시연 가능하게 만든다.
 
-**Architecture:** 각 서버는 OTLP 로 Collector 에만 보내고, Collector 가 Jaeger 에 저장한다. analyzer(FastAPI)는 Jaeger 조회 API 만 아는 조회 모듈로 trace 를 읽어 규칙 엔진·집계를 돌리고, web(정적 HTML+JS)을 같이 서빙한다. AI 서버는 aichatter 별도 worktree 에서 `RunTracker` 옆에 이벤트 → span 변환기를 붙인다.
+**Architecture:** 각 서버는 OTLP 로 Collector 에만 보내고, Collector 가 Jaeger 에 저장한다. analyzer(FastAPI)는 Jaeger 조회 API 만 아는 조회 모듈로 trace 를 읽어 규칙 엔진·집계를 돌리고, web(정적 HTML+JS)을 같이 서빙한다. AI 서버는 별도 작업 폴더에서 기존 실행 기록 수집 지점 옆에 이벤트 → span 변환기를 붙인다.
 
 **Tech Stack:** Python 3.11, uv, FastAPI, opentelemetry-sdk/exporter-otlp, pytest; Jaeger 2.23.0, otelcol-contrib 0.166.0, opentelemetry-javaagent 2.34.0; Spring Boot 3 + JDK 21(폴더 안에만); 브라우저 OTel(@opentelemetry/sdk-trace-web), 화면은 의존성 없는 HTML+JS.
 
-**Spec:** `/src/aichatter-fastapi-web-ai/docs/research_notes/LangSmith_사내판/LangSmith_사내판_컨테스트_아이디어.md` (설계), 화면 목업 https://claude.ai/artifact/XK8Niso2vrhveBbVqX3R6H (원본 HTML: 아래 "화면 원본")
+**Spec:** 설계 문서(비공개), 화면 목업 `docs/ui-mockup.html` (원본 HTML: 아래 "화면 원본")
 
 ## Global Constraints
 
-- 42 개발 컨테이너. docker·`docker compose` 쓰지 않는다. 바이너리는 `/src/request-tracer/.tools/` 에만 받는다(시스템 설치 금지, `/opt/venv` 에 패키지 설치 금지)
-- 포트: Collector 4317(gRPC)·4318(HTTP), Jaeger UI·조회 16686, Jaeger OTLP 수신 14317·14318, AI 서버(worktree) 8101, Spring 8102, 시연 브라우저 8103, analyzer+web 8104. 8000(기존 aichatter)은 건드리지 않는다
+- 개발 컨테이너 한 대에서 전부 실행한다. docker·`docker compose` 쓰지 않는다. 바이너리는 `.tools/` 에만 받는다(시스템 설치 금지, 기존 서버의 가상환경에 패키지 설치 금지)
+- 포트: Collector 4317(gRPC)·4318(HTTP), Jaeger UI·조회 16686, Jaeger OTLP 수신 14317·14318, AI 서버(worktree) 8101, Spring 8102, 시연 브라우저 8103, analyzer+web 8104. 기존 서버 포트는 건드리지 않는다
 - 서버는 Jaeger 로 직접 보내지 않고 Collector(`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`)로만 보낸다
 - 프롬프트·답변·첨부 원문은 span 속성에 싣지 않는다. `TRACE_CONTENT_ENABLED=true` 일 때만 `app.prompt.preview`(앞 200자). 오류 메시지는 500자로 자른다
 - span 이름·속성은 설계 문서 「데이터 모델」 그대로: `agent.prepare`, `agent.run`, `chat {model}`, `execute_tool {tool}`, `subagent {name}`, `parse {ext}`, `file.download`, `es.write`, `es.search`, `stream.hold`; GenAI 표준 `gen_ai.*` + 우리 것 `app.*`; 이벤트 `first_token`, `guard.retry`, `tool.error_swallowed`, `stream.first_chunk_to_user`
 - 사내 모델 서버 `/metrics` 는 승인 전이라 읽지 않는다. `VLLM_METRICS_URL` 이 비면 analyzer 가 trace 안의 동시 LLM span 수로 "처리 중" 근사치를 만들고 화면에 "trace 기반 추정"이라 표시한다
 - 데이터 보안 집계는 요청 단위만. 사용자 id·계정 단위 집계 금지
-- 커밋: `git -c user.name=jaemin -c user.email=jaemin020403@mcloudoc.com commit`, 메시지 `type: 한국어 제목`, AI 생성 표시 금지. push 금지
-- AI 서버 worktree 는 develop_104 로 올리지 않는다. 원인 재현 스위치는 `TRACER_FAULTS_ENABLED=true` 일 때만 동작
+- 커밋: 메시지 `type: 한국어 제목`, AI 생성 표시 금지. push 금지
+- AI 서버 쪽 연결 코드는 본 브랜치로 올리지 않는다. 원인 재현 스위치는 `TRACER_FAULTS_ENABLED=true` 일 때만 동작
 
 ## Review Focus
 
@@ -34,26 +34,26 @@
 
 ## 공개 범위 (12-02 결정)
 
-- `/src/request-tracer` 는 개인 GitHub 에 올린다. 회사 코드(aichatter)·서버 주소·내부 코드 이름·실제 로그를 넣지 않는다. 회사 쪽 연결 정보는 전부 환경 변수
+- 이 저장소는 공개용이다. 회사 코드·서버 주소·내부 코드 이름·실제 로그를 넣지 않는다. 회사 쪽 연결 정보는 전부 환경 변수
 - 그래서 AI 서버 계측의 본체(이벤트 → span 변환기, 재현 스위치, tracing 설정)는 request-tracer 의 범용 패키지 `instrumentation/python/reqtrace/` 로 만든다. LangChain `astream_events(v2)` 이벤트를 받는 어떤 에이전트에도 붙는 형태
-- aichatter worktree 에는 그 패키지를 import 하는 연결 코드만 둔다(올리지 않음). 아래 갈래 A 의 파일 경로 중 `services/tracing/*` 는 `instrumentation/python/reqtrace/*` 로 읽고, 테스트도 request-tracer 쪽에 둔다
+- AI 서버 작업 폴더에는 그 패키지를 import 하는 연결 코드만 둔다(올리지 않음). 아래 갈래 A 의 파일 경로 중 `services/tracing/*` 는 `instrumentation/python/reqtrace/*` 로 읽고, 테스트도 request-tracer 쪽에 둔다
 - worktree 서버는 ES 구조 변경 호출(인덱스 템플릿·ILM·인덱스 생성·매핑·설정)을 하지 않는다. 문서 쓰기만 허용
 
-## 갈래 A: AI 서버 계측 (worktree `/src/wt-request-tracer`, 브랜치 `feature/request-tracer-otel`, develop_104 기준)
+## 갈래 A: AI 서버 계측 (AI 서버 저장소의 별도 작업 폴더)
 
 ### Task A1: 실행 환경과 자동 계측
 
 **Files:** Create `services/tracing/otel_setup.py`, `scripts/run_tracer_server.sh`; Modify `main.py`(앱 생성 직후 1줄), `pyproject.toml`(otel 의존성); Test `tests/request_tracer/test_otel_setup.py`
 
-- [ ] worktree 안에 `uv sync` 로 `.venv` 를 따로 만든다(기존 `/opt/venv` 미사용). otel 패키지: `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-instrumentation-httpx`, `opentelemetry-instrumentation-requests`
-- [ ] 실패 테스트: `setup_tracing(app, exporter=InMemorySpanExporter())` 뒤 `/healthz` 류 요청 1건 → SERVER span 1개, `service.name == "aichatter"`
+- [ ] worktree 안에 `uv sync` 로 `.venv` 를 따로 만든다(기존 서버의 가상환경 미사용). otel 패키지: `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-instrumentation-httpx`, `opentelemetry-instrumentation-requests`
+- [ ] 실패 테스트: `setup_tracing(app, exporter=InMemorySpanExporter())` 뒤 `/healthz` 류 요청 1건 → SERVER span 1개, `service.name == "ai-server"`
 - [ ] `setup_tracing(app, exporter=None) -> TracerProvider` 구현. `OTEL_TRACING_ENABLED` 가 true 가 아니면 아무것도 안 한다(기존 서버 동작 불변). gunicorn fork 뒤 초기화되도록 앱 생성 시점에서 호출
-- [ ] `scripts/run_tracer_server.sh`: worktree `.venv` 로 uvicorn 1워커 `127.0.0.1:8101`, `OTEL_TRACING_ENABLED=true`, `OTEL_SERVICE_NAME=aichatter`
+- [ ] `scripts/run_tracer_server.sh`: worktree `.venv` 로 uvicorn 1워커 `127.0.0.1:8101`, `OTEL_TRACING_ENABLED=true`, `OTEL_SERVICE_NAME=ai-server`
 - [ ] 테스트 통과 → 커밋
 
 ### Task A2: 에이전트 이벤트 → span 변환기
 
-**Files:** Create `services/tracing/span_builder.py`; Modify `services/deepagent/stream_service.py`(`run_tracker.observe(event)` 옆 1줄, generator `finally` 에 `close_all`); Test `tests/request_tracer/test_span_builder.py`
+**Files:** Create `services/tracing/span_builder.py`; Modify `services/deepagent/stream_service.py`(기존 실행 기록 수집 호출 옆 1줄, generator `finally` 에 `close_all`); Test `tests/request_tracer/test_span_builder.py`
 
 **Interfaces:** Produces `class SpanBuilder: observe(event: dict) -> None; mark(event_name: str, **attrs) -> None; close_all(error: BaseException | None = None) -> None`
 
@@ -82,7 +82,7 @@
 - [ ] 테스트: 스위치 꺼짐이면 헤더가 있어도 None
 - [ ] 통과 → 커밋
 
-## 갈래 B: 수집 인프라와 시연 앞단 (`/src/request-tracer`)
+## 갈래 B: 수집 인프라와 시연 앞단 (이 저장소)
 
 ### Task B1: Collector·Jaeger 실행
 
@@ -98,10 +98,10 @@
 
 **Files:** Create `demo-spring/` (Spring Boot 3, Gradle 또는 Maven wrapper)
 
-- [ ] `POST /api/chat`: H2 에서 사용자 1건 조회(인증 흉내, `X-Fault: slow_db` 면 1초 쿼리) → AI 서버 `http://127.0.0.1:8101` 의 채팅 경로로 요청 전달(본문은 aichatter 요청 스키마 그대로, `es_server_url`·`file_server_url` 은 환경 변수), SSE 응답을 그대로 중계. `X-Fault` 헤더도 넘긴다
+- [ ] `POST /api/chat`: H2 에서 사용자 1건 조회(인증 흉내, `X-Fault: slow_db` 면 1초 쿼리) → AI 서버 `http://127.0.0.1:8101` 의 채팅 경로로 요청 전달(본문은 AI 서버 요청 스키마 그대로, `es_server_url`·`file_server_url` 은 환경 변수), SSE 응답을 그대로 중계. `X-Fault` 헤더도 넘긴다
 - [ ] `GET /files/**`: `demo-files/` 의 시연 첨부를 내려주는 파일 서버 역할(첨부 원본 경로)
 - [ ] Java agent 로 실행: `OTEL_SERVICE_NAME=demo-spring`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, 포트 8102. CORS 에 `traceparent`,`tracestate` 허용
-- [ ] 확인: 브라우저 없이 curl 로 보낸 요청이 Jaeger 에서 demo-spring → aichatter 한 trace
+- [ ] 확인: 브라우저 없이 curl 로 보낸 요청이 Jaeger 에서 demo-spring → ai-server 한 trace
 
 ### Task B3: 시연 브라우저 화면
 
@@ -110,9 +110,9 @@
 - [ ] 질문 입력, 시연 첨부 선택, 원인 재현 스위치 선택(드롭다운), fetch 스트리밍으로 답 표시
 - [ ] 브라우저 OTel: document-load + fetch 계측, `propagateTraceHeaderCorsUrls` 에 8102, Collector 4318 로 전송, `service.name=demo-front`
 - [ ] 8103 에서 정적 서빙
-- [ ] 확인: 화면에서 보낸 질문 1건이 Jaeger 에서 demo-front → demo-spring → aichatter
+- [ ] 확인: 화면에서 보낸 질문 1건이 Jaeger 에서 demo-front → demo-spring → ai-server
 
-## 갈래 C: analyzer (`/src/request-tracer/analyzer`, uv 프로젝트)
+## 갈래 C: analyzer (`analyzer`, uv 프로젝트)
 
 ### Task C1: 조회 모듈과 trace 모델
 
@@ -162,7 +162,7 @@ class MetricPoint(BaseModel): ts_us: int; running: float; waiting: float; source
 - [ ] 경로: `GET /api/traces`(목록: trace_id, started_us, root_name, service, total_ms, tokens_in, tokens_out, error, causes:[rule_id]), `GET /api/traces/{id}`(spans + causes + metrics), `GET /api/traces/{id}/causes`, `GET /api/errors`, `GET /api/security/egress`, `GET /api/service-map`, `POST /api/compare`, `GET /api/stats/spans`, `GET /api/metrics/llm`, `GET /api/overview`, `GET /healthz`. 응답 모델은 C1-C3 의 것
 - [ ] `/` 에 `web/` 정적 파일 서빙. 포트 8104
 
-## 갈래 D: 화면 (`/src/request-tracer/web`)
+## 갈래 D: 화면 (`web`)
 
 ### Task D1: 화면 7개
 

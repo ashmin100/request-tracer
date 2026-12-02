@@ -335,7 +335,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
     <div class="slot" style="--c:var(--red)"><b>22:00</b><p>신청서, AI 작성 비율 계산, 제출(자정 전)</p></div>
   </div>
   <div class="lanes">
-    <div class="ln" style="--c:var(--green)"><h3>AI 서버</h3><p>실제 aichatter 별도 worktree: 이벤트 → 구간 변환, 첫 토큰·토큰·저장 대기·답 붙잡기, 원인 재현 스위치</p></div>
+    <div class="ln" style="--c:var(--green)"><h3>AI 서버</h3><p>실제 AI 서버의 별도 작업 폴더: 이벤트 → 구간 변환, 첫 토큰·토큰·저장 대기·답 붙잡기, 원인 재현 스위치</p></div>
     <div class="ln" style="--c:var(--violet)"><h3>웹·브라우저</h3><p>시연용 Spring(Java agent·H2), 브라우저 화면(OTel web), 추적 번호 이어 붙이기</p></div>
     <div class="ln" style="--c:var(--amber)"><h3>분석 API</h3><p>Jaeger 조회 모듈, 규칙 14개(테스트 먼저), 모델 서버 지표 수집, 회차 비교, 서비스 지도 집계, 오류 묶기·분석</p></div>
     <div class="ln" style="--c:var(--blue)"><h3>화면</h3><p>이 페이지의 여섯 화면을 실제 데이터로</p></div>
@@ -368,7 +368,7 @@ const KC={http:['HTTP','var(--slate)','#56606e'],llm:['LLM','var(--blue)','#1f5a
 const T=63.6;
 const S=[
  {n:'POST /api/chat',sv:'웹 서버',k:'http',a:0,b:63.6,d:0,at:{'http.route':'/api/chat','service.name':'demo-spring','db 조회':'1회 · 12ms'}},
- {n:'POST /chat',sv:'AI 서버',k:'http',a:0.3,b:63.5,d:1,at:{'service.name':'aichatter','http.route':'/chat','app.request.id':'req_8c1…'}},
+ {n:'POST /chat',sv:'AI 서버',k:'http',a:0.3,b:63.5,d:1,at:{'service.name':'ai-server','http.route':'/chat','app.request.id':'req_8c1…'}},
  {n:'agent.prepare',k:'agent',a:0.3,b:1.1,d:2,at:{'app.agent.name':'main','도구 수':'14'}},
  {n:'chat 사내모델',tag:'메인',k:'llm',a:1.1,b:6.0,d:2,ft:1.4,tok:'8.1k/96',at:{'gen_ai.request.model':'사내모델','gen_ai.usage.input_tokens':'8,104','gen_ai.usage.output_tokens':'96','app.llm.ttft_ms':'300','gen_ai.response.finish_reasons':'tool_calls'}},
  {n:'execute_tool read_file',k:'tool',a:6.0,b:42.0,d:2,c:['R2'],at:{'gen_ai.tool.name':'read_file','app.tool.status':'ok','app.tool.output_chars':'6,210','app.file.ext':'pptx','app.file.bytes':'24.9MB'}},
