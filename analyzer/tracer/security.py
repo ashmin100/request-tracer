@@ -127,17 +127,18 @@ def summarize(traces: list[Trace], internal_providers: set[str], content_enabled
 
 MASK = "[REDACTED]"
 ERASED = "erased"
-ERASED_LABEL = "저장 전에 지운 값"
+ERASED_LABEL = "기록에서 가린 민감한 값"
 RISK_LABEL = {"high": "높음", "mid": "중간", "low": "낮음"}
 _RISK_ORDER = {"high": 0, "mid": 1, "low": 2}
-EXTERNAL_LABEL = {"llm": "외부 모델", "search": "웹 검색", "url": "URL 읽기"}
+EXTERNAL_LABEL = {"llm": "외부 AI 모델", "search": "웹 검색", "url": "웹 페이지 읽기"}
 # 사전 검사가 남기는 개인정보 종류 이름(대소문자 무시) → 화면 이름. 없는 이름은 그대로 보인다
 PII_LABEL = {"email": "이메일 주소", "phone": "전화번호", "mobile_phone": "휴대전화 번호", "tel": "전화번호",
              "rrn": "주민등록번호", "resident_number": "주민등록번호", "card": "카드 번호", "credit_card": "카드 번호",
              "account": "계좌 번호", "bank_account": "계좌 번호", "passport": "여권 번호", "api_key": "API 키"}
 _COND_TEXT = {
-    "external": {True: "회사 밖으로 나간 호출이 있음", False: "회사 밖으로 나간 호출이 없음(사내 모델만 썼거나 모델을 쓰지 않음)"},
-    "sensitive": {True: "같은 요청에서 민감 값이 확인됨", False: "민감 값이 확인되지 않음"},
+    "external": {True: "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감",
+                 False: "회사 밖으로 나간 내용이 없음(회사 안 AI 모델만 썼거나 AI 를 쓰지 않음)"},
+    "sensitive": {True: "개인정보나 비밀번호 같은 민감한 값이 들어 있었음", False: "민감한 값은 발견되지 않음"},
 }
 
 
@@ -159,7 +160,7 @@ def risk_rules(raw: list[dict]) -> list[RiskRule]:
     for r in raw:
         conds = {k: r.get(k) for k in ("external", "sensitive")}
         parts = [_COND_TEXT[k][v] for k, v in conds.items() if v is not None]
-        rules.append(RiskRule(level=r["level"], label=RISK_LABEL[r["level"]], text=" + ".join(parts) or "모든 요청",
+        rules.append(RiskRule(level=r["level"], label=RISK_LABEL[r["level"]], text=", 그리고 ".join(parts) or "모든 요청",
                               **conds))
     covered = all(any(_matches(x, e, s) for x in rules) for e in (True, False) for s in (True, False))
     if not covered:
@@ -308,7 +309,7 @@ class _Req:
     def row(self) -> RequestRow:
         sens = self.sensitive()
         ext = f"회사 밖 호출 {len(self.external)}건" if self.external else "회사 밖 호출 없음"
-        sens_txt = " + ".join(f"{k} {n}건" for k, n in sens.items()) or "민감 값 없음"
+        sens_txt = " + ".join(f"{k} {n}건" for k, n in sens.items()) or "민감한 값 없음"
         root = self.t.root()
         return RequestRow(
             trace_id=self.t.trace_id, started_us=self.t.start_us, route=route_of(self.t),
@@ -405,7 +406,7 @@ def report(traces: list[Trace], from_us: int, to_us: int, internal_providers: se
             if 0 <= i < len(vals):
                 vals[i] += n
         g, k = key
-        label = (EXTERNAL_LABEL[k] + " 호출" if g == "external" else "사전 검사에서 막힌 요청" if g == "blocked"
+        label = (EXTERNAL_LABEL[k] + " 호출" if g == "external" else "보내기 전 검사에서 막힌 요청" if g == "blocked"
                  else ERASED_LABEL if k == ERASED else pii_label(k))
         series.append(TrendSeries(group=g, key=k, label=label, values=vals, total=sum(n for _, n in now_c.get(key, [])),
                                   prev_total=sum(n for _, n in prev_c.get(key, []))))
@@ -441,12 +442,12 @@ def report(traces: list[Trace], from_us: int, to_us: int, internal_providers: se
     top = [r.trace_id for r in sorted(ext_rows, key=lambda r: (-r.external_chars, -r.started_us))[:10]]
     prev_sum = PrevSummary(requests=len(prev), external_calls=sum(len(q.external) for q in prev),
                            high=sum(q.risk == "high" for q in prev), sensitive=sum(q.sensitive_total for q in prev))
-    internal = ", ".join(sorted(internal_providers)) or "없음"
+    # 화면에 그대로 보이는 문장이라 속성 이름·내부 용어 없이 쓴다
     definitions = {
-        "external": f"회사 밖 호출: 사내 모델 목록({internal})에 없는 모델로 보낸 호출, 웹 검색 도구, URL 읽기 도구. "
-                    "모델 제공자가 기록에 없으면 회사 밖으로 본다.",
-        "sensitive": "민감 값: 추적 기록을 저장하기 전에 Collector 가 지운 값(이메일·전화번호·주민등록번호·비밀 키 모양, "
-                     "속성 app.redacted.count) 또는 사전 검사가 찾은 개인정보(속성 app.precheck.pii.*). 값은 저장하지 않고 건수만 센다.",
+        "external": "회사 밖 호출: 회사 안 AI 모델이 아닌 외부 AI 모델에 보낸 요청, 웹 검색, 웹 페이지 읽기를 셉니다. "
+                    "어느 AI 모델인지 기록이 없으면 회사 밖으로 봅니다.",
+        "sensitive": "민감한 값: 이메일 주소·전화번호·주민등록번호·비밀번호·인증 키처럼 보이는 값입니다. 기록을 저장하기 전에 "
+                     "자동으로 가린 값과, 보내기 전 검사에서 찾은 개인정보를 셉니다. 값 자체는 남기지 않고 개수만 셉니다.",
     }
     return SecurityReport(
         from_us=from_us, to_us=to_us, prev_from_us=prev_from, scanned=len(cur_t), definitions=definitions,

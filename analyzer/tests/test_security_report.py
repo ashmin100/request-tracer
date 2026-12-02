@@ -65,10 +65,10 @@ def test_requests_get_risk_and_reason():
     rows = {x.trace_id: x for x in r.requests}
     assert set(rows) == {A, B, C, D, E}  # 기간 밖(P)은 목록에 없다
     assert {k: v.risk for k, v in rows.items()} == {A: "high", B: "mid", C: "mid", D: "low", E: "low"}
-    assert rows[A].reason == "회사 밖 호출 2건 + 저장 전에 지운 값 3건 + 휴대전화 번호 1건"
-    assert rows[B].reason == "회사 밖 호출 1건 · 민감 값 없음"
-    assert rows[C].reason == "회사 밖 호출 없음 · 저장 전에 지운 값 1건"
-    assert rows[D].reason == "회사 밖 호출 없음 · 민감 값 없음"
+    assert rows[A].reason == "회사 밖 호출 2건 + 기록에서 가린 민감한 값 3건 + 휴대전화 번호 1건"
+    assert rows[B].reason == "회사 밖 호출 1건 · 민감한 값 없음"
+    assert rows[C].reason == "회사 밖 호출 없음 · 기록에서 가린 민감한 값 1건"
+    assert rows[D].reason == "회사 밖 호출 없음 · 민감한 값 없음"
     assert rows[A].route == "POST /api/chat" and rows[A].external_chars == 1230
     assert (rows[A].prechecked, rows[A].precheck_hit, rows[E].blocked, rows[B].prechecked) == (True, True, True, False)
     assert [x.trace_id for x in r.requests][:3] == [A, C, B]  # 높음 먼저, 같은 등급은 최근 것 먼저
@@ -78,8 +78,9 @@ def test_risk_rules_are_generated_from_config_conditions():
     rules = risk_rules([{"level": "high", "external": True, "sensitive": True},
                         {"level": "mid", "external": True}])
     assert [(x.level, x.text) for x in rules] == [
-        ("high", "회사 밖으로 나간 호출이 있음 + 같은 요청에서 민감 값이 확인됨"),
-        ("mid", "회사 밖으로 나간 호출이 있음"),
+        ("high", "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감, "
+                 "그리고 개인정보나 비밀번호 같은 민감한 값이 들어 있었음"),
+        ("mid", "요청 내용 일부가 회사 밖(외부 AI 모델·웹 검색·웹 페이지 읽기)으로 나감"),
         ("low", "위 조건에 맞지 않는 나머지 요청"),  # 빠진 조합은 낮음으로, 그 사실도 문장으로 보인다
     ]
     assert risk_rules([{"level": "low"}])[-1].text == "모든 요청"
@@ -155,7 +156,8 @@ def test_api_report_filters_requests_and_service():
         r = c.get("/api/security/report", params={"from": FROM, "to": TO}).json()
         assert {x["trace_id"] for x in r["requests"]} == {A, B, C, D, E}
         assert r["egress"]["external_calls"] == 3 and r["precheck"]["checks"] == 3
-        assert r["definitions"]["sensitive"] and r["prev"]["requests"] == 1
+        assert r["prev"]["requests"] == 1
+        assert not any(w in v for v in r["definitions"].values() for w in ("app.", "gen_ai", "Collector"))
         assert "demo-spring" in r["services"]
         assert {"from_us": FROM, "to_us": TO, "prev_from_us": FROM - (TO - FROM)}.items() <= r.items()
         prev_call = [x for x in store.calls if x["end_us"] == FROM]
