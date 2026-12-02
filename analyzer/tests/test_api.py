@@ -268,3 +268,11 @@ def test_trace_list_hides_traces_without_incoming_request(store, client):
     ids = [x["trace_id"] for x in client.get("/api/traces", params={"limit": 2}).json()]
     assert "b" * 32 not in ids and "d" * 32 not in ids
     assert ids == ["c" * 32, ERR]  # 루트 없는 요청은 남기고, 뺀 만큼 더 읽어 limit 을 채운다
+
+
+def test_trace_list_hides_cors_preflight(store, client):
+    # 브라우저가 다른 주소의 서버를 부르기 전에 묻는 사전 확인(OPTIONS)은 사용자가 한 요청이 아니다
+    pre = tr(sp("OPTIONS /api/chat-agent/stream", 300, 300.001, service="demo-spring", kind="server",
+                attrs={"http.request.method": "OPTIONS"}), trace_id="f" * 32)
+    store.traces[pre.trace_id] = pre
+    assert "f" * 32 not in [x["trace_id"] for x in client.get("/api/traces").json()]

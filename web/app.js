@@ -443,7 +443,7 @@ async function renderList() {
       <i style="height:${(h - czh).toFixed(1)}%;border-radius:${czh ? '0' : '2px 2px 0 0'}"></i>${czh ? `<i style="height:${czh.toFixed(1)}%;background:var(--red);border-radius:${h - czh > 0.5 ? '0' : '2px 2px 0 0'};order:-1"></i>` : ''}</button>`;
   }).join('');
   el.innerHTML = `
-    <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">빨강 = 원인 규칙에 걸린 요청 · 막대를 누르면 그 구간만</span></div>
+    <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">막대 하나는 응답 시간이 비슷한 요청 묶음입니다 &nbsp;<i class="sw" style="background:var(--red)"></i>느려진 원인을 찾은 요청 &nbsp;막대를 누르면 그 응답 시간대 요청만 아래 목록에 남습니다</span></div>
     <div class="hist" id="hist">${hist}</div>
     <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
     <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
@@ -663,7 +663,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
         <div class="thead"><span>구간</span><span>타임라인</span><span style="text-align:right">시간</span></div>
         <div id="rows"></div>
         <div class="vl">
-          <div class="vlh"><b>같은 시각 모델 서버 ${metricBadge(metrics)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기 &nbsp;음영 = 이 요청</span></div>
+          <div class="vlh"><b>같은 시각 모델 서버 ${metricBadge(metrics)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>모델 서버가 처리 중인 요청 수 &nbsp;<i class="sw" style="background:var(--amber)"></i>차례를 기다리는 요청 수 &nbsp;옅게 칠한 칸은 이 요청이 진행된 시간</span></div>
           <div class="fig" id="vfig"></div>
         </div>
       </div>
@@ -1266,7 +1266,7 @@ ROUTES.map = async (r, token) => {
   const nodes = asList(d && d.nodes), edges = asList(d && d.edges);
   if (!nodes.length) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
   view.innerHTML = `<div class="pad">
-    <div class="vlh"><b>서비스 지도</b><span class="mute">원 둘레 빨강 = 원인에 걸린 요청 비율 · 선 위 = 평균 지연 · 원을 누르면 그 서비스의 요청 목록</span></div>
+    <div class="vlh"><b>서비스 지도</b><span class="mute">원 둘레의 빨간 부분은 그 서비스 요청 중 느려진 원인을 찾은 비율, 선 위 숫자는 평균 응답 시간입니다. 원을 누르면 그 서비스의 요청 목록으로 갑니다</span></div>
     <div class="map" id="map"></div></div>`;
   const mp = $('map');
   // 들어오는 선이 없는 곳에서 시작해 가장 긴 경로 깊이로 열을 나눈다

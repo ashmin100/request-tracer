@@ -441,6 +441,11 @@ FromQ = Annotated[int | None, Query(alias="from", description="epoch 마이크�
 ToQ = Annotated[int | None, Query(description="epoch 마이크로초")]
 
 
+def _is_user_request(s: Span) -> bool:
+    """들어온 요청(server 구간) 중 브라우저의 CORS 사전 확인(OPTIONS)은 빼고 센다."""
+    return s.kind == "server" and text(s, "http.request.method") != "OPTIONS" and not s.name.startswith("OPTIONS ")
+
+
 def build_router() -> APIRouter:
     r = APIRouter()
 
@@ -469,8 +474,8 @@ def build_router() -> APIRouter:
                                       # 시간 순도 요청 아닌 추적을 빼고 limit 을 채우도록 더 읽는다
                                       limit=SORT_SCAN_LIMIT if sort == "tokens" else limit * 3)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
-        # 서버 기동 때 DB 만들기, 브라우저 페이지 로드처럼 들어온 요청이 없는 추적은 목록에서 뺀다
-        traces = [t for t in traces if t.in_progress or t.incomplete or any(s.kind == "server" for s in t.spans)]
+        # 서버 기동 때 DB 만들기, 브라우저 페이지 로드, CORS 사전 확인(OPTIONS)처럼 사용자가 보낸 요청이 없는 추적은 목록에서 뺀다
+        traces = [t for t in traces if t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans)]
         if sort == "time":
             traces = traces[:limit]
         if q:
