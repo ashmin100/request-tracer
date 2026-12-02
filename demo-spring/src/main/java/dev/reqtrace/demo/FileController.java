@@ -27,13 +27,19 @@ public class FileController {
 
     private final Path root;
 
+    private final DemoSettings settings;
+
     public FileController(DemoSettings settings) {
+        this.settings = settings;
         this.root = Path.of(settings.filesDir()).toAbsolutePath().normalize();
     }
 
-    /** 시연 브라우저의 첨부 선택 목록. */
+    /** 시연 브라우저의 첨부 선택 목록. 실제 파일 서버 첨부(DEMO_REAL_FILES)가 있으면 그것만 보인다. */
     @GetMapping("/api/demo-files")
     public List<String> list() throws IOException {
+        if (!settings.realFiles().isEmpty()) {
+            return List.copyOf(settings.realFiles().keySet());
+        }
         try (Stream<Path> files = Files.list(root)) {
             return files.filter(Files::isRegularFile)
                     .map(p -> p.getFileName().toString())

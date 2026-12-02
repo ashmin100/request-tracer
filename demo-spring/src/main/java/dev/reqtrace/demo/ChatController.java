@@ -118,7 +118,8 @@ public class ChatController {
         putIfSet(body, "es_password", settings.esPassword());
         putIfSet(body, "file_server_token", settings.fileServerToken());
         if (input.attachment() != null && !input.attachment().isBlank()) {
-            body.put("file_id", List.of(input.attachment()));
+            String attachment = input.attachment();
+            body.put("file_id", List.of(settings.realFiles().getOrDefault(attachment, attachment)));
         }
         return body;
     }

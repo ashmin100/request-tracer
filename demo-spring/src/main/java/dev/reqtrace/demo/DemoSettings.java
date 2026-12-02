@@ -74,4 +74,16 @@ public class DemoSettings {
     public String filesDir() {
         return env("DEMO_FILES_DIR", "../demo-files");
     }
+
+    /** 실제 파일 서버에 있는 첨부. DEMO_REAL_FILES="표시 이름=file_id,표시 이름=file_id" */
+    public java.util.Map<String, String> realFiles() {
+        java.util.Map<String, String> files = new java.util.LinkedHashMap<>();
+        for (String pair : env("DEMO_REAL_FILES", "").split(",")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) {
+                files.put(pair.substring(0, eq).trim(), pair.substring(eq + 1).trim());
+            }
+        }
+        return files;
+    }
 }
