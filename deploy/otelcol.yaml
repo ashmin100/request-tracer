@@ -1,0 +1,64 @@
+# OpenTelemetry Collector (otelcol-contrib 0.166.0) 시연용 설정
+# 서버·브라우저 → 이 Collector(4317/4318) → 원문 속성 삭제·민감 값 가림 → Jaeger(14317)
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+        cors:
+          allowed_origins:
+            - http://127.0.0.1:8103
+            - http://localhost:8103
+
+processors:
+  # 민감 값 가리기. 문자열 속성 값(span·이벤트)과 span 상태 메시지가 대상이다.
+  # 바꾼 자리마다 "[REDACTED]" 하나가 남으므로, 바꾸기 전후 "[REDACTED]" 개수 차이를
+  # span 속성 app.redacted.count 에 더한다(가린 것이 없으면 속성을 만들지 않는다).
+  # 정규식은 OTTL 문자열 안이라 역슬래시를 두 번 쓴다.
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: spanevent   # exception.message 같은 이벤트 속성
+        statements:
+          - 'set(spanevent.cache["before"], Len(Split(Concat(Values(spanevent.attributes), "\n"), "[REDACTED]")))'
+          - 'replace_all_patterns(spanevent.attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED]")'  # 이메일
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?:\\+82[ .-]?|\\b0)1[016789][ .-]?\\d{3,4}[ .-]?\\d{4}\\b", "[REDACTED]")'  # 휴대전화
+          - 'replace_all_patterns(spanevent.attributes, "value", "\\b\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])-[1-4]\\d{6}\\b", "[REDACTED]")'  # 주민등록번호
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?i)(?:\\b(?:sk|pk|rk|tvly|ghp|gho|ghs|glpat|xox[abpr])[-_][A-Za-z0-9_-]{16,}|\\bAKIA[0-9A-Z]{16}\\b|\\bAIza[0-9A-Za-z_-]{35}|\\bbearer\\s+[A-Za-z0-9._~+/=-]{16,}|\\b(?:api[_-]?key|secret|password|passwd)\\s*[=:]\\s*[^\\s,;&]+)", "[REDACTED]")'  # API 키
+          - 'set(spanevent.cache["n"], Len(Split(Concat(Values(spanevent.attributes), "\n"), "[REDACTED]")) - spanevent.cache["before"])'
+          - 'set(span.attributes["app.redacted.count"], 0) where spanevent.cache["n"] > 0 and span.attributes["app.redacted.count"] == nil'
+          - 'set(span.attributes["app.redacted.count"], span.attributes["app.redacted.count"] + spanevent.cache["n"]) where spanevent.cache["n"] > 0'
+      - context: span
+        statements:
+          - 'delete_key(span.attributes, "app.prompt.preview")'  # 프롬프트 앞부분은 저장소에 남기지 않는다
+          - 'set(span.cache["before"], Len(Split(Concat([Concat(Values(span.attributes), "\n"), span.status.message], "\n"), "[REDACTED]")))'
+          - 'replace_all_patterns(span.attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED]")'  # 이메일
+          - 'replace_all_patterns(span.attributes, "value", "(?:\\+82[ .-]?|\\b0)1[016789][ .-]?\\d{3,4}[ .-]?\\d{4}\\b", "[REDACTED]")'  # 휴대전화
+          - 'replace_all_patterns(span.attributes, "value", "\\b\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])-[1-4]\\d{6}\\b", "[REDACTED]")'  # 주민등록번호
+          - 'replace_all_patterns(span.attributes, "value", "(?i)(?:\\b(?:sk|pk|rk|tvly|ghp|gho|ghs|glpat|xox[abpr])[-_][A-Za-z0-9_-]{16,}|\\bAKIA[0-9A-Z]{16}\\b|\\bAIza[0-9A-Za-z_-]{35}|\\bbearer\\s+[A-Za-z0-9._~+/=-]{16,}|\\b(?:api[_-]?key|secret|password|passwd)\\s*[=:]\\s*[^\\s,;&]+)", "[REDACTED]")'  # API 키
+          - 'replace_pattern(span.status.message, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED]")'  # 이메일
+          - 'replace_pattern(span.status.message, "(?:\\+82[ .-]?|\\b0)1[016789][ .-]?\\d{3,4}[ .-]?\\d{4}\\b", "[REDACTED]")'  # 휴대전화
+          - 'replace_pattern(span.status.message, "\\b\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])-[1-4]\\d{6}\\b", "[REDACTED]")'  # 주민등록번호
+          - 'replace_pattern(span.status.message, "(?i)(?:\\b(?:sk|pk|rk|tvly|ghp|gho|ghs|glpat|xox[abpr])[-_][A-Za-z0-9_-]{16,}|\\bAKIA[0-9A-Z]{16}\\b|\\bAIza[0-9A-Za-z_-]{35}|\\bbearer\\s+[A-Za-z0-9._~+/=-]{16,}|\\b(?:api[_-]?key|secret|password|passwd)\\s*[=:]\\s*[^\\s,;&]+)", "[REDACTED]")'  # API 키
+          - 'set(span.cache["n"], Len(Split(Concat([Concat(Values(span.attributes), "\n"), span.status.message], "\n"), "[REDACTED]")) - span.cache["before"])'
+          - 'set(span.attributes["app.redacted.count"], 0) where span.cache["n"] > 0 and span.attributes["app.redacted.count"] == nil'
+          - 'set(span.attributes["app.redacted.count"], span.attributes["app.redacted.count"] + span.cache["n"]) where span.cache["n"] > 0'
+  batch: {}
+
+exporters:
+  otlp_grpc/jaeger:
+    endpoint: 127.0.0.1:14317
+    tls:
+      insecure: true
+
+service:
+  telemetry:
+    metrics:
+      level: none   # 기본 8888 내부 지표 포트를 쓰지 않는다
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/redact, batch]
+      exporters: [otlp_grpc/jaeger]
