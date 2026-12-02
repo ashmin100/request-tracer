@@ -34,3 +34,9 @@ def test_without_size_only_absolute_rule():
     assert only(run_rules(tr(*base_spans(30), parse(1, 7)), Baseline({}), []), "R4") == []
     [c] = only(run_rules(tr(*base_spans(30), parse(1, 13)), Baseline({}), []), "R4")
     assert c.message == "파싱 12.00초 (pptx)"
+
+
+def test_image_extract_is_not_parse():
+    t = tr(*base_spans(30), sp("image.extract", 1, 20, parent="run",
+                               attrs={"app.file.ext": "png", "app.file.bytes": 30 * MB}))
+    assert only(run_rules(t, Baseline({}), []), "R4") == []

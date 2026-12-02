@@ -246,3 +246,10 @@ def test_web_dir_default_points_to_repo_web():
     from main import DEFAULT_WEB_DIR
 
     assert DEFAULT_WEB_DIR == Path(__file__).resolve().parents[2] / "web"
+
+
+def test_kind_group_image_extract():
+    from tracer.api import kind_group
+
+    assert kind_group(sp("image.extract", 0, 1)) == "image"
+    assert kind_group(sp("parse pptx", 0, 1)) == "parse"

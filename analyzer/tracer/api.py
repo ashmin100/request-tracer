@@ -110,7 +110,7 @@ class TraceSummary(BaseModel):
 class SpanView(Span):
     depth: int
     offset_ms: float
-    kind_group: str  # http | llm | tool | es | parse | hold | agent | db | other
+    kind_group: str  # http | llm | tool | es | parse | image | hold | agent | db | other
     layer: str | None
     ttft_ms: float | None
     tokens_in: int | None
@@ -184,6 +184,8 @@ def kind_group(s: Span) -> str:
         return "es"
     if is_parse(s):
         return "parse"
+    if s.name == "image.extract":  # 이미지 내용 추출
+        return "image"
     if s.name == "stream.hold":
         return "hold"
     if s.name.startswith("agent."):
