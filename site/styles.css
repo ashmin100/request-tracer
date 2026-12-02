@@ -34,8 +34,8 @@ button{font:inherit;color:inherit}
 /* 틀: 왼쪽 메뉴 + 본문 */
 .app{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
 .nav{background:var(--side);color:var(--sideink);padding:14px 10px;display:flex;flex-direction:column;gap:2px;font-size:14px;position:sticky;top:0;height:100vh}
-.logo{font:800 16px var(--disp);color:#fff;padding:4px 10px 14px;display:flex;gap:8px;align-items:center;text-decoration:none}
-.logo i{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--blue),var(--green));display:block}
+.logo{font:800 22px/1 "Orbitron","Figtree",system-ui,sans-serif;letter-spacing:.06em;color:#fff;padding:6px 10px 18px;display:flex;gap:10px;align-items:center;text-decoration:none}
+.logo .logomark{width:40px;height:38px;flex:none}
 .nav a.tab{color:inherit;text-decoration:none;padding:9px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:8px}
 .nav a.tab:hover{background:rgba(255,255,255,.07)}
 .nav a.tab[aria-current=page]{background:rgba(255,255,255,.13);color:#fff;font-weight:600}
@@ -89,7 +89,7 @@ button{font:inherit;color:inherit}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn:disabled{opacity:.45;cursor:default}
 .loading{padding:40px 16px;text-align:center;color:var(--mute);font-size:14px}
-.loading::before{content:"";display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;margin-right:8px;vertical-align:-1px;animation:spin .8s linear infinite}
+/* 원형 로딩은 쓰지 않는다(스켈레톤으로 대신) */
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* 요청 한 건 */
@@ -261,8 +261,8 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv{font-size:13px;color:var(--mute);white-space:nowrap}
 .kv b{color:var(--ink);font:600 14px var(--mono);margin-left:4px}
 .tid{font:12px var(--mono);color:var(--mute);overflow-wrap:anywhere}
-.mini{position:relative;height:30px;margin:10px 16px 2px;background:var(--panel);border-radius:6px;overflow:hidden}
-.mini i{position:absolute;height:3px;border-radius:2px}
+.mini{position:relative;height:46px;margin:10px 16px 2px;background:var(--panel);border-radius:6px;overflow:hidden}
+.mini i{position:absolute;height:4px;border-radius:2px}
 .mini s{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--red) 14%,transparent);border-left:1px solid var(--red);border-right:1px solid var(--red);text-decoration:none}
 .ticks{display:flex;justify-content:space-between;margin:0 16px 6px;font:12px var(--mono);color:var(--mute)}
 .body{display:grid;grid-template-columns:minmax(0,1fr) 380px;flex:1;border-top:1px solid var(--line)}
@@ -437,3 +437,99 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .devd{border-top:1px solid var(--line);padding-top:8px}
 .devd summary{cursor:pointer;font-size:13px;color:var(--mute)}
 .devd[open] summary{margin-bottom:6px}
+
+/* 데이터 보안 */
+.kpis.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi small.n{color:var(--mute)}
+.sec .secblock{margin-top:24px}
+.sec .sech{margin-bottom:8px}.sec .sech>b{font-size:15px}
+.secmain{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+.secfun .vlh{margin-bottom:8px}
+.fun{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:270px minmax(0,1fr) 150px;gap:12px;align-items:center;width:100%;padding:7px 8px;border-radius:8px;border:1px solid transparent}
+.fun:hover{background:var(--bg)}
+.fun.on{background:var(--sel);border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
+.fun:focus-visible{outline:2px solid var(--blue)}
+.fun.sub .fl{padding-left:16px}
+.fun .fl,.fun .fn{display:flex;flex-direction:column;line-height:1.35}
+.fun .fl b{font-size:14px}
+.fun .fn{text-align:right}
+.fun .fb{height:14px;background:color-mix(in srgb,var(--slate) 14%,transparent);border-radius:4px;overflow:hidden}
+.fun .fb i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.secrules ol{margin:0 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.secrules li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;align-items:start;font-size:14px}
+.secrules li>span:first-child{text-align:center}
+.secrules p{font-size:12.5px;margin:6px 0 0}
+.seclist tbody tr{cursor:pointer}
+.seclist tbody tr:hover{background:var(--panel)}
+.seclist td{vertical-align:top}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.trend .tt{display:flex;gap:10px;align-items:baseline;margin:4px 0 6px}
+.trend .tt b{font:800 22px/1.1 var(--disp)}
+.trend .fig{height:130px}
+.trend svg{display:block;font:11px var(--mono);fill:var(--mute)}
+.leg{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-top:8px}
+.leg .sw{width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.iobar{display:flex;gap:2px;height:16px;border-radius:4px;overflow:hidden;margin:4px 0 6px}
+.iobar i{display:block;min-width:3px}
+.lnk{all:unset;cursor:pointer;color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.lnk:focus-visible{outline:2px solid var(--blue)}
+tr.in td{color:var(--mute)}
+.toprow{display:grid;grid-template-columns:22px minmax(0,1fr) 120px 72px 78px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;font-size:13px}
+.toprow:hover{background:var(--panel)}
+.toprow .tg{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toprow .tb{height:8px;background:color-mix(in srgb,var(--slate) 14%,transparent);border-radius:3px;overflow:hidden}
+.toprow .tb i{display:block;height:100%;background:var(--blue)}
+
+/* 스킬 점검 예시 버튼 */
+.skex{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.sec th.num{font-family:inherit;font-size:12px;white-space:normal;vertical-align:bottom}
+.sec th{vertical-align:bottom}
+.sec td.kind{white-space:nowrap}
+.kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 스킬 점검 결과: 찾은 항목이 많으면 칸 안에서 스크롤 */
+.skscroll{max-height:min(60vh,640px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.skauto{max-height:320px;overflow-y:auto}
+#skList{max-height:min(70vh,760px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.seclist td .mute{font-family:"Noto Sans KR","Figtree",system-ui,sans-serif}
+
+/* 스켈레톤 로딩: 연한 회색 판 위로 밝은 띠가 왼쪽에서 오른쪽으로 지나간다 */
+.loading.skel{padding:16px 0;text-align:left;display:flex;flex-direction:column;gap:12px;--skb:color-mix(in srgb,var(--ink) 7%,var(--bg));--skh:color-mix(in srgb,var(--ink) 2%,var(--bg))}
+.loading.skel::before{display:none}
+.skel .cap{font-size:13px;color:var(--mute)}
+.skel i{display:block;height:14px;border-radius:6px;background:linear-gradient(90deg,var(--skb) 0%,var(--skb) 35%,var(--skh) 50%,var(--skb) 65%,var(--skb) 100%);background-size:300% 100%;animation:shimmer 1.6s ease-in-out infinite}
+.skel .srow{display:flex;gap:12px}
+.skel .srow .blk{flex:1;height:64px;border-radius:10px}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.skel i{animation:none}}
+/* 스킬 점검: 두 칸이 화면 높이를 똑같이 채우고, 각 칸 안에서 스크롤(왼쪽은 결과 전체, 오른쪽은 추천 목록) */
+.skl2{height:calc(100vh - 48px);align-items:stretch}
+.skl2>.skc,.skl2>.skr{min-height:0}
+.skl2 #skResult{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.skl2 .skscroll{max-height:none;overflow:visible}
+.skl2 #skList{flex:1;min-height:0;max-height:none}
+.skl2 #skResult>*{flex-shrink:0}
+/* 토큰 구성 상자를 낮게: 두 막대를 한 줄에 나란히, 막대 두께 8px */
+.tcomp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;padding:8px 14px;margin:8px 16px 4px}
+.tcomp .tch{grid-column:1/-1;margin-bottom:0;font-size:13px}
+.tcomp .tcr{grid-template-columns:78px 1fr;row-gap:3px;margin:6px 0 2px}
+.tcomp .tct{font-size:12px}
+.tcomp .tcb{height:8px;border-radius:4px;gap:1px}
+.tcomp .tcl{font-size:12px;gap:2px 12px}
+/* 마우스를 올리면 뜨는 설명 상자(tooltip.js) */
+.ttip{position:fixed;z-index:1000;max-width:360px;padding:8px 10px;border-radius:8px;background:#151a22;color:#e9edf2;font-size:12.5px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none;white-space:normal;overflow-wrap:anywhere}
+.ttip .tr{display:grid;grid-template-columns:auto 1fr;gap:0 12px}
+.ttip .tr span{color:#a3adba}
+.ttip .tr b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+:root[data-theme=dark] .ttip{background:#e9edf2;color:#151a22}
+:root[data-theme=dark] .ttip .tr span{color:#566070}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ttip{background:#e9edf2;color:#151a22}:root:not([data-theme=light]) .ttip .tr span{color:#566070}}
+/* 질문·답 줄의 펼치기·복사: 작은 버튼 모양 */
+.qa .lnk{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mute);font-size:12px;line-height:18px;text-decoration:none;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.qa .lnk:hover{background:var(--panel);color:var(--ink);border-color:color-mix(in srgb,var(--ink) 22%,var(--line));text-decoration:none}
+.qa .lnk[data-copy]::before{content:"";width:7px;height:8px;border:1.2px solid currentColor;border-radius:1.5px;box-shadow:2.5px -2.5px 0 -1.2px var(--bg),2.5px -2.5px 0 0 currentColor;margin:3px 3px 0 0}
+.qa .lnk[data-act=qa]::before{content:"▾";font-size:11px}
+.qa .qar.open .lnk[data-act=qa]::before{content:"▴"}
+.qa .qar{align-items:start}
+.qa .qar .qal{line-height:24px}.qa .qar .qat{line-height:24px}
+.qa .qar.open .qat{max-height:min(40vh,360px);overflow-y:auto;overscroll-behavior:contain;line-height:1.6;padding:2px 0}

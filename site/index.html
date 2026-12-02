@@ -6,9 +6,10 @@
 <title>Tracer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="map.css">
 <link rel="stylesheet" href="tour.css">
 <style>
 .demo-banner{display:flex;align-items:center;gap:14px;height:36px;box-sizing:border-box;padding:0 16px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:13px;position:sticky;top:0;z-index:30}
@@ -33,17 +34,17 @@
 <div class="demo-note" id="demoNote" role="status" hidden></div>
 <div class="app">
   <nav class="nav" aria-label="화면">
-    <a class="logo" href="#/traces"><i></i>Tracer</a>
+    <a class="logo" href="#/traces" aria-label="Tracer 요청 목록으로"><svg class="logomark" viewBox="0 0 32 30" aria-hidden="true"><defs><linearGradient id="lgLens" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M1.5 12.5h4.5l1.8 6.5 3.4 2.6" fill="none" stroke="#9aa4b2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="15" r="11.5" fill="#0e3a3f" stroke="url(#lgLens)" stroke-width="2.6"/><circle cx="19" cy="15" r="6.4" fill="none" stroke="#5eead4" stroke-width="1.4" stroke-dasharray="2.6 2"/><path d="M19 5.6v3M19 21.4v3M9.6 15h3M25.4 15h3" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/><circle cx="22" cy="12" r="1.9" fill="#fde047"/></svg><span>Tracer</span></a>
     <div class="navh">요청</div>
     <a class="tab" data-v="traces" href="#/traces">요청 목록 <small id="navCount"></small></a>
-    <a class="tab" data-v="trace" id="navTrace" href="#/traces">요청 한 건</a>
+    <a class="tab" data-v="trace" id="navTrace" href="#/traces" hidden>요청 한 건</a>
     <a class="tab" data-v="threads" href="#/threads">대화</a>
     <div class="navh">문제</div>
     <a class="tab" data-v="errors" href="#/errors">오류 <small id="navErr"></small></a>
     <a class="tab" data-v="security" href="#/security">데이터 보안</a>
     <div class="navh">흐름</div>
     <a class="tab" data-v="map" href="#/map">서비스 지도</a>
-    <a class="tab" data-v="compare" href="#/compare">회차 비교</a>
+    <a class="tab" data-v="compare" href="#/compare">여러 요청 비교</a>
     <a class="tab" data-v="overview" href="#/overview">현황</a>
     <div class="navh">도구</div>
     <a class="tab" data-v="skills" href="#/skills">스킬 점검</a>
@@ -53,18 +54,18 @@
     <div class="crumb">
       <span id="crumb"></span>
       <form class="search" id="searchForm" role="search">
-        <input id="searchBox" type="search" placeholder="trace id 로 열기 · 이름 검색" aria-label="trace id 또는 이름 검색">
+        <input id="searchBox" type="search" placeholder="질문 내용이나 요청 번호로 찾기" aria-label="질문 내용이나 요청 번호로 찾기">
       </form>
     </div>
     <div class="bbar">
       <span class="blwrap">
-        <button type="button" class="blbtn" id="blBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="blPop" title="평소 기준: 원인 규칙과 평소 값을 계산할 때 비교하는 기록"><span id="blBtnText"></span> <span aria-hidden="true">▾</span></button>
-        <div class="blpop" id="blPop" role="dialog" aria-label="평소 기준 설정" hidden>
-          <div class="blrow"><span class="bl">기간</span><div><span class="seg" id="blWin"></span>
+        <button type="button" class="blbtn" id="blBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="blPop" title="느린지 판단할 때 이번 요청을 어떤 과거 기록과 비교할지 고릅니다"><span id="blBtnText"></span> <span aria-hidden="true">▾</span></button>
+        <div class="blpop" id="blPop" role="dialog" aria-label="비교 기준 설정" hidden>
+          <div class="blrow"><span class="bl">얼마 동안의 기록과</span><div><span class="seg" id="blWin"></span>
             <div id="blRange" hidden><input type="datetime-local" id="blFrom" aria-label="평소 기준 시작"> ~ <input type="datetime-local" id="blTo" aria-label="평소 기준 끝"> <span class="warn" id="blRangeMsg"></span></div></div></div>
-          <div class="blrow"><span class="bl">비교 묶음</span><span class="grp" id="blGroups"></span></div>
-          <div class="blrow"><span class="bl">읽는 추적 수</span><span class="seg segm" id="blMax"></span></div>
-          <p class="mute">원인 규칙과 평소 값은 이 기간에 같은 묶음으로 기록된 요청과 비교한다. 바꾸면 바로 다시 조회한다.</p>
+          <div class="blrow"><span class="bl">무엇끼리 비교할까</span><span class="grp" id="blGroups"></span></div>
+          <div class="blrow"><span class="bl">최대 몇 건까지 볼까</span><span class="seg segm" id="blMax"></span></div>
+          <p class="mute">각 단계가 이 기간에 보통 얼마나 걸렸는지와 비교해 느린 이유를 찾습니다. 바꾸면 바로 다시 계산합니다.</p>
         </div>
       </span>
       <span class="actual" id="blActual"></span>
@@ -72,8 +73,10 @@
     <section class="view" id="view" aria-live="polite"></section>
   </div>
 </div>
+<script src="tooltip.js"></script>
 <script src="static-api.js"></script>
 <script src="app.js"></script>
 <script src="tour.js"></script>
+<script src="map.js"></script>
 </body>
 </html>

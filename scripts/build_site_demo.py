@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """운영 화면 정적 데모(site/)를 만든다. Vercel 은 site/ 를 루트로 올리므로 site/index.html 이 첫 화면이다.
 
-화면은 web/ 의 index.html·app.js·styles.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
+화면은 web/ 의 index.html·app.js·styles.css·tooltip.js·map.js·map.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
 site/ 에서 손으로 관리하는 static-api.js·tour.js·tour.css 를 끼운다(빌드가 덮어쓰지 않는다).
 static-api.js 가 /api/* 호출을 data/*.json 으로 돌려주고, tour.js 가 단계별 안내(튜토리얼)를 띄운다.
 data/ 는 실행할 때 분석 API 에서 새로 떠서 통째로 바꾼다. 다시 실행하면 그 시점의 최신 기록으로 갱신된다.
@@ -316,6 +316,7 @@ def main() -> int:
     fixed = {  # 화면이 기간 없이 부르는 것은 같은 기간으로 떠 둔다
         "/api/overview": ("overview.json", win), "/api/errors": ("errors.json", win),
         "/api/security/egress": ("security-egress.json", win), "/api/security/precheck": ("security-precheck.json", win),
+        "/api/security/report": ("security-report.json", win),
         "/api/threads": ("threads.json", win), "/api/service-map": ("service-map.json", win),
         "/api/metrics/llm": ("metrics-llm.json", win), "/api/stats/spans": ("stats-spans.json", {}),
         "/api/logs/sources": ("logs-sources.json", None), "/api/skills/recommend": ("skills-recommend.json", None),
@@ -429,7 +430,7 @@ def main() -> int:
         return 1
     (tmp / "index.html.new").unlink()
     (OUT / "index.html").write_text(index, encoding="utf-8")
-    for f in ("app.js", "styles.css"):
+    for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css"):
         shutil.copyfile(WEB / f, OUT / f)
     shutil.rmtree(OUT / "data", ignore_errors=True)
     tmp.rename(OUT / "data")
