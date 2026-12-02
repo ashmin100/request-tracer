@@ -210,6 +210,21 @@ def test_static_web_served(client):
     assert r.status_code == 200 and "요청 추적기" in r.text
 
 
+def test_partial_jaeger_result_is_marked_and_not_cached_as_baseline(tmp_path):
+    store = FakeStore([slow_trace(), error_trace()])
+    store.status = "partial"
+    with TestClient(create_app(store=store, web_dir=tmp_path / "none")) as c:
+        r = c.get("/api/traces")
+        assert r.status_code == 200 and r.headers["x-jaeger-status"] == "partial"
+        c.get("/api/traces")
+        baseline_calls = [x for x in store.calls if x["limit"] == 300]
+        assert len(baseline_calls) == 2  # 부분 결과는 평소 값 캐시에 넣지 않는다
+        store.status = "ok"
+        c.get("/api/traces")
+        c.get("/api/traces")
+        assert len([x for x in store.calls if x["limit"] == 300]) == 3
+
+
 def test_jaeger_down_gives_empty_not_500(tmp_path):
     down = FakeStore([slow_trace()], up=False)
     with TestClient(create_app(store=down, web_dir=tmp_path / "none")) as c:

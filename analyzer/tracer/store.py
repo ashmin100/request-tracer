@@ -142,6 +142,8 @@ class JaegerTraceStore:
         self.base_url = (base_url or os.getenv("JAEGER_QUERY_URL", "http://127.0.0.1:16686")).rstrip("/")
         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=timeout, transport=transport)
         self.last_ok: bool | None = None  # 마지막 호출이 Jaeger 에 닿았는지(화면의 "수집 중" 표시용)
+        # ok | partial(서비스별 조회 중 일부만 실패) | down. 마지막 조회 기준
+        self.status: str | None = None
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -151,14 +153,17 @@ class JaegerTraceStore:
             resp = await self._client.get(path, params=params)
             if resp.status_code == 404:  # v3 는 결과가 없을 때도 404 를 준다
                 self.last_ok = True
+                self.status = "ok"
                 return None
             resp.raise_for_status()
             body = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             self.last_ok = False
+            self.status = "down"
             log.warning("Jaeger 조회 실패 %s%s: %s", self.base_url, path, exc)
             return None
         self.last_ok = True
+        self.status = "ok"
         return body if isinstance(body, dict) else None
 
     async def services(self) -> list[str]:
@@ -191,11 +196,19 @@ class JaegerTraceStore:
         # 서비스 없이 한 번에 찾으면 Jaeger 가 자기 조회 요청으로 남긴 trace(service=jaeger)가
         # 개수 제한을 다 채운다. 그래서 서비스마다 따로 찾아 trace_id 로 합친다
         found: dict[str, Trace] = {}
-        for svc in [service] if service else await self.services():
+        services = [service] if service else await self.services()
+        failed = 0
+        for svc in services:
             body = await self._get_json("/api/v3/traces", {**params, "query.service_name": svc})
+            failed += self.last_ok is False
             for t in parse_otlp_traces(body):
                 if len(t.spans) > len(found[t.trace_id].spans if t.trace_id in found else []):
                     found[t.trace_id] = t
+        # 뒤 조회가 성공해도 앞 실패를 덮지 않는다: 하나라도 실패하면 부분 결과다
+        if services and failed == len(services):
+            self.last_ok, self.status = False, "down"
+        elif failed:
+            self.last_ok, self.status = True, "partial"
         traces = list(found.values())
         if error_only:
             traces = [t for t in traces if any(s.error for s in t.spans)]

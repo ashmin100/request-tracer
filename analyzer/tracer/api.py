@@ -231,6 +231,8 @@ class Analyzer:
 
     @property
     def jaeger(self) -> str:
+        if getattr(self.store, "status", None) == "partial":
+            return "partial"
         return "ok" if self.jaeger_ok else "down"
 
     @property
@@ -255,7 +257,8 @@ class Analyzer:
         traces = [t for t in traces if start <= t.start_us <= end]
         b = Baseline.from_traces(traces, self.config, from_us=start, to_us=end, max_traces=max_traces)
         self._baselines = {k: v for k, v in self._baselines.items() if now - v[0] < BASELINE_TTL_S}
-        self._baselines[cache_key] = (now, b)
+        if self.jaeger == "ok":  # 부분 결과·장애 중 결과로 만든 평소 값은 캐시하지 않는다
+            self._baselines[cache_key] = (now, b)
         return b.with_group(p.group)
 
     def metrics_for(self, traces: list[Trace], start_us: int, end_us: int) -> list[MetricPoint]:
@@ -309,12 +312,13 @@ def build_router() -> APIRouter:
         traces = await a.store.search(service=service, start_us=start, end_us=end,
                                       min_duration_us=int(min_ms * 1000) if min_ms else None,
                                       error_only=error, limit=limit)
+        status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         if q:
             ids = ("app.chatroom.id", "app.request.id")
             traces = [t for t in traces if t.trace_id.startswith(q)
                       or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
         causes = await a.causes_for(traces, bp)
-        response.headers["X-Jaeger-Status"] = a.jaeger
+        response.headers["X-Jaeger-Status"] = status
         rows = []
         for t in traces:
             root = t.root()

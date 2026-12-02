@@ -171,3 +171,29 @@ async def test_jaeger_down_returns_empty_and_logs_warning(caplog):
 async def test_jaeger_bad_json_or_500_returns_empty():
     assert await _store(lambda r: httpx.Response(200, text="<html>")).search(service="x") == []
     assert await _store(lambda r: httpx.Response(500, text="boom")).get("x") is None
+
+
+async def test_partial_failure_marks_partial_status():
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v3/services":
+            return httpx.Response(200, json={"services": ["a", "b", "c"]})
+        if req.url.params["query.service_name"] == "b":
+            raise httpx.ConnectError("b 조회 실패")
+        return httpx.Response(200, json=load("jaeger_v3_search.json"))
+
+    store = _store(handler)
+    ts = await store.search()
+    assert len(ts) == 4  # a·c 결과는 준다
+    assert store.status == "partial" and store.last_ok is True
+    assert await store.services() == ["a", "b", "c"] and store.status == "ok"
+
+
+async def test_all_failed_is_down():
+    def handler(req):
+        if req.url.path == "/api/v3/services":
+            return httpx.Response(200, json={"services": ["a", "b"]})
+        raise httpx.ConnectError("x")
+
+    store = _store(handler)
+    assert await store.search() == []
+    assert store.status == "down" and store.last_ok is False
