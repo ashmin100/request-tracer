@@ -23,7 +23,7 @@ rules:
   R8: {severity: high, min_failures: 2, min_ratio: 0.3}
   R9: {severity: high, words: [context length, context_length, maximum context, context window]}
   R10: {severity: mid, ratio: 5.0}
-  C1: {severity: mid, abs_ms: 500, ratio: 5.0}
+  C1: {severity: mid, abs_ms: 500, ratio: 5.0, min_ms: 100}  # 평소 대비 판정은 100ms 이상만
   C2: {severity: low, ratio: 0.5, min_ms: 300}
   C3: {severity: low, ratio: 3.0, min_ms: 200}
   C4: {severity: high, min_chain: 2}
