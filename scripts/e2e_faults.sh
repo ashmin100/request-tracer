@@ -12,6 +12,8 @@ OUT="${OUT:-log/e2e}"
 mkdir -p "$OUT"
 
 ATTACH="${ATTACH:-$(curl -s "$SPRING/api/demo-files" | python3 -c 'import json,sys;l=json.load(sys.stdin);print(l[0] if l else "")')}"
+# 채팅 경로(/api/chat-agent/stream)는 로그인 토큰이 있어야 한다. 시연 로그인은 비밀번호 없이 시연 계정 토큰을 준다.
+TOKEN="$(curl -s -X POST "$SPRING/api/demo/login" | python3 -c 'import json,sys;print(json.load(sys.stdin)["accessToken"])')"
 
 # 스위치|기대 규칙|질문|첨부
 CASES=(
@@ -34,11 +36,11 @@ for c in "${CASES[@]}"; do
   if [ ${#want[@]} -gt 0 ] && [[ ! " ${want[*]} " =~ " $fault " ]]; then continue; fi
   tid=$(python3 -c 'import secrets;print(secrets.token_hex(16))')
   sid=$(python3 -c 'import secrets;print(secrets.token_hex(8))')
-  body=$(python3 -c 'import json,sys;print(json.dumps({"question":sys.argv[1],"attachment":sys.argv[2] or None}))' "$question" "$attach")
-  hdr=(-H 'Content-Type: application/json' -H "traceparent: 00-$tid-$sid-01")
+  body=$(python3 -c 'import json,sys;print(json.dumps({"messageData":sys.argv[1],"fileIds":[sys.argv[2]] if sys.argv[2] else []}))' "$question" "$attach")
+  hdr=(-H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -H "traceparent: 00-$tid-$sid-01")
   [ "$fault" != none ] && hdr+=(-H "X-Fault: $fault")
   start=$(date +%s)
-  code=$(curl -sN -m 300 -X POST "$SPRING/api/chat" "${hdr[@]}" -d "$body" -o "$OUT/$fault.sse" -w '%{http_code}')
+  code=$(curl -sN -m 300 -X POST "$SPRING/api/chat-agent/stream" "${hdr[@]}" -d "$body" -o "$OUT/$fault.sse" -w '%{http_code}')
   took=$(( $(date +%s) - start ))
   sleep 8   # Collector 묶음 전송·Jaeger 저장 대기
   got=$(curl -s "$ANALYZER/api/traces/$tid/causes" | python3 -c 'import json,sys

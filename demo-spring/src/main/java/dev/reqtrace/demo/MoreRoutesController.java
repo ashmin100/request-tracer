@@ -1,12 +1,11 @@
 package dev.reqtrace.demo;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,13 +16,13 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
- * 채팅 말고 다른 AI 서버 경로를 시연하는 중계: 문서함 챗, 딥 리서치, 채팅 제목 생성.
+ * 채팅 말고 다른 AI 서버 경로를 시연하는 중계: 문서함 챗, 채팅 제목 생성, 딥 리서치 완료 알림 받기.
+ * 딥 리서치 시작은 채팅 경로(/api/chat-agent/stream, useResearch)로 한다.
  * 학습(업로드) 경로는 공용 색인을 새로 만들 수 있어 넣지 않는다.
  */
 @RestController
 public class MoreRoutesController {
 
-    private static final Pattern TASK_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final int MAX_RESULTS = 100;
 
     private final DemoSettings settings;
@@ -84,63 +83,10 @@ public class MoreRoutesController {
         return ai.stream("/api/chat/docsbot", body, null);
     }
 
-    /** 이어서 보낼 때(되묻기에 답할 때)는 taskId·history 가 온다. */
-    public record ResearchInput(String question, String chatroomId, String taskId,
-                                List<String> docsbotIds, List<Bodies.Turn> history) {
-    }
-
-    /**
-     * 딥 리서치(/api/deep-research/unified). 응답은 되묻기(need_clarification) 또는 시작(investigating)이고,
-     * 끝나면 AI 서버가 web_server_url 의 완료 알림 경로로 결과를 보낸다.
-     * 단계별 모델을 모두 AI_MODEL 로 둔다(비우면 AI 서버 기본값인 외부 모델을 쓴다).
-     */
-    @PostMapping("/api/deep-research")
-    public ResponseEntity<StreamingResponseBody> deepResearch(@RequestBody ResearchInput input)
-            throws IOException, InterruptedException {
-        if (Bodies.blank(input.question())) {
-            return AiRelay.error(HttpStatus.BAD_REQUEST, "question 이 비어 있습니다");
-        }
-        if (settings.researchIndex() == null || settings.esServerUrl() == null) {
-            return AiRelay.error(HttpStatus.BAD_REQUEST, "DEMO_RESEARCH_INDEX·ES_SERVER_URL 설정이 없습니다");
-        }
-        List<String> docsbotIds = input.docsbotIds() == null ? List.of() : input.docsbotIds();
-        String chatroomId = Bodies.chatroomId(input.chatroomId());
-        List<Map<String, String>> messages = Bodies.messages(input.history(), input.question());
-        boolean badTask = input.taskId() != null && !TASK_ID.matcher(input.taskId()).matches();
-        if (chatroomId == null || messages == null || badTask || !settings.docsbotIds().containsAll(docsbotIds)) {
-            return AiRelay.error(HttpStatus.BAD_REQUEST, "요청 형식이 맞지 않습니다");
-        }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("messages", messages);
-        for (String stage : List.of("summarization_model", "research_model", "compression_model", "final_report_model")) {
-            body.put(stage, settings.model());
-        }
-        body.put("model_classification", settings.modelClassification());
-        Bodies.putIfSet(body, "local_model_url", settings.localModelUrl());
-        body.put("chatroom_id", chatroomId);
-        body.put("account_id", settings.accountId());
-        body.put("domain_id", settings.domainId());
-        Bodies.putEs(body, settings);
-        Bodies.putEmbedding(body, settings);
-        body.put("file_server_url", settings.fileServerUrl());
-        Bodies.putIfSet(body, "file_server_token", settings.fileServerToken());
-        body.put("es_index_name_research", settings.researchIndex());
-        Bodies.putIfSet(body, "es_index_name_research_source", settings.researchSourceIndex());
-        body.put("web_server_url", settings.webServerUrl());
-        body.put("engine", settings.webSearchEngine());
-        Bodies.putIfSet(body, "search_api_key", settings.searchApiKey());
-        Bodies.putIfSet(body, "deep_research_task_id", input.taskId());
-        if (!docsbotIds.isEmpty()) {
-            body.put("docsbotIds", docsbotIds);
-            body.put("use_docsbot_search", true);
-        }
-        return ai.json("/api/deep-research/unified", body, Duration.ofMinutes(3));
-    }
-
     /** AI 서버의 딥 리서치 완료 알림(원래 웹 서버가 받는 경로). */
     @PostMapping("/api/chats/deep-research/response")
     public Map<String, Object> researchCallback(@RequestBody JsonNode body) {
-        String taskId = body.path("deepResearchTask_id").asText("");
+        String taskId = body.path("deepResearchTask_id").asString("");
         if (!taskId.isEmpty()) {
             researchResults.put(taskId, body);
         }

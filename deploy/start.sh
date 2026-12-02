@@ -44,16 +44,23 @@ start_spring() {
     return
   fi
   # 바뀐 소스가 있으면 다시 빌드한다(그대로면 Gradle 이 건너뛴다).
-  (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" ./gradlew --quiet bootJar)
+  # 공용 컨테이너라 우선순위를 낮추고, 데몬을 남기지 않고, 힙·작업자 수를 묶는다(demo-spring/gradle.properties 와 같은 값).
+  (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" \
+    nice -n 10 ./gradlew --no-daemon --quiet -Dorg.gradle.jvmargs=-Xmx768m -Dorg.gradle.workers.max=2 bootJar)
+  # 공용 컨테이너라 우선순위를 낮추고 힙·스레드·CPU 수를 묶는다. 로그는 log/spring.log(10MB씩 최대 30MB)에 쓰고,
+  # log/spring.out 에는 경고 이상과 agent 출력만 남긴다.
   OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME:-demo-spring}" \
   OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}" \
   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
   OTEL_METRICS_EXPORTER=none \
   OTEL_LOGS_EXPORTER=none \
   DEMO_FILES_DIR="$ROOT/demo-files" \
-  launch spring "$TOOLS/jdk-21/bin/java" \
+  launch spring nice -n 10 "$TOOLS/jdk-21/bin/java" \
+    -Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=96m -Xss512k \
+    -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError \
     -javaagent:"$TOOLS/opentelemetry-javaagent-2.34.0.jar" \
-    -jar "$jar" --server.address=127.0.0.1 --server.port=8102
+    -jar "$jar" --server.address=127.0.0.1 --server.port=8102 \
+    --logging.file.name="$LOG/spring.log" --logging.threshold.console=WARN
 }
 
 start_front() {

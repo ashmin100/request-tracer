@@ -1,4 +1,4 @@
-// 업로드 전 검사. Spring(8102)의 /api/precheck 로 제목·본문을 보내고 AI 서버의 검사 결과를 보여 준다.
+// 문서함 소스 업로드 전 검사. Spring(8102)의 /api/precheck 로 제목·본문을 보내고 AI 서버의 검사 결과를 보여 준다.
 (() => {
   const springUrl = `http://${window.location.hostname}:8102`;
   const $ = (id) => document.getElementById(id);

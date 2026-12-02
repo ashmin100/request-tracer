@@ -1,6 +1,6 @@
 package dev.reqtrace.demo;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -30,13 +30,13 @@ public class AiRelay {
     private static final Logger log = LoggerFactory.getLogger(AiRelay.class);
 
     private final DemoSettings settings;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .version(HttpClient.Version.HTTP_1_1)
             .build();
 
-    public AiRelay(DemoSettings settings, ObjectMapper mapper) {
+    public AiRelay(DemoSettings settings, JsonMapper mapper) {
         this.settings = settings;
         this.mapper = mapper;
     }

@@ -13,8 +13,12 @@ const traceEl = $('trace');
 const sendButtons = ['send', 'send-docsbot', 'send-research', 'send-title'];
 let controller = null;
 
-// 「이어서 대화」면 같은 채팅방 id 와 이전 질문·답을 함께 보낸다. 「새 대화」가 비운다.
-const conversation = { chatroomId: null, history: [], lastTurn: null, researchTaskId: null };
+// 「이어서 대화」면 같은 채팅방 id 와 직전 답 id(parentChatMsgId)를 보낸다. 이전 대화는 Spring 이 DB 에서 찾는다.
+// history 는 문서함 챗(이전 대화를 화면이 보내는 경로)에만 쓴다. 「새 대화」가 비운다.
+const conversation = { chatroomId: null, parentChatMsgId: null, history: [], lastTurn: null, researchTaskId: null };
+let accessToken = null;
+let sentMemory = null; // 마지막으로 Spring 계정 설정에 반영한 「대화 기억 사용」 값
+let lastAnswerId = null;
 
 function newChatroomId() {
   return `demo-${crypto.randomUUID()}`;
@@ -36,6 +40,13 @@ function setStatus(text, isError = false) {
   statusEl.classList.toggle('error', isError);
 }
 
+// 시연 로그인. 비밀번호 없이 시연 계정 토큰을 받는다. Spring 을 다시 띄우면 토큰이 바뀌므로 401 이면 다시 받는다.
+async function login() {
+  const res = await fetch(`${springUrl}/api/demo/login`, { method: 'POST' });
+  await failIfNotOk(res);
+  accessToken = (await res.json()).accessToken;
+}
+
 async function loadOptions() {
   try {
     const names = await (await fetch(`${springUrl}/api/demo-files`)).json();
@@ -55,6 +66,8 @@ async function loadOptions() {
 }
 
 // SSE 한 줄(data: {...})을 화면에 반영한다. 채팅과 문서함 챗 형식을 함께 받고, 모르는 형식은 건너뛴다.
+// end 는 마지막 이벤트로 기억해 둔다(딥 리서치 결과, 금지어로 바뀐 답).
+let lastEnd = null;
 function handleEvent(data) {
   let payload;
   try {
@@ -64,6 +77,15 @@ function handleEvent(data) {
   }
   if (payload.success === false) {
     setStatus(`오류: ${payload.message || payload.error?.message || payload.error || '알 수 없음'}`, true);
+    return;
+  }
+  if (payload.chatMessageId) lastAnswerId = payload.chatMessageId;
+  if (payload.status === 'end') {
+    lastEnd = payload;
+    // 질문·답이 금지어에 걸렸거나 조각 없이 끝만 온 경우(딥 리서치)는 end 의 full_message 가 답이다.
+    if (payload.question_blocked || payload.answer_blocked || !answerEl.textContent) {
+      answerEl.textContent = payload.full_message || '';
+    }
     return;
   }
   if (payload.type === 'content_block_delta' && payload.delta?.type === 'text_delta') {
@@ -101,20 +123,54 @@ async function readStream(res, run) {
   }
 }
 
-// 「이어서 대화」면 채팅방 id·이전 대화를 붙인다.
+// 「이어서 대화」면 같은 채팅방·직전 답 id 를, 아니면 매번 새 채팅방을 쓴다.
 function continuation() {
-  if (!$('opt-continue').checked) return {};
+  if (!$('opt-continue').checked) return { chatRoomId: newChatroomId(), parentChatMsgId: null };
   conversation.chatroomId ||= newChatroomId();
-  return { chatroomId: conversation.chatroomId, history: conversation.history };
+  return { chatRoomId: conversation.chatroomId, parentChatMsgId: conversation.parentChatMsgId };
 }
 
 function remember(question, answer) {
   conversation.lastTurn = { question, answer };
   if ($('opt-continue').checked && answer) {
+    conversation.parentChatMsgId = lastAnswerId;
     conversation.history = [...conversation.history,
       { role: 'user', content: question }, { role: 'assistant', content: answer }];
   }
   showRoom();
+}
+
+// 「대화 기억 사용」은 요청 필드가 아니라 계정 설정이라, 칸 값이 바뀌었을 때만 Spring 에 반영한다.
+async function syncMemorySetting() {
+  const enabled = $('opt-memory').checked;
+  if (enabled === sentMemory) return;
+  const res = await fetch(`${springUrl}/api/demo/account/memory`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  await failIfNotOk(res);
+  sentMemory = enabled;
+}
+
+// 채팅 SSE(/api/chat-agent/stream). 토큰이 없거나 거절되면 한 번 다시 로그인한다.
+async function chatAgent(run, body, fault) {
+  const call = () => {
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` };
+    if (fault) headers['X-Fault'] = fault;
+    return run.run(() => fetch(`${springUrl}/api/chat-agent/stream`, {
+      method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal,
+    }));
+  };
+  if (!accessToken) await login();
+  await syncMemorySetting();
+  let res = await call();
+  if (res.status === 401) {
+    await login();
+    res = await call();
+  }
+  await failIfNotOk(res);
+  lastEnd = null;
+  lastAnswerId = null;
+  await readStream(res, run);
 }
 
 async function failIfNotOk(res) {
@@ -143,50 +199,41 @@ function prettyJson(text) {
 // 경로마다 요청을 만들고 결과를 보여 준다. 모두 같은 span(chat.submit) 아래에서 fetch 한다.
 const routes = {
   async chat(run, question) {
-    const fault = $('fault').value;
-    const headers = { 'Content-Type': 'application/json' };
-    if (fault) headers['X-Fault'] = fault;
-    const body = {
-      question,
-      attachments: selected('attachment'),
-      attachment: selected('attachment')[0] || null, // 첨부를 하나만 받던 예전 Spring 용
-      docsbotIds: selected('docsbot'),
-      webSearch: $('opt-web').checked,
-      deepResearch: $('opt-deep').checked,
-      memory: $('opt-memory').checked,
+    await chatAgent(run, {
       ...continuation(),
-    };
-    const res = await run.run(() => fetch(`${springUrl}/api/chat`, {
-      method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal,
-    }));
-    await failIfNotOk(res);
-    await readStream(res, run);
+      messageData: question,
+      fileIds: selected('attachment'),
+      docsBotIds: selected('docsbot'),
+      useWebSearch: $('opt-web').checked,
+      useResearch: false,
+    }, $('fault').value);
     remember(question, answerEl.textContent);
   },
 
   async docsbot(run, question) {
     const [docsbotId] = selected('docsbot');
     if (!docsbotId) throw new Error('문서함을 하나 고른다');
-    const res = await postJson('/api/docsbot-chat', { question, docsbotId, history: continuation().history }, run);
+    const history = $('opt-continue').checked ? conversation.history : [];
+    const res = await postJson('/api/docsbot-chat', { question, docsbotId, history }, run);
     await failIfNotOk(res);
     await readStream(res, run);
     remember(question, answerEl.textContent);
   },
 
-  // 되묻기가 오면 작업 id 를 기억해 두고, 질문 칸에 답을 써서 다시 누르면 같은 작업으로 이어 보낸다.
+  // 채팅 경로에 useResearch 를 켜서 보낸다. 되묻기가 오면 같은 채팅방·직전 답 id 로 이어 보내고,
+  // Spring 이 직전 답에 기록된 작업 id 로 같은 작업을 잇는다.
   async research(run, question) {
     conversation.chatroomId ||= newChatroomId();
-    const res = await postJson('/api/deep-research', {
-      question,
-      chatroomId: conversation.chatroomId,
-      taskId: conversation.researchTaskId,
-      docsbotIds: selected('docsbot'),
-      history: conversation.history,
-    }, run);
-    await failIfNotOk(res);
-    const data = await res.json();
-    run.firstChunk();
-    if (!data.success) throw new Error(data.error?.message || JSON.stringify(data).slice(0, 300));
+    await chatAgent(run, {
+      chatRoomId: conversation.chatroomId,
+      parentChatMsgId: conversation.parentChatMsgId,
+      messageData: question,
+      docsBotIds: selected('docsbot'),
+      useResearch: true,
+    }, '');
+    const data = lastEnd;
+    if (!data) throw new Error(statusEl.classList.contains('error') ? statusEl.textContent : '딥 리서치 응답이 없다');
+    conversation.parentChatMsgId = lastAnswerId;
     conversation.researchTaskId = data.deepResearchTaskId;
     conversation.history = [...conversation.history, { role: 'user', content: question }];
     answerEl.textContent = data.full_message || '';
@@ -273,7 +320,7 @@ $('send-research').addEventListener('click', () => send('research'));
 $('send-title').addEventListener('click', () => send('title'));
 $('stop').addEventListener('click', () => controller?.abort());
 $('reset').addEventListener('click', () => {
-  Object.assign(conversation, { chatroomId: null, history: [], lastTurn: null, researchTaskId: null });
+  Object.assign(conversation, { chatroomId: null, parentChatMsgId: null, history: [], lastTurn: null, researchTaskId: null });
   answerEl.textContent = '';
   toolsEl.replaceChildren();
   setStatus('대기');

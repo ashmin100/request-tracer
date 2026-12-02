@@ -122,8 +122,9 @@ public class DemoSettings {
         return env("AI_PROVIDER", "local");
     }
 
+    /** 사내 모델 주소. 사내 모델일 때만 요청에 넣는다(AI 서버 표 분석 도구 등이 이 주소로 모델을 부른다). */
     public String localModelUrl() {
-        return env("LOCAL_MODEL_URL", null);
+        return env("DEMO_LOCAL_MODEL_URL", env("LOCAL_MODEL_URL", null));
     }
 
     public String esServerUrl() {

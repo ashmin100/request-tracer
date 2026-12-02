@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
- * 업로드 전 검사(금지어·개인정보) 시연 경로. 브라우저가 쓴 제목·본문을 AI 서버의 사전 검사로 넘기고
- * 응답을 그대로 돌려준다. 금지어·개인정보 패턴·차단 여부는 시연 설정이다.
+ * 문서함 학습 소스를 올리기 전 검사(금지어·개인정보) 시연 경로. 브라우저가 쓴 제목·본문을 AI 서버의 사전 검사로 넘기고
+ * 응답을 그대로 돌려준다. 금지어·개인정보 패턴·차단 여부는 시연 설정이다. 채팅 첨부는 이 경로를 쓰지 않는다.
  */
 @RestController
 public class PrecheckController {

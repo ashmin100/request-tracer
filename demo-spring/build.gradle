@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.5.16'
+    id 'org.springframework.boot' version '4.1.3'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -18,9 +18,22 @@ repositories {
 }
 
 dependencies {
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    // 서블릿 MVC 와 WebFlux 를 함께 둔다. 둘 다 있으면 서버는 MVC(Tomcat)로 뜨고, WebClient 는 Reactor Netty 를 쓴다.
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // 시연 로그인 토큰(RS256) 발급·검증. 보안 필터 체인 자동 설정은 쓰지 않는다.
+    implementation 'org.springframework.security:spring-security-oauth2-jose'
+    // 단계 span(@WithSpan). 버전은 Java agent 와 맞춘다.
+    implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:2.34.0'
     runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 bootJar {
