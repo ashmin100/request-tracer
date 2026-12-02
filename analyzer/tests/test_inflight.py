@@ -104,3 +104,17 @@ def test_in_progress_excluded_from_overview_stats_and_baseline():
         base = asyncio.run(b.baseline())
         assert base.traces_scanned == 1
         assert "duration:ai-server:span.started" not in base.records
+
+
+def test_server_span_with_parent_outside_trace_counts_as_root():
+    # 브라우저 span 이 저장소에 없어도, 그 아래 SERVER span 이 도착했으면 끝난 요청이다
+    t = tr(sp("POST /api/chat", 0, 5, id="w", parent="browser-span", kind="server", service="demo-spring"),
+           sp("POST", 0.1, 4.9, parent="w", kind="client", service="demo-spring"), trace_id=DONE)
+    m = materialize(t, now_us=us(5 + 3600), grace_us=GRACE_US)
+    assert (m.in_progress, m.incomplete) == (False, False)
+
+
+def test_rootless_internal_children_still_in_progress():
+    # 부모가 밖에 있어도 SERVER 가 아니면(AI 서버 루트가 아직 안 옴) 루트로 보지 않는다
+    t = tr(sp("chat qwen", 1, 2, parent="ai-root", kind="client"), trace_id=ORPHAN)
+    assert materialize(t, now_us=us(10), grace_us=GRACE_US).in_progress is True
