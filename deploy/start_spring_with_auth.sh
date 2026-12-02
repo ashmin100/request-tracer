@@ -1,30 +1,45 @@
 #!/usr/bin/env bash
 # 시연용 Spring 을 실제 AI 서버 인증·ES 접속 정보와 함께 다시 띄운다.
-# 비밀 값은 실행할 때마다 직접 입력한다. 파일·로그·화면에 남기지 않고 Spring 프로세스 환경에만 넘긴다.
+# 비밀이 아닌 연결 정보는 deploy/local.env(git 제외)에서 읽고, 비밀 값만 실행할 때마다 직접 입력한다.
+# 비밀 값은 파일·로그·화면에 남기지 않고 Spring 프로세스 환경에만 넘긴다.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-read -rsp "AI 서버 로그인 토큰(브라우저 개발자 도구의 Authorization 값, 'Bearer ' 는 있어도 없어도 됨, 입력은 보이지 않음): " token; echo
+if [ -f "$ROOT/deploy/local.env" ]; then
+  set -a; . "$ROOT/deploy/local.env"; set +a
+  echo "연결 정보: deploy/local.env 에서 읽음"
+else
+  echo "deploy/local.env 가 없어 연결 정보를 묻는다(deploy/local.env.example 참고)."
+fi
+
+ask() { # <변수 이름> <질문>  이미 값이 있으면 묻지 않는다
+  local name="$1" prompt="$2" value
+  if [ -z "${!name:-}" ]; then
+    read -rp "$prompt: " value
+    printf -v "$name" '%s' "$value"
+  fi
+}
+ask ES_SERVER_URL "ES 주소"
+ask ES_USER "ES 아이디(없으면 Enter)"
+ask FILE_SERVER_URL "파일 서버 주소(AI 서버 요청의 file_server_url)"
+ask DEMO_ACCOUNT_ID "계정 번호 account_id"
+ask DEMO_DOMAIN_ID "도메인 번호 domain_id"
+
+read -rsp "AI 서버 로그인 토큰(Authorization 값, 'Bearer ' 는 있어도 없어도 됨, 입력은 보이지 않음): " token; echo
 [ -z "$token" ] && { echo "토큰이 비어 있어 중단한다." >&2; exit 1; }
 case "$token" in Bearer\ *) ;; *) token="Bearer $token" ;; esac
-
-read -rp "ES 주소(예: http://<호스트>:9200): " es_url
-read -rp "ES 아이디(없으면 Enter): " es_user
 read -rsp "ES 비밀번호(없으면 Enter, 입력은 보이지 않음): " es_pass; echo
-read -rp "계정 번호 account_id(토큰의 사용자와 같게, 모르면 Enter): " account_id
-read -rp "도메인 번호 domain_id(모르면 Enter): " domain_id
-read -rp "모델 이름(AI 서버 요청의 model 값, 모르면 Enter): " model
-read -rp "파일 서버 주소(AI 서버 요청의 file_server_url, 시연 파일만 쓰면 Enter): " file_url
 read -rsp "파일 서버 토큰(AI 서버 요청의 file_server_token, 없으면 Enter, 입력은 보이지 않음): " file_token; echo
-read -rp "실제 첨부 목록(file_id 또는 표시 이름=file_id 를 쉼표로, 예: 분기보고서.pptx=abc123,def456, 없으면 Enter): " real_files
+if [ -z "${DEMO_REAL_FILES:-}" ]; then
+  read -rp "실제 첨부 목록(file_id 또는 표시 이름=file_id 를 쉼표로, 없으면 Enter): " DEMO_REAL_FILES
+fi
 
 "$ROOT/deploy/stop.sh" spring || true
 
-AI_AUTHORIZATION="$token" \
-ES_SERVER_URL="$es_url" ES_USER="$es_user" ES_PASSWORD="$es_pass" \
-DEMO_ACCOUNT_ID="${account_id:-${DEMO_ACCOUNT_ID:-1}}" DEMO_DOMAIN_ID="${domain_id:-${DEMO_DOMAIN_ID:-1}}" \
-AI_MODEL="${model:-${AI_MODEL:-}}" FILE_SERVER_URL="${file_url:-${FILE_SERVER_URL:-}}" \
-FILE_SERVER_TOKEN="$file_token" DEMO_REAL_FILES="$real_files" \
+AI_AUTHORIZATION="$token" ES_PASSWORD="$es_pass" FILE_SERVER_TOKEN="$file_token" \
+ES_SERVER_URL="$ES_SERVER_URL" ES_USER="$ES_USER" FILE_SERVER_URL="$FILE_SERVER_URL" \
+DEMO_ACCOUNT_ID="$DEMO_ACCOUNT_ID" DEMO_DOMAIN_ID="$DEMO_DOMAIN_ID" \
+AI_MODEL="${AI_MODEL:-}" DEMO_REAL_FILES="${DEMO_REAL_FILES:-}" \
   "$ROOT/deploy/start.sh" spring
 
 unset token es_pass file_token

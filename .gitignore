@@ -10,3 +10,4 @@ target/
 log/
 *.log
 .env
+deploy/local.env
