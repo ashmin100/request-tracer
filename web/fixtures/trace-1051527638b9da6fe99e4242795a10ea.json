@@ -167,5 +167,12 @@
   }
  ],
  "causes": [],
- "metrics": []
+ "metrics": [],
+ "baseline": {
+  "requested_from_us": 1764037044000000,
+  "requested_to_us": 1764641844000000,
+  "actual_earliest_us": 1764631044000000,
+  "traces_scanned": 214,
+  "max_traces": 2000
+ }
 }

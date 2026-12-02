@@ -1,4 +1,11 @@
 {
+ "baseline": {
+  "requested_from_us": 1764034944000000,
+  "requested_to_us": 1764643344000000,
+  "actual_earliest_us": 1764628944000000,
+  "traces_scanned": 214,
+  "max_traces": 2000
+ },
  "requests": 1284,
  "p50_ms": 8200,
  "p90_ms": 31500,

@@ -276,7 +276,16 @@
     "도구": "analyze_table",
     "오류 횟수": 3,
     "오류 시간 합": "2m 32s",
-    "비율": "79%"
+    "비율": "79%",
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [
+     "route"
+    ],
+    "baseline_group_used": [
+     "route"
+    ],
+    "baseline_samples": 7,
+    "baseline_source": "data"
    }
   },
   {
@@ -285,7 +294,12 @@
    "severity": "mid",
    "message": "도구 오류를 결과로 바꿔 에이전트가 계속 진행",
    "evidence": {
-    "삼킨 오류": 3
+    "삼킨 오류": 3,
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [],
+    "baseline_group_used": [],
+    "baseline_samples": 0,
+    "baseline_source": "none"
    }
   }
  ],
@@ -362,5 +376,12 @@
    "waiting": 0,
    "source": "trace_estimate"
   }
- ]
+ ],
+ "baseline": {
+  "requested_from_us": 1764037884000000,
+  "requested_to_us": 1764642684000000,
+  "actual_earliest_us": 1764631884000000,
+  "traces_scanned": 214,
+  "max_traces": 2000
+ }
 }

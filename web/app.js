@@ -79,11 +79,78 @@ function quantile(arr, q) {
 }
 const asList = (d, ...keys) => (Array.isArray(d) ? d : keys.map(k => d && d[k]).find(Array.isArray) || []);
 
+/* ---------- 평소 기준 ---------- */
+// 보는 사람별 선택. 우선순위: 주소 쿼리 > localStorage > 기본값(최근 7일, 같은 구간만). 모든 API 호출에 붙인다.
+const BL_WINDOWS = [[1, '1시간'], [3, '3시간'], [6, '6시간'], [12, '12시간'], [24, '24시간'], [168, '7일'], [720, '30일']];
+const BL_GROUPS = [['route', '같은 요청 경로'], ['model', '같은 모델'], ['file_ext', '같은 첨부 형식']];
+const BL = {window: 168, from_us: null, to_us: null, groups: []}; // window: 시간 수 또는 'custom'
+const parseGroups = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(s => String(s).trim()).filter(g => BL_GROUPS.some(([k]) => k === g));
+(() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('reqtrace.baseline') || '{}') || {}; } catch (e) { /* 저장소 없음 */ }
+  const fromQ = QS.has('baseline_window') || QS.has('baseline_from_us') || QS.has('baseline_group');
+  const src = fromQ ? {window: QS.get('baseline_window'), from_us: QS.get('baseline_from_us'), to_us: QS.get('baseline_to_us'), groups: QS.get('baseline_group')} : saved;
+  const f = +src.from_us, t = +src.to_us;
+  if (f > 0 && t > f && (src.window === 'custom' || !src.window)) Object.assign(BL, {window: 'custom', from_us: f, to_us: t});
+  else if (BL_WINDOWS.some(([v]) => v === +src.window)) BL.window = +src.window;
+  BL.groups = parseGroups(src.groups);
+})();
+const blReady = () => BL.window !== 'custom' || (BL.from_us > 0 && BL.to_us > BL.from_us);
+function blParams() {
+  const p = {};
+  if (BL.window === 'custom') { p.baseline_from_us = String(BL.from_us); p.baseline_to_us = String(BL.to_us); }
+  else p.baseline_window = String(BL.window);
+  if (BL.groups.length) p.baseline_group = BL.groups.join(',');
+  return p;
+}
+function saveBaseline() {
+  try { localStorage.setItem('reqtrace.baseline', JSON.stringify(BL)); } catch (e) { /* 저장소 없음 */ }
+  const u = new URL(location.href);
+  ['baseline_window', 'baseline_from_us', 'baseline_to_us', 'baseline_group', 'baseline_scope'].forEach(k => u.searchParams.delete(k));
+  Object.entries(blParams()).forEach(([k, v]) => u.searchParams.set(k, v));
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+function withBaseline(path) {
+  if (!blReady()) return path;
+  const [p, q] = path.split('?');
+  const sp = new URLSearchParams(q || '');
+  Object.entries(blParams()).forEach(([k, v]) => sp.set(k, v));
+  return `${p}?${sp}`;
+}
+const fmtShort = us => { const d = new Date(us / 1000); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const windowLabel = h => { const w = BL_WINDOWS.find(([v]) => v === +h); return `최근 ${w ? w[1] : `${h}시간`}`; };
+const groupLabel = gs => ['같은 구간', ...BL_GROUPS.filter(([k]) => gs.includes(k)).map(([, l]) => l)].slice(gs.length ? 1 : 0).join('+');
+// cause.evidence 의 평소 기준 한 줄
+const BL_KEYS = ['baseline_window_hours', 'baseline_from_us', 'baseline_to_us', 'baseline_group', 'baseline_group_requested', 'baseline_group_used', 'baseline_samples', 'baseline_source'];
+function baselineText(ev) {
+  if (!ev) return '';
+  if (ev.baseline_source === 'default') return '평소: 기본값';
+  if (ev.baseline_source === 'none') return '평소: 표본 없음';
+  if (!BL_KEYS.some(k => ev[k] != null)) return '';
+  const parts = [];
+  if (ev.baseline_window_hours != null) parts.push(windowLabel(ev.baseline_window_hours));
+  else if (ev.baseline_from_us && ev.baseline_to_us) parts.push(`${fmtShort(ev.baseline_from_us)} ~ ${fmtShort(ev.baseline_to_us)}`);
+  const used = parseGroups(ev.baseline_group_used ?? ev.baseline_group);
+  const req = ev.baseline_group_requested != null ? parseGroups(ev.baseline_group_requested) : used;
+  const same = req.length === used.length && req.every(g => used.includes(g));
+  parts.push(same ? groupLabel(used) : `표본 부족으로 ${groupLabel(used)} 기준`);
+  if (ev.baseline_samples != null) parts.push(`표본 ${fmtInt(ev.baseline_samples)}건`);
+  return `평소: ${parts.join(' · ')}`;
+}
+// 상세·현황 응답의 baseline: 실제 기록이 요청 기간보다 짧으면 설정 칸 옆에 표시
+function showActual(b) {
+  const el = $('blActual');
+  if (!el) return;
+  const short = b && b.actual_earliest_us && b.requested_from_us && b.actual_earliest_us > b.requested_from_us;
+  el.textContent = short ? `실제 기록: ${fmtShort(b.actual_earliest_us)} 부터${b.traces_scanned != null ? ` · 추적 ${fmtInt(b.traces_scanned)}개` : ''}` : '';
+}
+
 /* ---------- API ---------- */
 class ApiError extends Error {
   constructor(kind, msg) { super(msg); this.kind = kind; } // kind: offline | store | notfound | http
 }
 async function api(path, body) {
+  path = withBaseline(path);
   if (FIX) return fixture(path, body);
   let res;
   try {
@@ -208,6 +275,7 @@ function route() {
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   const token = ++gen;
+  showActual(null);
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -386,7 +454,7 @@ ROUTES.trace = async (r, token) => {
   const tr = d && (d.trace && d.trace.spans ? d.trace : d);
   const spans = (tr && tr.spans) || [];
   if (!spans.length) { view.innerHTML = (await storeDown()) ? stateHtml('store') : stateHtml('notfound'); return; }
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)));
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null);
 };
 
 function buildTree(spans) {
@@ -419,7 +487,7 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
-function renderTrace(id, spans, causes, metrics) {
+function renderTrace(id, spans, causes, metrics, baseline) {
   const rows = buildTree(spans);
   const t0 = Math.min(...spans.map(s => s.start_us));
   const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
@@ -438,6 +506,7 @@ function renderTrace(id, spans, causes, metrics) {
   // "평소": 목록에 같은 이름·서비스의 다른 요청이 3건 이상 있을 때 그 중앙값
   const peers = (cache.list || []).filter(t => t.trace_id !== id && t.root_name === root.name && t.service === root.service).map(t => t.total_ms);
   const usual = peers.length >= 3 ? quantile(peers, 0.5) : null;
+  showActual(baseline);
   crumb(['요청 목록', '#/traces'], [root.name]);
 
   const ticks = [0, .25, .5, .75, 1].map(f => `<span>${esc(fmtMs((T * f) / 1000))}</span>`).join('');
@@ -506,11 +575,12 @@ function renderTrace(id, spans, causes, metrics) {
       <div class="note">프롬프트·답변·첨부 원문은 저장하지 않는다. 설정으로 켤 때만 앞 200자.</div>`;
   };
   $('p-causes').innerHTML = causes.length ? causes.map(c => {
-    const ev = Object.entries(c.evidence || {}).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+    const ev = Object.entries(c.evidence || {}).filter(([k]) => !BL_KEYS.includes(k)).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
     const target = spans.find(s => s.span_id === c.span_id);
     return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${esc(c.message)}</b>
       ${RULES[c.rule_id] ? `<em style="margin-top:2px">${esc(RULES[c.rule_id])}</em>` : ''}
       ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
+      ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
   }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>';
   const tab = p => {
@@ -745,6 +815,7 @@ ROUTES.overview = async (r, token) => {
   const failed = [ov, stats, llm, list].filter(x => x.status === 'rejected');
   if (failed.length === 4) { view.innerHTML = `<div class="pad">${errorHtml(failed[0].reason)}</div>`; return; }
   const o = (ov.value && typeof ov.value === 'object' && !Array.isArray(ov.value)) ? ov.value : {};
+  showActual(o.baseline);
   const traces = list.status === 'fulfilled' ? asList(list.value, 'traces', 'items') : [];
   const sp = stats.status === 'fulfilled' ? asList(stats.value, 'spans', 'items') : [];
   const pts = llm.status === 'fulfilled' ? asList(llm.value, 'points', 'items') : [];
@@ -780,6 +851,48 @@ ROUTES.overview = async (r, token) => {
   const fig = $('ofig');
   onResize(fig, () => drawMetrics(fig, pts, null));
 };
+
+/* ---------- 평소 기준 컨트롤 ---------- */
+const toLocalInput = us => { if (!us) return ''; const d = new Date(us / 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+let customOpen = false; // 「직접」 입력 칸이 열려 있는지. 유효한 기간이 들어오기 전까지는 이전 선택을 그대로 쓴다
+function renderBaselineBar() {
+  const custom = customOpen || BL.window === 'custom';
+  $('blWin').innerHTML = BL_WINDOWS.map(([v, l]) => `<button type="button" data-w="${v}" aria-pressed="${BL.window === v}">${esc(l)}</button>`).join('')
+    + `<button type="button" data-w="custom" aria-pressed="${custom}">직접</button>`;
+  $('blRange').hidden = !custom;
+  if (BL.window === 'custom') { $('blFrom').value = toLocalInput(BL.from_us); $('blTo').value = toLocalInput(BL.to_us); }
+  $('blGroups').innerHTML = `<label><input type="checkbox" checked disabled> 같은 구간</label>`
+    + BL_GROUPS.map(([k, l]) => `<label><input type="checkbox" data-g="${k}"${BL.groups.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('');
+}
+function applyBaseline() { renderBaselineBar(); saveBaseline(); if (blReady()) route(); }
+$('blWin').addEventListener('click', e => {
+  const b = e.target.closest('button[data-w]');
+  if (!b) return;
+  if (b.dataset.w === 'custom') {
+    customOpen = true;
+    renderBaselineBar(); $('blFrom').focus();
+    return;
+  }
+  customOpen = false;
+  $('blRangeMsg').textContent = '';
+  Object.assign(BL, {window: +b.dataset.w, from_us: null, to_us: null});
+  applyBaseline();
+});
+$('blRange').addEventListener('change', () => {
+  const f = Date.parse($('blFrom').value), t = Date.parse($('blTo').value);
+  const bad = !isNaN(f) && !isNaN(t) && t <= f;
+  $('blRangeMsg').textContent = bad ? '끝이 시작보다 늦어야 합니다' : '';
+  if (isNaN(f) || isNaN(t) || bad) return;
+  Object.assign(BL, {window: 'custom', from_us: f * 1000, to_us: t * 1000});
+  applyBaseline();
+});
+$('blGroups').addEventListener('change', e => {
+  const c = e.target.closest('input[data-g]');
+  if (!c) return;
+  BL.groups = BL_GROUPS.map(([k]) => k).filter(k => (k === c.dataset.g ? c.checked : BL.groups.includes(k)));
+  applyBaseline();
+});
+renderBaselineBar();
 
 /* ---------- 시작 ---------- */
 $('env').innerHTML = FIX ? '고정 데이터 모드<br><span class="fx">fixtures</span>' : '분석 API · 같은 주소<br>원문 저장은 데이터 보안 화면에서';

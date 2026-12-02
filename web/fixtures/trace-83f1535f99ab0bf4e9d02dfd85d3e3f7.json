@@ -260,7 +260,14 @@
    "evidence": {
     "es.write": "15.2s",
     "평소": "0.04s",
-    "앞 LLM 끝 → 도구 끝": "15.2s"
+    "앞 LLM 끝 → 도구 끝": "15.2s",
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [
+     "route"
+    ],
+    "baseline_group_used": [],
+    "baseline_samples": 31,
+    "baseline_source": "data"
    }
   },
   {
@@ -271,7 +278,16 @@
    "evidence": {
     "parse": "13.1s",
     "MB당": "0.53s",
-    "평소 MB당": "0.17s"
+    "평소 MB당": "0.17s",
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [
+     "file_ext"
+    ],
+    "baseline_group_used": [
+     "file_ext"
+    ],
+    "baseline_samples": 6,
+    "baseline_source": "data"
    }
   },
   {
@@ -283,7 +299,18 @@
     "출력 토큰": 1412,
     "생성 시간": "18.1s",
     "같은 시각 처리 중": 6,
-    "대기": 2
+    "대기": 2,
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [
+     "route",
+     "model"
+    ],
+    "baseline_group_used": [
+     "route",
+     "model"
+    ],
+    "baseline_samples": 12,
+    "baseline_source": "data"
    }
   },
   {
@@ -293,7 +320,12 @@
    "message": "답 검증으로 2.3초 붙잡음",
    "evidence": {
     "stream.hold": "2.3s",
-    "기준": "1s"
+    "기준": "1s",
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [],
+    "baseline_group_used": [],
+    "baseline_samples": 2,
+    "baseline_source": "default"
    }
   }
  ],
@@ -418,5 +450,12 @@
    "waiting": 0,
    "source": "trace_estimate"
   }
- ]
+ ],
+ "baseline": {
+  "requested_from_us": 1764038064000000,
+  "requested_to_us": 1764642864000000,
+  "actual_earliest_us": 1764632064000000,
+  "traces_scanned": 214,
+  "max_traces": 2000
+ }
 }

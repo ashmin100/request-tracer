@@ -80,7 +80,12 @@
    "evidence": {
     "입력 이미지": 4,
     "최대 원본": "11MB",
-    "타임아웃": "120s"
+    "타임아웃": "120s",
+    "baseline_window_hours": 168,
+    "baseline_group_requested": [],
+    "baseline_group_used": [],
+    "baseline_samples": 9,
+    "baseline_source": "data"
    }
   }
  ],
@@ -145,5 +150,12 @@
    "waiting": 0,
    "source": "trace_estimate"
   }
- ]
+ ],
+ "baseline": {
+  "requested_from_us": 1764037404000000,
+  "requested_to_us": 1764642204000000,
+  "actual_earliest_us": 1764631404000000,
+  "traces_scanned": 214,
+  "max_traces": 2000
+ }
 }

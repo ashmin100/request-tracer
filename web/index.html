@@ -30,6 +30,14 @@
         <input id="searchBox" type="search" placeholder="trace id 로 열기 · 이름 검색" aria-label="trace id 또는 이름 검색">
       </form>
     </div>
+    <div class="bbar" role="group" aria-label="평소 기준">
+      <span class="bl">평소 기준</span>
+      <span class="seg" id="blWin"></span>
+      <span id="blRange" hidden><input type="datetime-local" id="blFrom" aria-label="평소 기준 시작"> ~ <input type="datetime-local" id="blTo" aria-label="평소 기준 끝"> <span class="warn" id="blRangeMsg"></span></span>
+      <span class="bl">비교 묶음</span>
+      <span class="grp" id="blGroups"></span>
+      <span class="actual" id="blActual"></span>
+    </div>
     <section class="view" id="view" aria-live="polite"></section>
   </div>
 </div>
