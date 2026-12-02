@@ -1,0 +1,48 @@
+{
+ "enabled": true,
+ "request_ids": [
+  "req_51aa07"
+ ],
+ "truncated": true,
+ "searched_files": [
+  "error.log",
+  "info.log"
+ ],
+ "lines": [
+  {
+   "ts_us": 1764642684100000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_51aa07] chat start attachments=1 ext=xlsx"
+  },
+  {
+   "ts_us": 1764642742000000,
+   "level": "ERROR",
+   "file": "error.log",
+   "service": "ai-server",
+   "text": "[req_51aa07] analyze_table KeyError: '<col>' -> returned as tool result"
+  },
+  {
+   "ts_us": 1764642802000000,
+   "level": "ERROR",
+   "file": "error.log",
+   "service": "ai-server",
+   "text": "[req_51aa07] analyze_table KeyError: '<col>' -> returned as tool result"
+  },
+  {
+   "ts_us": 1764642840000000,
+   "level": "ERROR",
+   "file": "error.log",
+   "service": "ai-server",
+   "text": "[req_51aa07] analyze_table KeyError: '<col>' -> returned as tool result"
+  },
+  {
+   "ts_us": 1764642875500000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_51aa07] done"
+  }
+ ]
+}

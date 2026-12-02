@@ -1,0 +1,28 @@
+{
+ "enabled": true,
+ "services": [
+  {
+   "service": "ai-server",
+   "files_allowed": [
+    "info.log",
+    "error.log",
+    "access.log"
+   ],
+   "files_default": [
+    "info.log",
+    "error.log"
+   ],
+   "archive_available": true
+  },
+  {
+   "service": "demo-spring",
+   "files_allowed": [
+    "spring.log"
+   ],
+   "files_default": [
+    "spring.log"
+   ],
+   "archive_available": false
+  }
+ ]
+}

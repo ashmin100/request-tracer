@@ -53,6 +53,23 @@
   },
   {
    "span_id": "267cd09ca1281665",
+   "parent_id": "6b7e6454218faf6c",
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "name": "image.extract",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642205200000,
+   "duration_us": 8600000,
+   "attrs": {
+    "app.image.count": 4,
+    "app.file.bytes": 11534336
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "0de358dd391938cb",
    "parent_id": "67e9c3c1066ee8ae",
    "trace_id": "0b8854ad38f0a6c65807928d28195609",
    "name": "chat local-model",
@@ -73,7 +90,7 @@
  ],
  "causes": [
   {
-   "span_id": "267cd09ca1281665",
+   "span_id": "0de358dd391938cb",
    "rule_id": "R7",
    "severity": "high",
    "message": "첫 토큰 없이 120초 타임아웃, 입력 이미지 4장",

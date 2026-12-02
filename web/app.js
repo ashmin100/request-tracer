@@ -26,11 +26,12 @@ const svcLabel = s => SERVICE_LABEL[s] || s;
 const KC = {
   http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['도구', 'var(--green)', '#0a7343'],
   es: ['ES', 'var(--amber)', '#875c00'], db: ['DB', 'var(--amber)', '#875c00'], parse: ['파싱', 'var(--violet)', '#6438e8'],
-  hold: ['대기', 'var(--red)', '#c0221c'], agent: ['에이전트', 'var(--slate)', '#56606e'],
+  hold: ['대기', 'var(--red)', '#c0221c'], agent: ['에이전트', 'var(--slate)', '#56606e'], image: ['이미지', 'var(--teal)', '#0b7285'],
 };
 function category(s) {
   const n = s.name || '', a = s.attrs || {};
-  if (n.startsWith('chat ') || n.startsWith('chat.')) return 'llm';
+  if (n.startsWith('chat ')) return 'llm'; // LLM 은 "chat {모델}" 형태만. chat.submit 같은 브라우저 구간은 아님
+  if (n.startsWith('image.')) return 'image';
   if (n.startsWith('execute_tool')) return 'tool';
   if (n.startsWith('subagent') || n.startsWith('agent.')) return 'agent';
   if (n.startsWith('parse')) return 'parse';
@@ -198,6 +199,8 @@ async function storeDown() {
 
 const FIX_FILES = [
   [/^\/api\/traces\/([0-9a-zA-Z]+)$/, m => `trace-${m[1]}.json`],
+  [/^\/api\/traces\/([0-9a-zA-Z]+)\/logs$/, m => `logs-${m[1]}.json`],
+  [/^\/api\/logs\/sources$/, () => 'logs-sources.json'],
   [/^\/api\/traces$/, () => 'traces.json'],
   [/^\/api\/errors$/, () => 'errors.json'],
   [/^\/api\/security\/egress$/, () => 'security.json'],
@@ -209,7 +212,7 @@ const FIX_FILES = [
 ];
 const FIX_EMPTY = {
   'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
-  'service-map.json': {nodes: [], edges: []}, 'overview.json': {},
+  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []},
 };
 async function fixture(path, body) {
   await sleep(120);
@@ -224,8 +227,17 @@ async function fixture(path, body) {
     return file in FIX_EMPTY ? FIX_EMPTY[file] : [];
   }
   const res = await fetch(`fixtures/${file}`);
+  if (!res.ok && file.startsWith('logs-')) return {enabled: true, request_ids: [], lines: [], truncated: false, searched_files: []};
   if (!res.ok) throw new ApiError('notfound', 'HTTP 404');
   let data = await res.json();
+  if (file.startsWith('logs-') && data.lines) {
+    // 고정 데이터: files·archive 파라미터를 흉내 낸다(지난 날짜 파일은 archive/ 아래)
+    const f = new URLSearchParams(q || '');
+    const want = (f.get('files') || '').split(',');
+    const arch = f.get('archive') === '1';
+    const keep = file => want.includes(file.split('/').pop()) && (arch || !file.startsWith('archive/'));
+    data = {...data, lines: data.lines.filter(l => keep(l.file)), searched_files: asList(data.searched_files).filter(keep)};
+  }
   if (file === 'traces.json') {
     const f = new URLSearchParams(q || '');
     const needle = (f.get('q') || '').toLowerCase();
@@ -415,7 +427,7 @@ async function renderList() {
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
       <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
-      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${esc(t.root_name)}</td>
+      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${esc(t.root_name)}</td>
       <td data-l="서비스">${esc(svcLabel(t.service))}</td>
       <td data-l="전체" class="num">${esc(fmtMs(t.total_ms))}</td>
       <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
@@ -468,7 +480,7 @@ ROUTES.trace = async (r, token) => {
   const tr = d && (d.trace && d.trace.spans ? d.trace : d);
   const spans = (tr && tr.spans) || [];
   if (!spans.length) { view.innerHTML = (await storeDown()) ? stateHtml('store') : stateHtml('notfound'); return; }
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms);
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled);
 };
 
 function buildTree(spans) {
@@ -501,7 +513,7 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
-function renderTrace(id, spans, causes, metrics, baseline, usual) {
+function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
   const rows = buildTree(spans);
   const t0 = Math.min(...spans.map(s => s.start_us));
   const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
@@ -517,7 +529,6 @@ function renderTrace(id, spans, causes, metrics, baseline, usual) {
   const hasErr = spans.some(s => s.error);
   const st = hasErr ? `<span class="st bad">오류${causes.length ? ` · 원인 ${causes.length}` : ''}</span>`
     : causes.length ? `<span class="st">느림 · 원인 ${causes.length}</span>` : '<span class="st ok">정상</span>';
-  // "평소": 목록에 같은 이름·서비스의 다른 요청이 3건 이상 있을 때 그 중앙값
   showActual(baseline);
   crumb(['요청 목록', '#/traces'], [root.name]);
 
@@ -530,7 +541,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual) {
 
   view.innerHTML = `
     <div class="tsum">
-      <span class="t">${esc(root.name)}</span>${st}
+      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}
       <span class="kv">전체<b>${esc(fmtMs(T / 1000))}</b></span>
       ${usual != null ? `<span class="kv" title="고른 평소 기준으로 분석 API 가 계산한 값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
       <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
@@ -550,9 +561,10 @@ function renderTrace(id, spans, causes, metrics, baseline, usual) {
         </div>
       </div>
       <aside class="side">
-        <div class="tabs" role="tablist"><button role="tab" data-p="causes">원인 ${causes.length}</button><button role="tab" data-p="span">구간 상세</button></div>
+        <div class="tabs" role="tablist"><button role="tab" data-p="causes">원인 ${causes.length}</button><button role="tab" data-p="span">구간 상세</button><button role="tab" data-p="logs">로그</button></div>
         <div class="pane" id="p-causes" role="tabpanel"></div>
         <div class="pane" id="p-span" role="tabpanel" hidden></div>
+        <div class="pane" id="p-logs" role="tabpanel" hidden></div>
       </aside>
     </div>`;
 
@@ -595,15 +607,21 @@ function renderTrace(id, spans, causes, metrics, baseline, usual) {
       ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
   }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>';
+  let cur = null;
+  const logs = traceLogs(id, t0, () => spans.find(x => x.span_id === sel));
   const tab = p => {
+    cur = p;
     view.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
-    $('p-causes').hidden = p !== 'causes'; $('p-span').hidden = p !== 'span';
+    $('p-causes').hidden = p !== 'causes'; $('p-span').hidden = p !== 'span'; $('p-logs').hidden = p !== 'logs';
+    if (p === 'logs') logs.open();
   };
-  const pick = (sid, scroll) => {
-    sel = sid; drawRows(); drawSpan(); tab('span');
+  // 로그 탭을 보는 중에 구간을 고르면 탭은 그대로 두고 그 구간 시간의 줄만 강조한다
+  const pick = (sid, scroll, keepTab) => {
+    sel = sid; drawRows(); drawSpan();
+    if (keepTab && cur === 'logs') logs.highlight(); else tab('span');
     if (scroll) { const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`); if (b) b.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
   };
-  $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s); });
+  $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true); });
   $('p-causes').addEventListener('click', e => { const b = e.target.closest('.cause'); if (b && spans.some(s => s.span_id === b.dataset.s)) pick(b.dataset.s, true); });
   view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); });
   drawRows(); drawSpan(); tab(causes.length ? 'causes' : 'span');
@@ -635,6 +653,105 @@ function drawMetrics(el, points, shade) {
     <path d="${path('waiting')}" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-linejoin="round"/>
     <text x="${m.l}" y="${H - 3}" font-size="11" fill="var(--mute)" font-family="JetBrains Mono,monospace">${esc(fmtTime(x0))}</text>
     <text x="${W - m.r}" y="${H - 3}" font-size="11" fill="var(--mute)" text-anchor="end" font-family="JetBrains Mono,monospace">${esc(fmtTime(x1))}</text></svg>`;
+}
+
+/* ---------- 요청 한 건: 로그 탭 ---------- */
+// 고를 수 있는 로그 파일은 /api/logs/sources, 이 요청의 줄은 /api/traces/{id}/logs. 파일 선택은 localStorage 에 기억
+const LOG_KEY = 'reqtrace.logfiles';
+let logSources = null; // 화면을 떠나도 다시 받지 않는다
+function savedLogFiles() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || 'null'); } catch (e) { return null; } }
+function saveLogFiles(v) { try { localStorage.setItem(LOG_KEY, JSON.stringify(v)); } catch (e) { /* 저장소 없음 */ } }
+const LEVEL_CLS = {ERROR: 'err', CRITICAL: 'err', FATAL: 'err', WARNING: 'warn', WARN: 'warn'};
+function traceLogs(traceId, t0, selSpan) {
+  const el = () => $('p-logs');
+  let loaded = false, archive = false, chosen = null, token = 0;
+  const box = (title, msg) => `<div class="note"><b>${esc(title)}</b>${msg ? `<br>${esc(msg)}` : ''}</div>`;
+  const disabledHtml = () => box('로그 폴더가 설정되지 않았습니다', '분석 서버에 로그 폴더를 지정하면 이 요청의 로그 줄을 여기서 본다.');
+  function renderPicker(src) {
+    const svcs = asList(src.services);
+    const anyArchive = svcs.some(x => x.archive_available);
+    return `<div class="lgpick">${svcs.map(x => `<div><span class="mute">${esc(svcLabel(x.service))}</span>
+        ${asList(x.files_allowed).map(f => `<label><input type="checkbox" data-svc="${esc(x.service)}" data-file="${esc(f)}"${(chosen[x.service] || []).includes(f) ? ' checked' : ''}> ${esc(f)}</label>`).join('')}</div>`).join('')}
+      ${anyArchive ? `<button class="btn" data-act="logarchive"${archive ? ' disabled' : ''}>${archive ? '지난 날짜 포함 중' : '지난 날짜도 찾기'}</button>` : ''}</div>
+      <div id="lgbody"></div>`;
+  }
+  async function loadLines() {
+    const my = ++token;
+    const files = [...new Set(Object.values(chosen).flat())];
+    const body = $('lgbody');
+    if (!body) return;
+    if (!files.length) { body.innerHTML = box('고른 로그 파일이 없습니다', '위에서 찾을 파일을 하나 이상 고른다.'); return; }
+    body.innerHTML = loadingHtml('로그 찾는 중');
+    let d;
+    try {
+      d = await api(`/api/traces/${encodeURIComponent(traceId)}/logs?files=${encodeURIComponent(files.join(','))}&archive=${archive ? 1 : 0}`);
+    } catch (e) { if (my === token && $('lgbody')) $('lgbody').innerHTML = errorHtml(e); return; }
+    if (my !== token || !$('lgbody')) return;
+    if (!d || d.enabled === false) { $('lgbody').innerHTML = disabledHtml(); return; }
+    const ids = asList(d.request_ids);
+    if (!ids.length) { $('lgbody').innerHTML = box('이 요청의 요청 번호를 찾지 못했습니다', '추적 기록에 요청 번호가 없어 로그와 이을 수 없다.'); return; }
+    // 시각 없는 줄(여러 줄 메시지의 뒷줄 등)은 앞줄 시각을 따라 그 자리에 둔다
+    let last = -Infinity;
+    const lines = asList(d.lines).map((l, i) => { if (l.ts_us != null) last = l.ts_us; return {l, i, k: l.ts_us != null ? l.ts_us : last}; })
+      .sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.l);
+    const head = `<div class="mute">요청 번호 ${ids.map(r => `<span class="chip">${esc(r)}</span>`).join(' ')}${d.searched_files ? ` · 찾은 파일 ${esc(asList(d.searched_files).join(', ') || '없음')}` : ''}</div>
+      ${d.truncated ? '<div class="note warnnote">줄이 많아 일부만 표시한다.</div>' : ''}`;
+    if (!lines.length) { $('lgbody').innerHTML = head + box('찾은 로그 줄이 없습니다', archive ? '' : '오늘 파일에 없으면 「지난 날짜도 찾기」로 다시 찾는다.'); return; }
+    $('lgbody').innerHTML = head + `<div class="lglines">${lines.map(l => {
+      const lv = String(l.level || '').toUpperCase();
+      return `<div class="lg ${LEVEL_CLS[lv] || ''}" data-ts="${l.ts_us != null ? esc(l.ts_us) : ''}">
+        <span class="lgt">${l.ts_us != null ? esc(`${(l.ts_us - t0) / 1e6 >= 0 ? '+' : ''}${((l.ts_us - t0) / 1e6).toFixed(2)}s`) : ''}</span>
+        <span class="lgl">${esc(lv)}</span><span class="lgf" title="${esc(svcLabel(l.service))}">${esc(l.file)}</span>
+        <pre class="lgx">${esc(l.text)}</pre></div>`;
+    }).join('')}</div>`;
+    highlight();
+  }
+  function highlight() {
+    const s = selSpan();
+    if (!s) return;
+    const a = s.start_us, b = s.start_us + s.duration_us;
+    let first = null, n = 0;
+    document.querySelectorAll('#lgbody .lg').forEach(r => {
+      const ts = r.dataset.ts ? +r.dataset.ts : null;
+      const on = ts != null && ts >= a && ts <= b;
+      r.classList.toggle('in', on);
+      if (on) { n++; first = first || r; }
+    });
+    const cap = $('lgsel');
+    if (cap) cap.textContent = `${spanTitle(s)} 구간 안의 줄 ${n}개 강조`;
+    const list = document.querySelector('#lgbody .lglines');
+    if (first && list) list.scrollTop = first.offsetTop - list.offsetTop - 8; // 페이지가 아니라 로그 칸만 스크롤
+  }
+  async function open() {
+    if (loaded) { highlight(); return; }
+    loaded = true;
+    el().innerHTML = loadingHtml();
+    try { if (!logSources) logSources = await api('/api/logs/sources'); } catch (e) { loaded = false; el().innerHTML = errorHtml(e); return; }
+    if (!logSources || logSources.enabled === false || !asList(logSources.services).length) { el().innerHTML = disabledHtml(); return; }
+    const saved = savedLogFiles() || {};
+    chosen = {};
+    asList(logSources.services).forEach(x => {
+      const allowed = asList(x.files_allowed);
+      chosen[x.service] = (saved[x.service] || asList(x.files_default)).filter(f => allowed.includes(f));
+    });
+    el().innerHTML = `<div class="mute" id="lgsel"></div>` + renderPicker(logSources);
+    el().onchange = e => {
+      const c = e.target.closest('input[data-file]');
+      if (!c) return;
+      const sv = c.dataset.svc, f = c.dataset.file;
+      chosen[sv] = (chosen[sv] || []).filter(x => x !== f).concat(c.checked ? [f] : []);
+      saveLogFiles(Object.assign(savedLogFiles() || {}, {[sv]: chosen[sv]}));
+      loadLines();
+    };
+    el().onclick = e => {
+      const b = e.target.closest('[data-act=logarchive]');
+      if (!b || archive) return;
+      archive = true; b.disabled = true; b.textContent = '지난 날짜 포함 중';
+      loadLines();
+    };
+    loadLines();
+  }
+  return {open, highlight};
 }
 
 /* ---------- 오류 ---------- */

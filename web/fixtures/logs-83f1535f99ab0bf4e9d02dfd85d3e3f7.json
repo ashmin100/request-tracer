@@ -1,0 +1,99 @@
+{
+ "enabled": true,
+ "request_ids": [
+  "req_8c1f20"
+ ],
+ "truncated": false,
+ "searched_files": [
+  "archive/2026-12-01/info.log",
+  "error.log",
+  "info.log",
+  "spring.log"
+ ],
+ "lines": [
+  {
+   "ts_us": 1764642864060000,
+   "level": "INFO",
+   "file": "spring.log",
+   "service": "demo-spring",
+   "text": "POST /api/chat user=1 rid=req_8c1f20 forward to ai-server"
+  },
+  {
+   "ts_us": 1764642864310000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] chat start attachments=1 ext=pptx"
+  },
+  {
+   "ts_us": 1764642865100000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] agent prepared tools=14"
+  },
+  {
+   "ts_us": 1764642870400000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] download done 24.9MB in 0.4s"
+  },
+  {
+   "ts_us": 1764642883500000,
+   "level": "WARNING",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] parse pptx slow: 13.1s for 24.9MB (18402 chars)"
+  },
+  {
+   "ts_us": null,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "    slide 41: table with 312 cells flattened"
+  },
+  {
+   "ts_us": 1764642890900000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] usage save start target=usage"
+  },
+  {
+   "ts_us": 1764642905900000,
+   "level": "ERROR",
+   "file": "error.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] usage save took 15.1s (timeout 30s)\nTraceback (most recent call last):\n  File \"usage.py\", line 88, in save\nTimeoutWarning: <es> slow write"
+  },
+  {
+   "ts_us": 1764642906000000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] tool read_file done output_chars=6210"
+  },
+  {
+   "ts_us": 1764642925300000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] answer guard check passed retry=0 <b>not bold</b>"
+  },
+  {
+   "ts_us": 1764642927500000,
+   "level": "INFO",
+   "file": "info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] stream first chunk to user"
+  },
+  {
+   "ts_us": 1764556464000000,
+   "level": "INFO",
+   "file": "archive/2026-12-01/info.log",
+   "service": "ai-server",
+   "text": "[req_8c1f20] (지난 날짜 파일) same request id seen in yesterday's rotated log"
+  }
+ ]
+}
