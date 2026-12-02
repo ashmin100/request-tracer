@@ -371,9 +371,11 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .spark i{flex:1;background:var(--red);opacity:.75;border-radius:1px}
 .ebody{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
 .chain{display:flex;flex-direction:column;margin:8px 0}
-.chain div{position:relative;padding:6px 0 10px 22px;font-size:13px;border-left:2px solid var(--red);margin-left:6px;overflow-wrap:anywhere}
-.chain div::before{content:"";position:absolute;left:-7px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--red)}
-.chain div:last-child{border-left-color:transparent}
+/* 원 중심에서 다음 원 중심까지만 선을 긋는다(첫 원 위·마지막 원 아래로 선이 나가지 않게) */
+.chain div{position:relative;padding:3px 0 14px 26px;font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.chain div::before{content:"";position:absolute;left:1px;top:6px;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:2px solid var(--red);background:color-mix(in srgb,var(--red) 16%,var(--bg));z-index:1}
+.chain div::after{content:"";position:absolute;left:6px;top:12px;bottom:-6px;width:2px;background:var(--red)}
+.chain div:last-child{padding-bottom:3px}.chain div:last-child::after{display:none}
 .swal{display:inline-block;font:600 11px/1 var(--disp);padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--amber) 22%,transparent);color:var(--ambt);white-space:nowrap}
 .swal.cnl{background:color-mix(in srgb,var(--slate) 20%,transparent);color:var(--mute)}
 .box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}

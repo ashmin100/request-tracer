@@ -54,7 +54,7 @@ def test_groups_origin_errors_with_chain_buckets_and_rule():
     assert g.fingerprint == "context length <N> > <N>"
     assert g.count == 3 and g.service == "ai-server" and g.span_name == "chat qwen"
     assert g.swallowed is False and g.rule_id == "R9"
-    assert g.chain == ["chat qwen · context length <N> > <N>", "execute_tool read_file · tool failed", "POST /chat · <N>"]
+    assert g.chain == ["chat qwen · context length <N> > <N>", "execute_tool read_file · tool failed", "POST /chat (받은 요청) · <N>"]
     assert sum(g.buckets) == 3 and len(g.buckets) == 12
     assert set(g.trace_ids) == {"a", "b", "c"}
     assert g.first_us < g.last_us
@@ -125,3 +125,17 @@ def test_cancelled_requests_grouped_only_when_asked():
     assert by_name["chat qwen"].span_kind == "llm"
     assert by_name["POST /chat"].fingerprint == "request.cancelled" and by_name["POST /chat"].trace_ids == ["n"]
     assert all(g.swallowed is False for g in gs)
+
+
+def test_chain_shows_path_for_bare_http_client_spans():
+    # HTTP 클라이언트 구간은 이름이 메서드뿐이라 경로에 "POST" 만 남지 않게 주소 경로를 붙인다
+    from tests.factory import sp, tr
+    from tracer.errors import _chain_text
+
+    t = tr(sp("POST /api/chat-agent/stream", 0, 5, id="w", service="demo-spring", kind="server"),
+           sp("POST", 0.1, 4.9, id="c", parent="w", service="demo-spring", kind="client",
+              attrs={"url.full": "http://127.0.0.1:8101/api/chat/text-stream"}),
+           sp("agent.run", 0.2, 4.8, id="a", parent="c", error=True, msg="boom"))
+    chain = _chain_text(t, t.spans[2], "RuntimeError")
+    assert chain[1] == "POST /api/chat/text-stream (보낸 호출)"
+    assert chain[2] == "POST /api/chat-agent/stream (받은 요청)"

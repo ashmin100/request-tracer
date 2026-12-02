@@ -16,7 +16,7 @@ from tracer.model import Span, Trace
 from tracer.precheck import is_blocked_precheck, prechecks
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
-from tracer.spans import (ancestors, fmt_dur, is_cancelled, is_db, is_es, is_http_client, is_llm, is_parse,
+from tracer.spans import (ancestors, display_name, fmt_dur, is_cancelled, is_db, is_es, is_http_client, is_llm, is_parse,
                           is_tool, tool_name)
 
 FINGERPRINT_MAX = 200
@@ -82,12 +82,19 @@ class _Acc:
     hits: list[_Hit] = field(default_factory=list)
 
 
+def _chain_name(s: Span) -> str:
+    """같은 주소가 보낸 쪽(client)과 받은 쪽(server)에 두 번 나오므로 어느 쪽인지 붙인다."""
+    side = {"client": " (보낸 호출)", "server": " (받은 요청)"}.get(s.kind, "")
+    return display_name(s) + side
+
+
 def _chain_text(t: Trace, s: Span, fp: str) -> list[str]:
     """오류가 처음 난 span 에서 루트까지. 오류인 구간은 지문을 붙인다."""
     errs = {x.span_id for x in error_chain(t, s)}
-    out = [f"{s.name} · {fp}" if fp else s.name]
+    out = [f"{_chain_name(s)} · {fp}" if fp else _chain_name(s)]
     for a in ancestors(t, s):
-        out.append(f"{a.name} · {fingerprint(a.error_message)}" if a.span_id in errs and a.error_message else a.name)
+        name = _chain_name(a)
+        out.append(f"{name} · {fingerprint(a.error_message)}" if a.span_id in errs and a.error_message else name)
     return out
 
 
