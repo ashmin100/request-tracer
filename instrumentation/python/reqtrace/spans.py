@@ -26,6 +26,7 @@ from reqtrace.otel_setup import get_tracer
 from reqtrace.span_builder import SpanBuilder, current_builder
 
 RETRIEVAL_DOCS_LIMIT = 10
+RETRIEVAL_PREVIEW_CHARS = 80
 
 # 도구 시작 이벤트가 스트림 소비 쪽에 아직 안 닿았을 수 있어 잠깐 기다리는 상한
 _PARENT_WAIT_STEPS = 20
@@ -128,8 +129,9 @@ def traced(name: str, attributes=None, kind: SpanKind = SpanKind.INTERNAL, resul
 def retrieval_documents(result, fields) -> dict:
     """검색·재정렬 결과 앞 RETRIEVAL_DOCS_LIMIT 건 → {"app.retrieval.documents": JSON}. traced 의 result_attributes 용.
 
-    JSON 은 [{"title", "score", "id"}] 이고, TRACE_CONTENT_ENABLED=true 일 때만 남긴다. fields(item) 가
-    (제목, 점수, id) 를 돌려주며, 제목·id 는 원문 기록과 같은 규칙(길이 상한, base64 이미지 치환)을 거친다.
+    JSON 은 [{"title", "score", "id", "preview"}] 이고, TRACE_CONTENT_ENABLED=true 일 때만 남긴다. fields(item) 가
+    (제목, 점수, id, 본문) 을 돌려주며, preview 는 본문의 공백을 하나로 줄인 앞 RETRIEVAL_PREVIEW_CHARS 자다.
+    글자 값은 원문 기록과 같은 규칙(길이 상한, base64 이미지 치환)을 거친다.
     꺼내지 못한 항목은 건너뛰고, 어떤 경우에도 예외를 내지 않는다(감싼 호출에 영향 없게).
     """
     if not content_enabled():
@@ -138,10 +140,11 @@ def retrieval_documents(result, fields) -> dict:
         docs = []
         for item in itertools.islice(result or [], RETRIEVAL_DOCS_LIMIT):
             try:
-                title, score, doc_id = fields(item)
+                title, score, doc_id, text = fields(item)
                 docs.append({"title": None if title is None else str(title),
                              "score": None if score is None else float(score),
-                             "id": None if doc_id is None else str(doc_id)})
+                             "id": None if doc_id is None else str(doc_id),
+                             "preview": None if text is None else " ".join(str(text).split())[:RETRIEVAL_PREVIEW_CHARS]})
             except Exception:
                 continue
         return {"app.retrieval.documents": clipped_json(docs)}

@@ -109,11 +109,11 @@ def test_noop_builder_accepts_set_content():
 # ── 검색·재정렬 구간의 찾은 문서 목록(app.retrieval.documents) ─────────────────────
 
 def _docs(n):
-    return [{"t": f"문서{i}", "s": i / 10, "id": i} for i in range(n)]
+    return [{"t": f"문서{i}", "s": i / 10, "id": i, "x": f"본문{i}"} for i in range(n)]
 
 
 def _fields(d):
-    return d["t"], d.get("s"), d.get("id")
+    return d["t"], d.get("s"), d.get("id"), d.get("x")
 
 
 def _search_span(tracer, exporter, monkeypatch, result, fields=_fields):
@@ -133,8 +133,8 @@ def test_retrieval_documents_top10_in_order_when_enabled(tracer, exporter, monke
     attrs = _search_span(tracer, exporter, monkeypatch, _docs(12))
     docs = json.loads(attrs["app.retrieval.documents"])
     assert len(docs) == 10
-    assert docs[0] == {"title": "문서0", "score": 0.0, "id": "0"}
-    assert docs[9] == {"title": "문서9", "score": 0.9, "id": "9"}
+    assert docs[0] == {"title": "문서0", "score": 0.0, "id": "0", "preview": "본문0"}
+    assert docs[9] == {"title": "문서9", "score": 0.9, "id": "9", "preview": "본문9"}
 
 
 def test_retrieval_documents_not_recorded_when_disabled(tracer, exporter, monkeypatch):
@@ -145,8 +145,8 @@ def test_retrieval_documents_not_recorded_when_disabled(tracer, exporter, monkey
 
 def test_retrieval_documents_missing_fields_are_null(tracer, exporter, monkeypatch):
     monkeypatch.setenv("TRACE_CONTENT_ENABLED", "true")
-    attrs = _search_span(tracer, exporter, monkeypatch, [{"t": None}], fields=lambda d: (d["t"], None, None))
-    assert json.loads(attrs["app.retrieval.documents"]) == [{"title": None, "score": None, "id": None}]
+    attrs = _search_span(tracer, exporter, monkeypatch, [{"t": None}], fields=lambda d: (d["t"], None, None, None))
+    assert json.loads(attrs["app.retrieval.documents"]) == [{"title": None, "score": None, "id": None, "preview": None}]
 
 
 def test_retrieval_documents_titles_go_through_content_rules(tracer, exporter, monkeypatch):
@@ -164,9 +164,18 @@ def test_retrieval_documents_titles_go_through_content_rules(tracer, exporter, m
 def test_retrieval_documents_skips_bad_items_and_never_raises(tracer, exporter, monkeypatch):
     monkeypatch.setenv("TRACE_CONTENT_ENABLED", "true")
     attrs = _search_span(tracer, exporter, monkeypatch, [{"t": "좋음", "s": 1}, "문자열", {"t": "점수 이상", "s": "x"}])
-    assert json.loads(attrs["app.retrieval.documents"]) == [{"title": "좋음", "score": 1.0, "id": None}]
+    assert json.loads(attrs["app.retrieval.documents"]) == [{"title": "좋음", "score": 1.0, "id": None, "preview": None}]
 
     def boom(_):
         raise RuntimeError("꺼내기 실패")
     exporter.clear()
     assert "app.retrieval.documents" not in _search_span(tracer, exporter, monkeypatch, 42, fields=boom)
+
+
+def test_retrieval_documents_preview_is_first_80_chars_whitespace_collapsed(tracer, exporter, monkeypatch):
+    monkeypatch.setenv("TRACE_CONTENT_ENABLED", "true")
+    text = "첫 줄\n\n  둘째   줄\t" + "가" * 200
+    attrs = _search_span(tracer, exporter, monkeypatch, [{"t": "제목", "x": text}, {"t": "그림", "x": B64}])
+    docs = json.loads(attrs["app.retrieval.documents"])
+    assert docs[0]["preview"] == ("첫 줄 둘째 줄 " + "가" * 200)[:80]
+    assert docs[1]["preview"] == "[image]"
