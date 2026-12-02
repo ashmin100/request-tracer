@@ -152,6 +152,7 @@ def test_errors(client):
     assert g["fingerprint"] == "context length <N> > <N>" and g["rule_id"] == "R9"
     assert g["chain"][0].startswith("chat qwen")
     assert client.get("/api/errors", params={"swallowed": True}).json() == []
+    assert g["handling"] == "failed" and g["span_kind"] == "llm"
 
 
 def test_security(client):

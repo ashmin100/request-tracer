@@ -583,13 +583,13 @@ def build_router() -> APIRouter:
 
     @r.get("/api/errors", response_model=list[ErrorGroup])
     async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
-                     swallowed: bool | None = None, service: str | None = None,
+                     swallowed: bool | None = None, service: str | None = None, cancelled: bool = False,
                      bp: BaselineQ = DEFAULT_BASELINE) -> list[ErrorGroup]:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
-        groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end)
+        groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end, cancelled)
         return [g for g in groups if not service or g.service == service]
 
     @r.get("/api/security/egress", response_model=SecuritySummary)

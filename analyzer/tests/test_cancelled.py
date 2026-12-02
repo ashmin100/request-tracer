@@ -66,3 +66,4 @@ def test_api_marks_cancelled_and_excludes_from_error_rates():
         assert all(n["error_ratio"] == 0 for n in c.get("/api/service-map").json()["nodes"])
         assert all(s["error_ratio"] == 0 for s in c.get("/api/stats/spans").json())
         assert c.get("/api/errors").json() == []
+        assert {g["handling"] for g in c.get("/api/errors", params={"cancelled": True}).json()} == {"cancelled"}

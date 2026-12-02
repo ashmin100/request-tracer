@@ -78,3 +78,50 @@ def test_swallowed_tool_errors_are_separate_groups():
 
 def test_no_errors_no_groups():
     assert group_errors([tr(sp("POST /chat", 0, 1))], {}) == []
+
+
+def test_group_has_handling_kind_and_tool():
+    [g] = group_errors([_trace("a", 0)], {})
+    assert g.handling == "failed" and g.span_kind == "llm" and g.tool_name == "read_file"
+
+
+def test_swallowed_group_is_tool_kind_with_event_tool_name():
+    t = tr(
+        sp("POST /chat", 0, 9, id="r", kind="server"),
+        sp("agent.run", 1, 8, id="a", parent="r",
+           events=[ev("tool.error_swallowed", 2, **{"gen_ai.tool.name": "pandas_ai", "exception.type": "KeyError"})]),
+    )
+    [g] = group_errors([t], {})
+    assert g.handling == "swallowed" and g.swallowed is True
+    assert g.span_kind == "tool" and g.tool_name == "pandas_ai"
+
+
+def test_span_kinds():
+    def kind_of(name, kind="internal", attrs=None):
+        t = tr(sp(name, 0, 1, id="x", kind=kind, attrs=attrs or {}, error=True, msg="boom"))
+        return group_errors([t], {})[0].span_kind
+    assert kind_of("execute_tool read_file") == "tool"
+    assert kind_of("chat qwen") == "llm"
+    assert kind_of("es.search") == "es"
+    assert kind_of("parse pdf") == "parse"
+    assert kind_of("SELECT", attrs={"db.system": "postgresql"}) == "db"
+    assert kind_of("POST", kind="client", attrs={"url.full": "http://x/y"}) == "http"
+    assert kind_of("POST /chat", kind="server") == "other"
+
+
+def test_cancelled_requests_grouped_only_when_asked():
+    old = tr(
+        sp("POST /chat", 0, 5, id="r", kind="server", error=True, msg="GeneratorExit"),
+        sp("chat qwen", 1, 3, id="l", parent="r", kind="client", error=True,
+           events=[ev("exception", 3, **{"exception.type": "asyncio.CancelledError"})]),
+        trace_id="o",
+    )
+    new = tr(sp("POST /chat", 0, 5, id="r2", kind="server", attrs={"app.request.cancelled": True},
+                events=[ev("request.cancelled", 4)]), trace_id="n")
+    assert group_errors([old, new], {}) == []
+    gs = group_errors([old, new], {}, cancelled=True)
+    assert {g.handling for g in gs} == {"cancelled"}
+    by_name = {g.span_name: g for g in gs}
+    assert by_name["chat qwen"].span_kind == "llm"
+    assert by_name["POST /chat"].fingerprint == "request.cancelled" and by_name["POST /chat"].trace_ids == ["n"]
+    assert all(g.swallowed is False for g in gs)

@@ -21,6 +21,9 @@
    1
   ],
   "swallowed": false,
+  "handling": "failed",
+  "span_kind": "llm",
+  "tool_name": "read_file",
   "rule_id": "R9",
   "analysis": "모델 입력이 한도를 넘었다. 12건 중 11건이 같은 요청 안에서 read_file 결과가 연달아 쌓인 뒤 발생.",
   "chain": [
@@ -55,6 +58,9 @@
    0
   ],
   "swallowed": true,
+  "handling": "swallowed",
+  "span_kind": "tool",
+  "tool_name": "analyze_table",
   "rule_id": "R8",
   "analysis": "표 분석 도구 오류를 결과 문자열로 바꿔 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.",
   "chain": [
@@ -88,6 +94,9 @@
    0
   ],
   "swallowed": false,
+  "handling": "failed",
+  "span_kind": "llm",
+  "tool_name": null,
   "rule_id": "R7",
   "analysis": "첫 토큰 없이 120초가 지났다. 5건 모두 입력에 이미지가 있고, 최대 원본 11MB.",
   "chain": [
@@ -121,6 +130,9 @@
    0
   ],
   "swallowed": false,
+  "handling": "failed",
+  "span_kind": "http",
+  "tool_name": null,
   "rule_id": "C4",
   "analysis": "파일 서버 404 가 도구 오류 → 메인 LLM 의 \"파일을 찾을 수 없음\" 답으로 이어졌다.",
   "chain": [
@@ -154,6 +166,9 @@
    0
   ],
   "swallowed": false,
+  "handling": "failed",
+  "span_kind": "es",
+  "tool_name": null,
   "rule_id": null,
   "analysis": "7분 사이에 몰려 났다. 같은 시각 사용량 저장 대기(R2)가 함께 걸린 요청 4건.",
   "chain": [
@@ -187,11 +202,48 @@
    1
   ],
   "swallowed": false,
+  "handling": "failed",
+  "span_kind": "other",
+  "tool_name": null,
   "rule_id": null,
   "analysis": "이스케이프 확인용 묶음.",
   "chain": [
    "<b>태그</b> 가 글자로 보여야 한다"
   ],
   "trace_ids": []
+ },
+ {
+  "fingerprint": "request.cancelled",
+  "service": "ai-server",
+  "span_name": "POST /chat",
+  "count": 3,
+  "first_us": 1764630384000000.0,
+  "last_us": 1764638304000000.0,
+  "buckets": [
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   1,
+   0
+  ],
+  "swallowed": false,
+  "handling": "cancelled",
+  "span_kind": "other",
+  "tool_name": null,
+  "rule_id": null,
+  "analysis": "3건, 요청 3개에서 발생했다. 사용자가 중단한 요청에서 났다. 요청 실패로 세지 않는다.",
+  "chain": [
+   "POST /chat · request.cancelled"
+  ],
+  "trace_ids": [
+   "0b8854ad38f0a6c65807928d28195609"
+  ]
  }
 ]

@@ -16,7 +16,8 @@ from tracer.model import Span, Trace
 from tracer.precheck import is_blocked_precheck, prechecks
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
-from tracer.spans import ancestors, fmt_dur, is_cancelled, is_tool
+from tracer.spans import (ancestors, fmt_dur, is_cancelled, is_db, is_es, is_http_client, is_llm, is_parse,
+                          is_tool, tool_name)
 
 FINGERPRINT_MAX = 200
 BUCKETS = 12
@@ -57,6 +58,9 @@ class ErrorGroup(BaseModel):
     last_us: int
     buckets: list[int]
     swallowed: bool
+    handling: str  # failed: 요청 실패 | swallowed: 결과로 넘김 | cancelled: 사용자가 중단한 요청
+    span_kind: str  # tool | llm | es | parse | db | http | other
+    tool_name: str | None
     rule_id: str | None
     analysis: str
     chain: list[str]
@@ -69,6 +73,8 @@ class _Hit:
     span: Span
     ts_us: int
     fp: str
+    handling: str = "failed"
+    tool: str | None = None
 
 
 @dataclass
@@ -85,33 +91,53 @@ def _chain_text(t: Trace, s: Span, fp: str) -> list[str]:
     return out
 
 
-def _collect(traces: list[Trace]) -> list[tuple[bool, _Hit]]:
-    hits: list[tuple[bool, _Hit]] = []
+def _span_kind(s: Span) -> str:
+    for kind, test in (("llm", is_llm), ("tool", is_tool), ("parse", is_parse), ("es", is_es), ("db", is_db),
+                       ("http", is_http_client)):
+        if test(s):
+            return kind
+    return "other"
+
+
+def _tool_of(t: Trace, s: Span) -> str | None:
+    """오류가 난 도구: 그 구간이나 가장 가까운 조상 도구의 이름."""
+    return next((tool_name(x) for x in [s, *ancestors(t, s)] if is_tool(x)), None)
+
+
+def _collect(traces: list[Trace]) -> list[_Hit]:
+    """사용자가 중단한 요청은 그 안의 오류와 중단 표시를 모두 cancelled 로 둔다."""
+    hits: list[_Hit] = []
     for t in traces:
-        if is_cancelled(t):  # 사용자가 중단한 요청은 오류로 세지 않는다
-            continue
+        cancelled = is_cancelled(t)
         for s in t.spans:
             if is_blocked_precheck(s):  # 사전 검사의 차단은 정책 결과라 오류로 묶지 않는다
                 continue
             # 오류가 처음 난 곳만 센다(오류 자식이 있으면 그 자식에서 센다)
             if s.error and not any(c.error and not is_blocked_precheck(c) for c in t.children(s.span_id)):
-                hits.append((False, _Hit(t, s, s.end_us, fingerprint(s.error_message))))
+                hits.append(_Hit(t, s, s.end_us, fingerprint(s.error_message),
+                                 "cancelled" if cancelled else "failed", _tool_of(t, s)))
             for e in s.events:
                 if e.name == "tool.error_swallowed":
                     msg = e.attrs.get("exception.message")
                     typ = e.attrs.get("exception.type")
                     text = f"{typ}: {msg}" if typ and msg else (msg or typ or e.attrs.get("message") or "")
-                    hits.append((True, _Hit(t, s, e.ts_us, fingerprint(str(text)))))
+                    tool = e.attrs.get("gen_ai.tool.name")
+                    hits.append(_Hit(t, s, e.ts_us, fingerprint(str(text)), "cancelled" if cancelled else "swallowed",
+                                     str(tool) if tool else _tool_of(t, s)))
+                elif e.name == "request.cancelled":
+                    hits.append(_Hit(t, s, e.ts_us, "request.cancelled", "cancelled", None))
     return hits
 
 
-def _analysis(g: list[_Hit], swallowed: bool, rule: Cause | None, chain: list[str]) -> str:
+def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chain: list[str]) -> str:
     n = len(g)
     reqs = len({h.trace.trace_id for h in g})
     parts = [f"{n}건, 요청 {reqs}개에서 발생했다."]
     if rule is not None:
         parts.append(f"원인 규칙 {rule.rule_id}: {rule.message}.")
-    if swallowed:
+    if handling == "cancelled":
+        parts.append("사용자가 중단한 요청에서 났다. 요청 실패로 세지 않는다.")
+    elif handling == "swallowed":
         parts.append("도구 오류를 예외로 던지지 않고 결과 글로 넘겨 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.")
     elif len(chain) > 1:
         parts.append(f"오류가 {chain[1].split(' · ')[0]} 쪽으로 이어졌다.")
@@ -135,11 +161,15 @@ def group_errors(
     swallowed: bool | None = None,
     start_us: int | None = None,
     end_us: int | None = None,
+    cancelled: bool = False,
 ) -> list[ErrorGroup]:
+    """cancelled=False 면 사용자가 중단한 요청은 뺀다(요청 실패로 세지 않는다)."""
     groups: dict[tuple, list[_Hit]] = defaultdict(list)
-    for sw, h in _collect(traces):
-        if swallowed is None or swallowed == sw:
-            groups[(h.span.service, h.span.name, h.fp, sw)].append(h)
+    for h in _collect(traces):
+        if h.handling == "cancelled" and not cancelled:
+            continue
+        if swallowed is None or swallowed == (h.handling == "swallowed"):
+            groups[(h.span.service, h.span.name, h.fp, h.handling)].append(h)
     if not groups:
         return []
     all_ts = [h.ts_us for g in groups.values() for h in g]
@@ -147,7 +177,7 @@ def group_errors(
     hi = end_us if end_us is not None else max(all_ts)
     width = max((hi - lo) / BUCKETS, 1)
     out = []
-    for (service, name, fp, sw), g in groups.items():
+    for (service, name, fp, handling), g in groups.items():
         g.sort(key=lambda h: h.ts_us)
         buckets = [0] * BUCKETS
         for h in g:
@@ -162,8 +192,9 @@ def group_errors(
         chain = _chain_text(latest.trace, latest.span, fp)
         out.append(ErrorGroup(
             fingerprint=fp, service=service, span_name=name, count=len(g),
-            first_us=g[0].ts_us, last_us=latest.ts_us, buckets=buckets, swallowed=sw, rule_id=rule_id,
-            analysis=_analysis(g, sw, rule, chain), chain=chain,
+            first_us=g[0].ts_us, last_us=latest.ts_us, buckets=buckets, swallowed=handling == "swallowed",
+            handling=handling, span_kind="tool" if handling == "swallowed" else _span_kind(latest.span),
+            tool_name=latest.tool, rule_id=rule_id, analysis=_analysis(g, handling, rule, chain), chain=chain,
             trace_ids=list(dict.fromkeys(h.trace.trace_id for h in reversed(g)))[:20],
         ))
     return sorted(out, key=lambda e: (-e.count, -e.last_us))

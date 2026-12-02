@@ -335,6 +335,7 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chips button,.chips select{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink);cursor:pointer}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chips .sp{flex:1}
+.chips input[type=search]{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink);min-width:220px}
 .hist{display:flex;align-items:flex-end;gap:3px;height:110px;border-bottom:1px solid var(--line)}
 .hist button{all:unset;cursor:pointer;flex:1;display:flex;align-items:flex-end;height:100%}
 .hist button i{display:block;width:100%;background:var(--slate);border-radius:2px 2px 0 0}
@@ -372,6 +373,7 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .chain div::before{content:"";position:absolute;left:-7px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--red)}
 .chain div:last-child{border-left-color:transparent}
 .swal{display:inline-block;font:600 11px/1 var(--disp);padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--amber) 22%,transparent);color:var(--ambt);white-space:nowrap}
+.swal.cnl{background:color-mix(in srgb,var(--slate) 20%,transparent);color:var(--mute)}
 .box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}
 .links{display:flex;flex-wrap:wrap;gap:6px}
 .links a{font:12px var(--mono);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:1px 6px;background:var(--bg)}

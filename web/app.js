@@ -1066,40 +1066,110 @@ function traceLogs(traceId, t0, selSpan) {
 }
 
 /* ---------- 오류 ---------- */
-const EF = {swallowed: false, sel: 0};
+// 필터는 서로 겹쳐 건다(AND). 주소 #/errors?service=&kind=&how=&range=&q= 에 남는다
+const ERR_KINDS = [['tool', '도구'], ['llm', '모델 호출'], ['es', 'ES'], ['parse', '파일 변환'], ['db', 'DB'], ['http', '외부 호출'], ['other', '기타']];
+const ERR_HOW = [['failed', '요청이 실패한 오류'], ['swallowed', '결과로 넘긴 오류'], ['cancelled', '사용자가 중단한 요청']];
+const ERR_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
+const EF_DEFAULT = {service: '', kind: '', how: ['failed', 'swallowed'], range: '24h', q: ''};
+const EF = {...EF_DEFAULT, sel: 0};
+const errHow = g => g.handling || (g.swallowed ? 'swallowed' : 'failed'); // 예전 응답에는 handling 이 없다
+function efFromQuery(q) {
+  if (![...q.keys()].length) return; // 주소에 없으면 이 화면에서 마지막으로 고른 값을 쓴다
+  EF.service = q.get('service') || '';
+  EF.kind = ERR_KINDS.some(([k]) => k === q.get('kind')) ? q.get('kind') : '';
+  EF.how = q.has('how') ? q.get('how').split(',').filter(h => ERR_HOW.some(([k]) => k === h)) : [...EF_DEFAULT.how];
+  EF.range = ERR_RANGES.some(([k]) => k === q.get('range')) ? q.get('range') : EF_DEFAULT.range;
+  EF.q = q.get('q') || '';
+}
+function efToHash() {
+  const p = new URLSearchParams();
+  if (EF.service) p.set('service', EF.service);
+  if (EF.kind) p.set('kind', EF.kind);
+  if (EF.how.join(',') !== EF_DEFAULT.how.join(',')) p.set('how', EF.how.join(','));
+  if (EF.range !== EF_DEFAULT.range) p.set('range', EF.range);
+  if (EF.q) p.set('q', EF.q);
+  const u = new URL(location.href);
+  u.hash = `#/errors${p.toString() ? `?${p}` : ''}`;
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
 ROUTES.errors = async (r, token) => {
   crumb(['오류']);
-  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
-  const d = await api('/api/errors');
-  if (token !== gen) return;
-  const all = asList(d, 'groups', 'errors');
-  $('navErr').textContent = all.length ? `${all.length}종 · ${fmtInt(all.reduce((a, g) => a + (g.count || 0), 0))}건` : '';
-  if (!all.length) { view.innerHTML = `<div class="pad">${await emptyHtml('수집된 오류가 없습니다. 오류가 난 요청이 들어오면 같은 종류끼리 묶어 보여 줍니다.')}</div>`; return; }
+  efFromQuery(r.q);
+  efToHash();
+  view.innerHTML = `<div class="pad"><div class="chips" id="efil"></div><div id="ebox">${loadingHtml()}</div></div>`;
+  let all = [];
+  const pressed = b => `aria-pressed="${b}"`;
+  const renderBar = () => {
+    const svcs = [...new Set(all.map(g => g.service).concat(EF.service ? [EF.service] : []))].sort();
+    $('efil').innerHTML = `
+      <select id="efSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === EF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
+      <select id="efKind" aria-label="난 곳"><option value="">모든 구간 종류</option>${ERR_KINDS.map(([k, l]) => `<option value="${k}"${k === EF.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      ${ERR_HOW.map(([k, l]) => `<button data-how="${k}" ${pressed(EF.how.includes(k))}>${esc(l)}</button>`).join('')}
+      ${ERR_RANGES.map(([k, l]) => `<button data-erange="${k}" ${pressed(EF.range === k)}>최근 ${esc(l)}</button>`).join('')}
+      <input id="efQ" type="search" placeholder="오류 메시지·구간·도구 이름" aria-label="오류 검색" value="${esc(EF.q)}">`;
+  };
+  const filtered = () => {
+    const needle = EF.q.trim().toLowerCase();
+    return all.filter(g => (!EF.service || g.service === EF.service) && (!EF.kind || (g.span_kind || 'other') === EF.kind)
+      && EF.how.includes(errHow(g))
+      && (!needle || [g.fingerprint, g.span_name, g.tool_name].some(v => String(v || '').toLowerCase().includes(needle))));
+  };
   const render = () => {
-    const groups = all.filter(g => !EF.swallowed || g.swallowed);
+    const groups = filtered();
     if (EF.sel >= groups.length) EF.sel = 0;
     const mx = Math.max(1, ...groups.flatMap(g => g.buckets || []));
     const g = groups[EF.sel];
-    view.innerHTML = `<div class="pad">
-      <div class="chips" id="efil"><button aria-pressed="${!EF.swallowed}" data-sw="0">전체 오류</button><button aria-pressed="${EF.swallowed}" data-sw="1">결과로 넘긴 오류만</button></div>
-      ${groups.length ? `<div class="ebody">
+    const kindLabel = k => (ERR_KINDS.find(([v]) => v === k) || ERR_KINDS[ERR_KINDS.length - 1])[1];
+    const howTag = e => (errHow(e) === 'swallowed' ? '· <span class="swal">결과로 넘김</span>' : errHow(e) === 'cancelled' ? '· <span class="swal cnl">사용자 중단</span>' : '');
+    $('ebox').innerHTML = groups.length ? `<div class="ebody">
         <div>
           <div class="vlh" style="margin-bottom:4px"><b>오류 묶음 <span class="mute">· ${groups.length}종</span></b><span class="mute">메시지의 숫자·경로·따옴표 안 값을 지우고 하나로 묶음</span></div>
           <div id="egs">${groups.map((e, i) => `<button class="eg${i === EF.sel ? ' on' : ''}" data-e="${i}" aria-pressed="${i === EF.sel}">
-            <span><b>${esc(e.fingerprint)}</b><span class="mute">${esc(svcLabel(e.service))} · ${esc(e.span_name)} ${e.swallowed ? '· <span class="swal">결과로 넘김</span>' : ''}</span></span>
+            <span><b>${esc(e.fingerprint)}</b><span class="mute">${esc(svcLabel(e.service))} · ${esc(kindLabel(e.span_kind))} · ${esc(e.span_name)} ${howTag(e)}</span></span>
             <span class="spark" aria-hidden="true">${(e.buckets || []).map(n => `<i style="height:${Math.max((n / mx) * 100, 6).toFixed(0)}%"></i>`).join('')}</span>
             <span class="num">${esc(fmtInt(e.count))}건</span></button>`).join('')}</div>
         </div>
         <div class="box" id="edet">${g ? errDetail(g) : ''}</div>
-      </div>` : stateHtml('empty', '결과로 넘긴 오류가 없습니다.').replace(/<button[^>]*>다시 시도<\/button>/, '')}</div>`;
+      </div>` : `<div class="state" role="status"><b>고른 조건에 맞는 오류가 없습니다</b><p>필터를 줄이거나 기간을 넓혀 보세요.</p><button class="btn" data-act="efclear">필터 지우기</button></div>`;
   };
-  render();
+  const load = async () => {
+    $('ebox').innerHTML = loadingHtml();
+    const now = Date.now() * 1000, span = ERR_RANGES.find(([k]) => k === EF.range)[2];
+    const p = new URLSearchParams({cancelled: 'true', from: String(now - span * 1e6), to: String(now)});
+    const d = await api(`/api/errors?${p}`);
+    if (token !== gen) return;
+    all = asList(d, 'groups', 'errors');
+    const counted = all.filter(x => errHow(x) !== 'cancelled'); // 중단한 요청은 오류 수에 넣지 않는다
+    $('navErr').textContent = counted.length ? `${counted.length}종 · ${fmtInt(counted.reduce((a, x) => a + (x.count || 0), 0))}건` : '';
+    renderBar();
+    if (!all.length) { $('ebox').innerHTML = await emptyHtml('이 기간에 수집된 오류가 없습니다. 오류가 난 요청이 들어오면 같은 종류끼리 묶어 보여 줍니다.'); return; }
+    render();
+  };
+  renderBar();
+  await load();
+  const changed = () => { EF.sel = 0; efToHash(); render(); };
   view.onclick = e => {
     const b = e.target.closest('.eg');
     if (b) { EF.sel = +b.dataset.e; render(); return; }
     const f = e.target.closest('#efil button');
-    if (f) { EF.swallowed = f.dataset.sw === '1'; EF.sel = 0; render(); }
+    if (f && f.dataset.how) {
+      const h = f.dataset.how;
+      EF.how = EF.how.includes(h) ? EF.how.filter(x => x !== h) : ERR_HOW.map(([k]) => k).filter(k => k === h || EF.how.includes(k));
+      renderBar(); changed(); return;
+    }
+    if (f && f.dataset.erange) { EF.range = f.dataset.erange; EF.sel = 0; efToHash(); renderBar(); load().catch(err => { if (token === gen) $('ebox').innerHTML = errorHtml(err); }); return; }
+    if (e.target.closest('[data-act=efclear]')) {
+      const reload = EF.range !== EF_DEFAULT.range;
+      Object.assign(EF, {...EF_DEFAULT, how: [...EF_DEFAULT.how], sel: 0});
+      efToHash(); renderBar();
+      if (reload) load().catch(err => { if (token === gen) $('ebox').innerHTML = errorHtml(err); }); else render();
+    }
   };
+  view.onchange = e => {
+    if (e.target.id === 'efSvc') { EF.service = e.target.value; changed(); }
+    if (e.target.id === 'efKind') { EF.kind = e.target.value; changed(); }
+  };
+  view.oninput = e => { if (e.target.id === 'efQ') { EF.q = e.target.value; changed(); } };
 };
 function errDetail(e) {
   return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
@@ -1721,7 +1791,7 @@ renderBaselineBar();
 /* ---------- 시작 ---------- */
 $('env').innerHTML = FIX ? '고정 데이터 모드<br><span class="fx">fixtures</span>' : '분석 API · 같은 주소<br>원문 저장은 데이터 보안 화면에서';
 api('/api/errors').then(d => {
-  const all = asList(d, 'groups', 'errors');
+  const all = asList(d, 'groups', 'errors').filter(g => errHow(g) !== 'cancelled');
   if (all.length) $('navErr').textContent = `${all.length}종 · ${fmtInt(all.reduce((a, g) => a + (g.count || 0), 0))}건`;
 }).catch(() => {});
 if (!location.hash) history.replaceState(null, '', '#/traces');
