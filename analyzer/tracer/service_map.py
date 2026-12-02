@@ -1,16 +1,40 @@
-"""서비스 지도. 서비스 경계를 넘는 부모-자식 span 을 간선으로, 추적되지 않는 LLM·ES·파일 서버는
-그쪽으로 나간 client span 으로 가상 노드를 만든다."""
+"""서비스 지도. 서비스 경계를 넘는 부모-자식 span 을 간선으로, 추적되지 않는 LLM·ES·파일 서버·DB·웹 검색은
+그쪽으로 나간 span 으로 가상 노드를 만든다."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 
 from pydantic import BaseModel
 
+from tracer.io import preview, query_of
 from tracer.model import Span, Trace
 from tracer.rules import Cause
-from tracer.security import provider
-from tracer.spans import is_cancelled, is_es, is_llm
+from tracer.security import classify, provider, url_read_tools_from_env, web_search_tools_from_env
+from tracer.spans import display_name, is_cancelled, is_db, is_es, is_llm, is_tool, percentile
+
+TOP_STEPS = 5
+TOP_TRACES = 5
+
+
+class StepStat(BaseModel):
+    name: str
+    calls: int
+    own_avg_ms: float  # 자식 구간과 겹치는 시간을 뺀, 이 단계가 직접 쓴 시간
+    own_p90_ms: float
+
+
+class SlowTrace(BaseModel):
+    trace_id: str
+    start_us: int
+    ms: float  # 이 요청이 이 노드에서 보낸 시간(들어온 span 합)
+    query: str | None = None
+
+
+class NodeCause(BaseModel):
+    rule_id: str
+    requests: int
 
 
 class ServiceNode(BaseModel):
@@ -18,7 +42,13 @@ class ServiceNode(BaseModel):
     calls: int
     cause_ratio: float
     error_ratio: float
-    kind: str = "service"  # service | llm | es | file
+    kind: str = "service"  # service | llm | es | file | db | search | url
+    external: bool = False  # 회사 밖으로 나가는 대상(사내 목록에 없는 LLM 제공자, 웹 검색·웹 페이지 읽기)
+    avg_ms: float | None = None  # 이 노드로 들어온 첫 span 의 시간
+    p90_ms: float | None = None
+    slow_steps: list[StepStat] = []
+    slow_traces: list[SlowTrace] = []
+    causes: list[NodeCause] = []
 
 
 class ServiceEdge(BaseModel):
@@ -26,6 +56,8 @@ class ServiceEdge(BaseModel):
     target: str
     calls: int
     avg_ms: float
+    p90_ms: float | None = None
+    errors: int = 0
 
 
 class ServiceMap(BaseModel):
@@ -43,42 +75,127 @@ def _node(s: Span, internal: set[str]) -> tuple[str, str]:
     return s.service, "service"
 
 
-def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], internal_providers: set[str]) -> ServiceMap:
+def _map_node(s: Span, parent: tuple[str, str] | None, parent_service: str | None, internal: set[str],
+              web: re.Pattern[str], url: re.Pattern[str]) -> tuple[str, str]:
+    name, kind = _node(s, internal)
+    if kind != "service":
+        return name, kind
+    if s.kind == "client" and is_db(s):
+        return "database", "db"
+    if is_tool(s):
+        c = classify(s, internal, web, url)
+        if c is not None:
+            return ("web-search", "search") if c[0] == "search" else ("web-page", "url")
+    # 가상 노드 span 안에서 같은 프로세스가 남긴 구간(ES 클라이언트의 HTTP 등)은 그 가상 노드 몫이다
+    if parent is not None and parent[1] != "service" and parent_service == s.service:
+        return parent
+    return name, kind
+
+
+def _own_us(s: Span, kids: list[Span]) -> int:
+    """자식 구간(겹치면 합쳐서)과 겹치는 시간을 뺀 시간."""
+    covered, cur = 0, None
+    for a, b in sorted((max(c.start_us, s.start_us), min(c.end_us, s.end_us)) for c in kids):
+        if b <= a:
+            continue
+        if cur is None or a > cur[1]:
+            covered += cur[1] - cur[0] if cur else 0
+            cur = [a, b]
+        else:
+            cur[1] = max(cur[1], b)
+    covered += cur[1] - cur[0] if cur else 0
+    return max(s.duration_us - covered, 0)
+
+
+def _ms(xs: list[float]) -> tuple[float | None, float | None]:
+    return (round(sum(xs) / len(xs), 2), round(percentile(xs, 0.9), 2)) if xs else (None, None)
+
+
+def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], internal_providers: set[str],
+                      web: re.Pattern[str] | None = None, url: re.Pattern[str] | None = None) -> ServiceMap:
+    web = web or web_search_tools_from_env()
+    url = url or url_read_tools_from_env()
     calls: dict[str, int] = defaultdict(int)
     kinds: dict[str, str] = {}
     touched: dict[str, int] = defaultdict(int)
     with_cause: dict[str, int] = defaultdict(int)
     with_error: dict[str, int] = defaultdict(int)
-    edge_n: dict[tuple[str, str], int] = defaultdict(int)
-    edge_us: dict[tuple[str, str], int] = defaultdict(int)
+    node_ms: dict[str, list[float]] = defaultdict(list)
+    node_rules: dict[str, Counter[str]] = defaultdict(Counter)
+    node_traces: dict[str, list[SlowTrace]] = defaultdict(list)
+    step_own: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    edge_ms: dict[tuple[str, str], list[float]] = defaultdict(list)
+    edge_err: dict[tuple[str, str], int] = defaultdict(int)
     for t in traces:
-        cause_spans = {c.span_id for c in causes.get(t.trace_id, [])}
-        node_of = {s.span_id: _node(s, internal_providers) for s in t.spans}
-        seen, caused, errored = set(), set(), set()
+        by_id = {s.span_id: s for s in t.spans}
+        kids: dict[str, list[Span]] = defaultdict(list)
+        for s in t.spans:
+            if s.parent_id in by_id:
+                kids[s.parent_id].append(s)
+        node_of: dict[str, tuple[str, str]] = {}
+
+        def node(s: Span, depth: int = 0) -> tuple[str, str]:
+            if s.span_id not in node_of:
+                p = by_id.get(s.parent_id or "")
+                pn = node(p, depth + 1) if p is not None and depth < 200 else None  # 순환 참조 방지
+                node_of[s.span_id] = _map_node(s, pn, p.service if p is not None else None,
+                                               internal_providers, web, url)
+            return node_of[s.span_id]
+
+        span_rules: dict[str, set[str]] = defaultdict(set)
+        for c in causes.get(t.trace_id, []):
+            span_rules[c.span_id].add(c.rule_id)
+        seen, errored = set(), set()
+        rules_in: dict[str, set[str]] = defaultdict(set)
+        in_ms: dict[str, float] = defaultdict(float)
         cancelled = is_cancelled(t)  # 사용자가 중단한 요청은 오류율에서 뺀다
         for s in t.spans:
-            name, kind = node_of[s.span_id]
+            name, kind = node(s)
             kinds[name] = kind
             seen.add(name)
-            if s.span_id in cause_spans:
-                caused.add(name)
+            rules_in[name] |= span_rules.get(s.span_id, set())
             if s.error and not cancelled:
                 errored.add(name)
+            if not s.in_progress:
+                key = display_name(s)
+                step_own[name][key].append(_own_us(s, kids[s.span_id]) / 1000)
             parent = node_of.get(s.parent_id or "")
             if parent is None or parent[0] != name:  # 이 노드로 들어오는 첫 span
                 calls[name] += 1
+                if not s.in_progress:
+                    node_ms[name].append(s.duration_us / 1000)
+                    in_ms[name] += s.duration_us / 1000
                 if parent is not None:
-                    edge_n[(parent[0], name)] += 1
-                    edge_us[(parent[0], name)] += s.duration_us
+                    edge_ms[(parent[0], name)].append(s.duration_us / 1000)
+                    edge_err[(parent[0], name)] += bool(s.error and not cancelled)
+        q = preview(query_of(t), 80)
         for n in seen:
             touched[n] += 1
-            with_cause[n] += n in caused
+            with_cause[n] += bool(rules_in[n])
             with_error[n] += n in errored
-    nodes = [
-        ServiceNode(name=n, calls=calls[n], kind=kinds[n], cause_ratio=round(with_cause[n] / touched[n], 4),
-                    error_ratio=round(with_error[n] / touched[n], 4))
-        for n in touched
-    ]
-    edges = [ServiceEdge(source=a, target=b, calls=k, avg_ms=round(edge_us[(a, b)] / k / 1000, 2))
-             for (a, b), k in edge_n.items()]
+            node_rules[n].update(rules_in[n])
+            if n in in_ms:
+                node_traces[n].append(SlowTrace(trace_id=t.trace_id, start_us=t.start_us,
+                                                ms=round(in_ms[n], 2), query=q))
+
+    def steps(n: str) -> list[StepStat]:
+        out = []
+        for k, v in step_own[n].items():
+            avg, p90 = _ms(v)
+            out.append(StepStat(name=k, calls=len(v), own_avg_ms=avg, own_p90_ms=p90))
+        return sorted(out, key=lambda x: -x.own_avg_ms)[:TOP_STEPS]
+
+    nodes = []
+    for n in touched:
+        avg, p90 = _ms(node_ms[n])
+        nodes.append(ServiceNode(
+            name=n, calls=calls[n], kind=kinds[n], cause_ratio=round(with_cause[n] / touched[n], 4),
+            error_ratio=round(with_error[n] / touched[n], 4),
+            external=kinds[n] in ("search", "url") or (kinds[n] == "llm" and n not in internal_providers),
+            avg_ms=avg, p90_ms=p90, slow_steps=steps(n),
+            slow_traces=sorted(node_traces[n], key=lambda x: -x.ms)[:TOP_TRACES],
+            causes=[NodeCause(rule_id=r, requests=k) for r, k in node_rules[n].most_common()]))
+    edges = [ServiceEdge(source=a, target=b, calls=len(v), avg_ms=round(sum(v) / len(v), 2),
+                         p90_ms=round(percentile(v, 0.9), 2), errors=edge_err[(a, b)])
+             for (a, b), v in edge_ms.items()]
     return ServiceMap(nodes=nodes, edges=edges)

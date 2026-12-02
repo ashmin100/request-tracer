@@ -1,72 +1,65 @@
 {
  "nodes": [
-  {
-   "name": "demo-front",
-   "calls": 220,
-   "cause_ratio": 0.002,
-   "error_ratio": 0.0
-  },
-  {
-   "name": "demo-spring",
-   "calls": 220,
-   "cause_ratio": 0.005,
-   "error_ratio": 0.005
-  },
-  {
-   "name": "ai-server",
-   "calls": 212,
-   "cause_ratio": 0.071,
-   "error_ratio": 0.014
-  },
-  {
-   "name": "사내 모델",
-   "calls": 640,
-   "cause_ratio": 0.048,
-   "error_ratio": 0.006
-  },
-  {
-   "name": "elasticsearch",
-   "calls": 418,
-   "cause_ratio": 0.029,
-   "error_ratio": 0.001
-  },
-  {
-   "name": "파일 서버",
-   "calls": 96,
-   "cause_ratio": 0.01,
-   "error_ratio": 0.073
-  }
+  {"name": "demo-front", "kind": "service", "external": false, "calls": 220, "cause_ratio": 0.0, "error_ratio": 0.0, "avg_ms": 8900, "p90_ms": 21400,
+   "slow_steps": [{"name": "chat.submit", "calls": 220, "own_avg_ms": 180, "own_p90_ms": 420},
+                  {"name": "documentLoad", "calls": 64, "own_avg_ms": 95, "own_p90_ms": 210}],
+   "slow_traces": [], "causes": []},
+  {"name": "demo-spring", "kind": "service", "external": false, "calls": 220, "cause_ratio": 0.005, "error_ratio": 0.005, "avg_ms": 8700, "p90_ms": 21100,
+   "slow_steps": [{"name": "chat.history", "calls": 212, "own_avg_ms": 42, "own_p90_ms": 88},
+                  {"name": "chat.prepare", "calls": 220, "own_avg_ms": 18, "own_p90_ms": 35},
+                  {"name": "POST /api/chat-agent/stream", "calls": 212, "own_avg_ms": 14, "own_p90_ms": 30},
+                  {"name": "chat.complete", "calls": 208, "own_avg_ms": 9, "own_p90_ms": 21}],
+   "slow_traces": [{"trace_id": "0b8854ad38f0a6c65807928d28195609", "start_us": 1764640200000000, "ms": 64300, "query": "사진 4장에서 설비 이상 부분을 찾아 줘"},
+                   {"trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7", "start_us": 1764639000000000, "ms": 41200, "query": "첨부한 분기 보고서 pptx 를 세 줄로 요약해 줘"}],
+   "causes": [{"rule_id": "C1", "requests": 1}]},
+  {"name": "aichatter", "kind": "service", "external": false, "calls": 212, "cause_ratio": 0.071, "error_ratio": 0.014, "avg_ms": 8400, "p90_ms": 20800,
+   "slow_steps": [{"name": "parse pptx", "calls": 18, "own_avg_ms": 4200, "own_p90_ms": 9100},
+                  {"name": "execute_tool pandas_ai", "calls": 26, "own_avg_ms": 2900, "own_p90_ms": 6100},
+                  {"name": "agent.prepare", "calls": 212, "own_avg_ms": 610, "own_p90_ms": 1300},
+                  {"name": "stream.hold", "calls": 212, "own_avg_ms": 240, "own_p90_ms": 2300},
+                  {"name": "agent.run", "calls": 212, "own_avg_ms": 120, "own_p90_ms": 260}],
+   "slow_traces": [{"trace_id": "0b8854ad38f0a6c65807928d28195609", "start_us": 1764640200000000, "ms": 63800, "query": "사진 4장에서 설비 이상 부분을 찾아 줘"},
+                   {"trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7", "start_us": 1764639000000000, "ms": 40900, "query": "첨부한 분기 보고서 pptx 를 세 줄로 요약해 줘"},
+                   {"trace_id": "0f826a89cf68c399c5f4cf320c1a5842", "start_us": 1764638400000000, "ms": 22600, "query": "매출표.xlsx 에서 지역별 합계를 표로 만들어 줘"},
+                   {"trace_id": "df2184f4b46de3ddf02f74fb03810020", "start_us": 1764637800000000, "ms": 18100, "query": "이 내용을 발표 자료 5장으로 만들어 줘"}],
+   "causes": [{"rule_id": "R4", "requests": 9}, {"rule_id": "R8", "requests": 4}, {"rule_id": "R5", "requests": 2}]},
+  {"name": "vllm", "kind": "llm", "external": false, "calls": 640, "cause_ratio": 0.048, "error_ratio": 0.006, "avg_ms": 3900, "p90_ms": 8200,
+   "slow_steps": [{"name": "chat vllm-qwen", "calls": 640, "own_avg_ms": 3900, "own_p90_ms": 8200}],
+   "slow_traces": [{"trace_id": "0b8854ad38f0a6c65807928d28195609", "start_us": 1764640200000000, "ms": 38400, "query": "사진 4장에서 설비 이상 부분을 찾아 줘"},
+                   {"trace_id": "df2184f4b46de3ddf02f74fb03810020", "start_us": 1764637800000000, "ms": 14200, "query": "이 내용을 발표 자료 5장으로 만들어 줘"}],
+   "causes": [{"rule_id": "R1", "requests": 7}, {"rule_id": "R3", "requests": 3}]},
+  {"name": "elasticsearch", "kind": "es", "external": false, "calls": 418, "cause_ratio": 0.029, "error_ratio": 0.001, "avg_ms": 310, "p90_ms": 880,
+   "slow_steps": [{"name": "es.write", "calls": 212, "own_avg_ms": 420, "own_p90_ms": 1100},
+                  {"name": "es.search", "calls": 206, "own_avg_ms": 190, "own_p90_ms": 520}],
+   "slow_traces": [{"trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7", "start_us": 1764639000000000, "ms": 2900, "query": "첨부한 분기 보고서 pptx 를 세 줄로 요약해 줘"}],
+   "causes": [{"rule_id": "R2", "requests": 6}]},
+  {"name": "file-server", "kind": "file", "external": false, "calls": 96, "cause_ratio": 0.01, "error_ratio": 0.073, "avg_ms": 600, "p90_ms": 1500,
+   "slow_steps": [{"name": "file.download", "calls": 96, "own_avg_ms": 600, "own_p90_ms": 1500}],
+   "slow_traces": [{"trace_id": "0f826a89cf68c399c5f4cf320c1a5842", "start_us": 1764638400000000, "ms": 2100, "query": "매출표.xlsx 에서 지역별 합계를 표로 만들어 줘"}],
+   "causes": []},
+  {"name": "database", "kind": "db", "external": false, "calls": 2310, "cause_ratio": 0.0, "error_ratio": 0.0, "avg_ms": 3.1, "p90_ms": 7.5,
+   "slow_steps": [{"name": "SELECT demo.chat_messages", "calls": 212, "own_avg_ms": 11, "own_p90_ms": 24},
+                  {"name": "INSERT demo.usage_logs", "calls": 220, "own_avg_ms": 4, "own_p90_ms": 9}],
+   "slow_traces": [], "causes": []},
+  {"name": "openai", "kind": "llm", "external": true, "calls": 12, "cause_ratio": 0.0, "error_ratio": 0.083, "avg_ms": 5200, "p90_ms": 9800,
+   "slow_steps": [{"name": "chat gpt-4.1", "calls": 12, "own_avg_ms": 5200, "own_p90_ms": 9800}],
+   "slow_traces": [{"trace_id": "df2184f4b46de3ddf02f74fb03810020", "start_us": 1764637800000000, "ms": 9800, "query": "이 내용을 발표 자료 5장으로 만들어 줘"}],
+   "causes": []},
+  {"name": "web-search", "kind": "search", "external": true, "calls": 31, "cause_ratio": 0.0, "error_ratio": 0.0, "avg_ms": 2400, "p90_ms": 4100,
+   "slow_steps": [{"name": "execute_tool tavily_search", "calls": 31, "own_avg_ms": 2400, "own_p90_ms": 4100}],
+   "slow_traces": [], "causes": []},
+  {"name": "demo-spring-test", "kind": "service", "external": false, "calls": 27, "cause_ratio": 0.0, "error_ratio": 0.0, "avg_ms": 820, "p90_ms": 2300,
+   "slow_steps": [], "slow_traces": [], "causes": []}
  ],
  "edges": [
-  {
-   "source": "demo-front",
-   "target": "demo-spring",
-   "calls": 220,
-   "avg_ms": 400
-  },
-  {
-   "source": "demo-spring",
-   "target": "ai-server",
-   "calls": 212,
-   "avg_ms": 8400
-  },
-  {
-   "source": "ai-server",
-   "target": "사내 모델",
-   "calls": 640,
-   "avg_ms": 3900
-  },
-  {
-   "source": "ai-server",
-   "target": "elasticsearch",
-   "calls": 418,
-   "avg_ms": 310
-  },
-  {
-   "source": "ai-server",
-   "target": "파일 서버",
-   "calls": 96,
-   "avg_ms": 600
-  }
+  {"source": "demo-front", "target": "demo-spring", "calls": 220, "avg_ms": 8800, "p90_ms": 21200, "errors": 0},
+  {"source": "demo-spring", "target": "aichatter", "calls": 212, "avg_ms": 8400, "p90_ms": 20800, "errors": 3},
+  {"source": "demo-spring", "target": "database", "calls": 2200, "avg_ms": 3, "p90_ms": 7, "errors": 0},
+  {"source": "demo-spring-test", "target": "database", "calls": 110, "avg_ms": 5, "p90_ms": 9, "errors": 0},
+  {"source": "aichatter", "target": "vllm", "calls": 640, "avg_ms": 3900, "p90_ms": 8200, "errors": 4},
+  {"source": "aichatter", "target": "elasticsearch", "calls": 418, "avg_ms": 310, "p90_ms": 880, "errors": 0},
+  {"source": "aichatter", "target": "file-server", "calls": 96, "avg_ms": 600, "p90_ms": 1500, "errors": 7},
+  {"source": "aichatter", "target": "openai", "calls": 12, "avg_ms": 5200, "p90_ms": 9800, "errors": 1},
+  {"source": "aichatter", "target": "web-search", "calls": 31, "avg_ms": 2400, "p90_ms": 4100, "errors": 0}
  ]
 }
