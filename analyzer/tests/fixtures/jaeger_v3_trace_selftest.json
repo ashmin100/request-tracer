@@ -1,0 +1,89 @@
+{
+ "result": {
+  "resourceSpans": [
+   {
+    "resource": {
+     "attributes": [
+      {
+       "key": "service.name",
+       "value": {
+        "stringValue": "tracer-selftest"
+       }
+      }
+     ]
+    },
+    "scopeSpans": [
+     {
+      "scope": {},
+      "spans": [
+       {
+        "traceId": "1de4c49959c1821188a402f7bbbd9732",
+        "spanId": "d5412dc78e9e0d57",
+        "name": "selftest",
+        "kind": 1,
+        "startTimeUnixNano": "1796174751105048285",
+        "endTimeUnixNano": "1796174751110048285",
+        "attributes": [
+         {
+          "key": "app.redacted.count",
+          "value": {
+           "intValue": "6"
+          }
+         },
+         {
+          "key": "app.rrn",
+          "value": {
+           "stringValue": "[REDACTED]"
+          }
+         },
+         {
+          "key": "app.trace_like",
+          "value": {
+           "stringValue": "1733112345678901 context length 140213 > 131072"
+          }
+         },
+         {
+          "key": "gen_ai.usage.input_tokens",
+          "value": {
+           "intValue": "42"
+          }
+         },
+         {
+          "key": "http.url",
+          "value": {
+           "stringValue": "http://x/api?[REDACTED]"
+          }
+         },
+         {
+          "key": "user.note",
+          "value": {
+           "stringValue": "연락처 [REDACTED], [REDACTED]"
+          }
+         }
+        ],
+        "events": [
+         {
+          "timeUnixNano": "1796174751105048285",
+          "name": "exception",
+          "attributes": [
+           {
+            "key": "exception.message",
+            "value": {
+             "stringValue": "auth failed for [REDACTED]"
+            }
+           }
+          ]
+         }
+        ],
+        "status": {
+         "message": "메일 [REDACTED] 로 전송 실패",
+         "code": 2
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

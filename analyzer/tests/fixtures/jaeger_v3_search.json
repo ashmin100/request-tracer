@@ -1,0 +1,598 @@
+{
+ "result": {
+  "resourceSpans": [
+   {
+    "resource": {
+     "attributes": [
+      {
+       "key": "service.name",
+       "value": {
+        "stringValue": "demo-spring"
+       }
+      },
+      {
+       "key": "service.version",
+       "value": {
+        "stringValue": "0.1.0"
+       }
+      },
+      {
+       "key": "telemetry.sdk.language",
+       "value": {
+        "stringValue": "java"
+       }
+      },
+      {
+       "key": "telemetry.sdk.name",
+       "value": {
+        "stringValue": "opentelemetry"
+       }
+      }
+     ]
+    },
+    "scopeSpans": [
+     {
+      "scope": {
+       "name": "io.opentelemetry.tomcat-10.0",
+       "version": "2.34.0-alpha"
+      },
+      "spans": [
+       {
+        "traceId": "9206e0d78f16acce7a3e4bf8225314aa",
+        "spanId": "8d5fc80126eb1ff8",
+        "flags": 259,
+        "name": "GET /files/**",
+        "kind": 2,
+        "startTimeUnixNano": "1796174976786109198",
+        "endTimeUnixNano": "1796174976806070407",
+        "attributes": [
+         {
+          "key": "client.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "http.request.method",
+          "value": {
+           "stringValue": "GET"
+          }
+         },
+         {
+          "key": "http.response.status_code",
+          "value": {
+           "intValue": "404"
+          }
+         },
+         {
+          "key": "http.route",
+          "value": {
+           "stringValue": "/files/**"
+          }
+         },
+         {
+          "key": "network.peer.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "network.peer.port",
+          "value": {
+           "intValue": "56718"
+          }
+         },
+         {
+          "key": "network.protocol.version",
+          "value": {
+           "stringValue": "1.1"
+          }
+         },
+         {
+          "key": "server.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "server.port",
+          "value": {
+           "intValue": "8102"
+          }
+         },
+         {
+          "key": "thread.id",
+          "value": {
+           "intValue": "76"
+          }
+         },
+         {
+          "key": "thread.name",
+          "value": {
+           "stringValue": "http-nio-127.0.0.1-8102-exec-9"
+          }
+         },
+         {
+          "key": "url.path",
+          "value": {
+           "stringValue": "/files/../build.gradle"
+          }
+         },
+         {
+          "key": "url.scheme",
+          "value": {
+           "stringValue": "http"
+          }
+         },
+         {
+          "key": "user_agent.original",
+          "value": {
+           "stringValue": "curl/7.88.1"
+          }
+         }
+        ],
+        "status": {}
+       }
+      ],
+      "schemaUrl": "https://opentelemetry.io/schemas/1.41.0"
+     }
+    ],
+    "schemaUrl": "https://opentelemetry.io/schemas/1.40.0"
+   },
+   {
+    "resource": {
+     "attributes": [
+      {
+       "key": "service.name",
+       "value": {
+        "stringValue": "demo-spring"
+       }
+      },
+      {
+       "key": "service.version",
+       "value": {
+        "stringValue": "0.1.0"
+       }
+      },
+      {
+       "key": "telemetry.sdk.language",
+       "value": {
+        "stringValue": "java"
+       }
+      },
+      {
+       "key": "telemetry.sdk.name",
+       "value": {
+        "stringValue": "opentelemetry"
+       }
+      }
+     ]
+    },
+    "scopeSpans": [
+     {
+      "scope": {
+       "name": "io.opentelemetry.tomcat-10.0",
+       "version": "2.34.0-alpha"
+      },
+      "spans": [
+       {
+        "traceId": "f202196cb397752775647c8445311ce1",
+        "spanId": "5d12dacf368467bc",
+        "flags": 259,
+        "name": "GET",
+        "kind": 2,
+        "startTimeUnixNano": "1796174976768260343",
+        "endTimeUnixNano": "1796174976771821847",
+        "attributes": [
+         {
+          "key": "client.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "http.request.method",
+          "value": {
+           "stringValue": "GET"
+          }
+         },
+         {
+          "key": "http.response.status_code",
+          "value": {
+           "intValue": "400"
+          }
+         },
+         {
+          "key": "network.peer.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "network.peer.port",
+          "value": {
+           "intValue": "56702"
+          }
+         },
+         {
+          "key": "network.protocol.version",
+          "value": {
+           "stringValue": "1.1"
+          }
+         },
+         {
+          "key": "server.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "server.port",
+          "value": {
+           "intValue": "8102"
+          }
+         },
+         {
+          "key": "thread.id",
+          "value": {
+           "intValue": "75"
+          }
+         },
+         {
+          "key": "thread.name",
+          "value": {
+           "stringValue": "http-nio-127.0.0.1-8102-exec-8"
+          }
+         },
+         {
+          "key": "url.path",
+          "value": {
+           "stringValue": "/files/..%2F..%2Fdeploy%2Fstart.sh"
+          }
+         },
+         {
+          "key": "url.scheme",
+          "value": {
+           "stringValue": "http"
+          }
+         },
+         {
+          "key": "user_agent.original",
+          "value": {
+           "stringValue": "curl/7.88.1"
+          }
+         }
+        ],
+        "status": {}
+       }
+      ],
+      "schemaUrl": "https://opentelemetry.io/schemas/1.41.0"
+     },
+     {
+      "scope": {
+       "name": "io.opentelemetry.servlet-5.0",
+       "version": "2.34.0-alpha"
+      },
+      "spans": [
+       {
+        "traceId": "f202196cb397752775647c8445311ce1",
+        "spanId": "81b75e20c237158b",
+        "parentSpanId": "5d12dacf368467bc",
+        "flags": 259,
+        "name": "Response.sendError",
+        "kind": 1,
+        "startTimeUnixNano": "1796174976769823590",
+        "endTimeUnixNano": "1796174976770023465",
+        "attributes": [
+         {
+          "key": "code.function",
+          "value": {
+           "stringValue": "sendError"
+          }
+         },
+         {
+          "key": "code.namespace",
+          "value": {
+           "stringValue": "org.apache.catalina.connector.Response"
+          }
+         },
+         {
+          "key": "thread.id",
+          "value": {
+           "intValue": "75"
+          }
+         },
+         {
+          "key": "thread.name",
+          "value": {
+           "stringValue": "http-nio-127.0.0.1-8102-exec-8"
+          }
+         }
+        ],
+        "status": {}
+       }
+      ],
+      "schemaUrl": "https://opentelemetry.io/schemas/1.37.0"
+     }
+    ],
+    "schemaUrl": "https://opentelemetry.io/schemas/1.40.0"
+   },
+   {
+    "resource": {
+     "attributes": [
+      {
+       "key": "service.name",
+       "value": {
+        "stringValue": "demo-spring"
+       }
+      },
+      {
+       "key": "service.version",
+       "value": {
+        "stringValue": "0.1.0"
+       }
+      },
+      {
+       "key": "telemetry.sdk.language",
+       "value": {
+        "stringValue": "java"
+       }
+      },
+      {
+       "key": "telemetry.sdk.name",
+       "value": {
+        "stringValue": "opentelemetry"
+       }
+      }
+     ]
+    },
+    "scopeSpans": [
+     {
+      "scope": {
+       "name": "io.opentelemetry.tomcat-10.0",
+       "version": "2.34.0-alpha"
+      },
+      "spans": [
+       {
+        "traceId": "6e91baa86c903e0a3f864c792e3a23de",
+        "spanId": "838abe9a910b5067",
+        "flags": 259,
+        "name": "GET /files/**",
+        "kind": 2,
+        "startTimeUnixNano": "1796174976740839844",
+        "endTimeUnixNano": "1796174976760333413",
+        "attributes": [
+         {
+          "key": "client.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "http.request.method",
+          "value": {
+           "stringValue": "GET"
+          }
+         },
+         {
+          "key": "http.response.status_code",
+          "value": {
+           "intValue": "200"
+          }
+         },
+         {
+          "key": "http.route",
+          "value": {
+           "stringValue": "/files/**"
+          }
+         },
+         {
+          "key": "network.peer.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "network.peer.port",
+          "value": {
+           "intValue": "56698"
+          }
+         },
+         {
+          "key": "network.protocol.version",
+          "value": {
+           "stringValue": "1.1"
+          }
+         },
+         {
+          "key": "server.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "server.port",
+          "value": {
+           "intValue": "8102"
+          }
+         },
+         {
+          "key": "thread.id",
+          "value": {
+           "intValue": "74"
+          }
+         },
+         {
+          "key": "thread.name",
+          "value": {
+           "stringValue": "http-nio-127.0.0.1-8102-exec-7"
+          }
+         },
+         {
+          "key": "url.path",
+          "value": {
+           "stringValue": "/files/api/file/chats/download/meeting-notes.txt"
+          }
+         },
+         {
+          "key": "url.scheme",
+          "value": {
+           "stringValue": "http"
+          }
+         },
+         {
+          "key": "user_agent.original",
+          "value": {
+           "stringValue": "curl/7.88.1"
+          }
+         }
+        ],
+        "status": {}
+       }
+      ],
+      "schemaUrl": "https://opentelemetry.io/schemas/1.41.0"
+     }
+    ],
+    "schemaUrl": "https://opentelemetry.io/schemas/1.40.0"
+   },
+   {
+    "resource": {
+     "attributes": [
+      {
+       "key": "service.name",
+       "value": {
+        "stringValue": "demo-spring"
+       }
+      },
+      {
+       "key": "service.version",
+       "value": {
+        "stringValue": "0.1.0"
+       }
+      },
+      {
+       "key": "telemetry.sdk.language",
+       "value": {
+        "stringValue": "java"
+       }
+      },
+      {
+       "key": "telemetry.sdk.name",
+       "value": {
+        "stringValue": "opentelemetry"
+       }
+      }
+     ]
+    },
+    "scopeSpans": [
+     {
+      "scope": {
+       "name": "io.opentelemetry.tomcat-10.0",
+       "version": "2.34.0-alpha"
+      },
+      "spans": [
+       {
+        "traceId": "b5c70145c6aebf66963219a1e9a4eeeb",
+        "spanId": "9a4272af718241bd",
+        "flags": 259,
+        "name": "OPTIONS /api/chat",
+        "kind": 2,
+        "startTimeUnixNano": "1796174976716018039",
+        "endTimeUnixNano": "1796174976730291731",
+        "attributes": [
+         {
+          "key": "client.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "http.request.method",
+          "value": {
+           "stringValue": "OPTIONS"
+          }
+         },
+         {
+          "key": "http.response.status_code",
+          "value": {
+           "intValue": "200"
+          }
+         },
+         {
+          "key": "http.route",
+          "value": {
+           "stringValue": "/api/chat"
+          }
+         },
+         {
+          "key": "network.peer.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "network.peer.port",
+          "value": {
+           "intValue": "56682"
+          }
+         },
+         {
+          "key": "network.protocol.version",
+          "value": {
+           "stringValue": "1.1"
+          }
+         },
+         {
+          "key": "server.address",
+          "value": {
+           "stringValue": "127.0.0.1"
+          }
+         },
+         {
+          "key": "server.port",
+          "value": {
+           "intValue": "8102"
+          }
+         },
+         {
+          "key": "thread.id",
+          "value": {
+           "intValue": "73"
+          }
+         },
+         {
+          "key": "thread.name",
+          "value": {
+           "stringValue": "http-nio-127.0.0.1-8102-exec-6"
+          }
+         },
+         {
+          "key": "url.path",
+          "value": {
+           "stringValue": "/api/chat"
+          }
+         },
+         {
+          "key": "url.scheme",
+          "value": {
+           "stringValue": "http"
+          }
+         },
+         {
+          "key": "user_agent.original",
+          "value": {
+           "stringValue": "curl/7.88.1"
+          }
+         }
+        ],
+        "status": {}
+       }
+      ],
+      "schemaUrl": "https://opentelemetry.io/schemas/1.41.0"
+     }
+    ],
+    "schemaUrl": "https://opentelemetry.io/schemas/1.40.0"
+   }
+  ]
+ }
+}

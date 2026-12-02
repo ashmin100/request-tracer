@@ -1,11 +1,15 @@
+"""조회 모듈 테스트. 고정 파일은 Jaeger 2.23.0 의 /api/v3 실제 응답(호스트 정보만 지운 사본)이다.
+
+Jaeger 2.23.0 은 예전 조회 경로(/api/services, /api/traces)에 404 를 준다. v3 만 쓴다.
+"""
+
 import json
 import logging
 from pathlib import Path
 
 import httpx
-import pytest
 
-from tracer.store import JaegerTraceStore, parse_jaeger_trace
+from tracer.store import JaegerTraceStore, parse_otlp_traces
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -14,39 +18,52 @@ def load(name: str) -> dict:
     return json.loads((FIX / name).read_text())
 
 
-def test_parse_handmade_trace_builds_tree_and_attrs():
-    raw = load("jaeger_trace_handmade.json")["data"][0]
-    t = parse_jaeger_trace(raw)
-    assert t.trace_id == "4bf92f3577b34da6a3ce929d0e0e4736"
+def test_parse_error_trace_tree_kinds_and_messages():
+    [t] = parse_otlp_traces(load("jaeger_v3_trace_error.json"))
+    assert t.trace_id == "7706f84b71d8a203e72a0256a05108c2"
     root = t.root()
-    assert root is not None and root.name == "POST /api/chat"
-    assert root.service == "demo-spring" and root.kind == "server"
-    [llm] = t.children(root.span_id)
-    assert llm.service == "aichatter"
-    assert llm.parent_id == root.span_id
-    assert llm.attrs["gen_ai.usage.input_tokens"] == 8104
-    assert llm.attrs["app.llm.ttft_ms"] == 300.5
-    assert llm.error is True
-    assert llm.error_message == "context length 140213 > 131072"
-    assert [e.name for e in llm.events] == ["first_token", "exception"]
-    assert llm.events[0].ts_us == 1764640001300000
-    assert llm.events[1].attrs["exception.type"] == "BadRequestError"
-    assert t.by_name("chat ") == [llm]
+    assert root.name == "POST /api/chat" and root.kind == "server" and root.service == "demo-spring"
+    assert root.error is True
+    names = [c.name for c in t.children(root.span_id)]
+    assert names == ["SELECT demo.demo_user", "POST"]
+    db, post = t.children(root.span_id)
+    assert db.kind == "client" and db.attrs["db.system"] == "h2" and db.error is False
+    assert post.error and post.error_message == "java.net.ConnectException"
+    assert post.events[0].name == "exception"
+    assert root.attrs["http.response.status_code"] == 502  # intValue 는 문자열로 온다
+    assert root.duration_us == 1796174943664277651 // 1000 - 1796174943477261740 // 1000
+    assert root.error_message == "502"  # 상태 메시지·예외가 없으면 error.type
 
 
-def test_parse_skips_span_with_missing_fields():
-    raw = load("jaeger_trace_handmade.json")["data"][0]
-    raw["spans"].append({"spanID": "broken"})
-    t = parse_jaeger_trace(raw)
-    assert len(t.spans) == 2
+def test_parse_status_message_preferred_and_int_attr():
+    [t] = parse_otlp_traces(load("jaeger_v3_trace_selftest.json"))
+    [s] = t.spans
+    assert s.kind == "internal"
+    assert s.error_message == "메일 [REDACTED] 로 전송 실패"
+    assert s.attrs["app.redacted.count"] == 6
+
+
+def test_parse_search_groups_spans_by_trace():
+    ts = parse_otlp_traces(load("jaeger_v3_search.json"))
+    assert len(ts) == 4
+    assert sum(len(t.spans) for t in ts) == 5
+    assert all(t.spans for t in ts)
+
+
+def test_parse_skips_broken_span_and_garbage():
+    body = load("jaeger_v3_trace_ok.json")
+    body["result"]["resourceSpans"][0]["scopeSpans"][0]["spans"].append({"spanId": "x"})
+    [t] = parse_otlp_traces(body)
+    assert len(t.spans) == 3
+    assert parse_otlp_traces({"error": {"httpCode": 404}}) == []
+    assert parse_otlp_traces({"result": None}) == []
 
 
 def test_error_message_truncated_to_500():
-    raw = load("jaeger_trace_handmade.json")["data"][0]
-    raw["spans"][1]["tags"][-1]["value"] = "x" * 900
-    raw["spans"][1]["logs"] = []
-    t = parse_jaeger_trace(raw)
-    assert len(t.by_name("chat")[0].error_message) == 500
+    body = load("jaeger_v3_trace_selftest.json")
+    body["result"]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["status"]["message"] = "x" * 900
+    [t] = parse_otlp_traces(body)
+    assert len(t.spans[0].error_message) == 500
 
 
 def _store(handler) -> JaegerTraceStore:
@@ -54,56 +71,70 @@ def _store(handler) -> JaegerTraceStore:
 
 
 async def test_get_returns_trace():
-    body = load("jaeger_trace_handmade.json")
-
     def handler(req: httpx.Request) -> httpx.Response:
-        assert req.url.path == "/api/traces/4bf92f3577b34da6a3ce929d0e0e4736"
-        return httpx.Response(200, json=body)
+        assert req.url.path == "/api/v3/traces/856bb9c35a0cb6d76a89a8b0f6d1e896"
+        return httpx.Response(200, json=load("jaeger_v3_trace_ok.json"))
 
-    t = await _store(handler).get("4bf92f3577b34da6a3ce929d0e0e4736")
-    assert t is not None and len(t.spans) == 2
+    t = await _store(handler).get("856bb9c35a0cb6d76a89a8b0f6d1e896")
+    assert t is not None and len(t.spans) == 3
 
 
-async def test_get_not_found_returns_none():
+async def test_get_not_found_returns_none_without_warning(caplog):
     def handler(req):
-        return httpx.Response(404, json={"data": None, "errors": [{"code": 404, "msg": "trace not found"}]})
+        return httpx.Response(404, json=load("jaeger_v3_notfound.json"))
 
-    assert await _store(handler).get("deadbeef") is None
+    store = _store(handler)
+    with caplog.at_level(logging.WARNING, logger="tracer.store"):
+        assert await store.get("0123456789abcdef0123456789abcdef") is None
+    assert not caplog.records
+    assert store.last_ok is True
 
 
-async def test_search_passes_params_and_parses():
-    body = load("jaeger_trace_handmade.json")
+async def test_services_excludes_jaeger_itself():
+    store = _store(lambda req: httpx.Response(200, json=load("jaeger_v3_services.json")))
+    assert await store.services() == ["tracer-selftest", "demo-spring"]
+
+
+async def test_search_passes_v3_params():
     seen = {}
 
     def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/api/v3/traces"
         seen.update(dict(req.url.params))
-        return httpx.Response(200, json=body)
+        return httpx.Response(200, json=load("jaeger_v3_search.json"))
 
-    ts = await _store(handler).search(
-        service="aichatter", start_us=1, end_us=2, min_duration_us=1500000, error_only=True, limit=7
-    )
-    assert len(ts) == 1
-    assert seen["service"] == "aichatter"
-    assert seen["start"] == "1" and seen["end"] == "2"
-    assert seen["minDuration"] == "1500000us"
-    assert seen["limit"] == "7"
-    assert json.loads(seen["tags"]) == {"error": "true"}
-
-
-async def test_search_without_service_merges_all_services():
-    body = load("jaeger_trace_handmade.json")
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path == "/api/services":
-            return httpx.Response(200, json={"data": ["aichatter", "demo-spring", "jaeger"], "total": 3})
-        assert req.url.params["service"] in {"aichatter", "demo-spring"}
-        return httpx.Response(200, json=body)
-
-    ts = await _store(handler).search()
-    assert [t.trace_id for t in ts] == ["4bf92f3577b34da6a3ce929d0e0e4736"]
+    ts = await _store(handler).search(service="demo-spring", start_us=1_764_640_000_000_000,
+                                      end_us=1_764_643_600_000_000, min_duration_us=1_500_000, limit=7)
+    assert len(ts) == 4
+    assert seen["query.service_name"] == "demo-spring"
+    assert seen["query.start_time_min"] == "2025-12-02T01:46:40Z"
+    assert seen["query.start_time_max"] == "2025-12-02T02:46:40Z"
+    assert seen["query.duration_min"] == "1500000us"
+    assert seen["query.search_depth"] == "7"
+    assert ts == sorted(ts, key=lambda t: t.start_us, reverse=True)
 
 
-async def test_jaeger_down_returns_empty_and_logs_once(caplog):
+async def test_search_defaults_time_window_and_filters_errors():
+    seen = {}
+
+    def handler(req):
+        seen.update(dict(req.url.params))
+        return httpx.Response(200, json=load("jaeger_v3_trace_error.json"))
+
+    ts = await _store(handler).search(error_only=True)
+    assert "query.service_name" not in seen
+    assert "query.start_time_min" in seen and "query.start_time_max" in seen
+    assert [t.trace_id for t in ts] == ["7706f84b71d8a203e72a0256a05108c2"]
+    ok = _store(lambda req: httpx.Response(200, json=load("jaeger_v3_trace_ok.json")))
+    assert await ok.search(error_only=True) == []
+
+
+async def test_search_no_results_404_is_empty():
+    store = _store(lambda req: httpx.Response(404, json=load("jaeger_v3_notfound.json")))
+    assert await store.search(service="x") == []
+
+
+async def test_jaeger_down_returns_empty_and_logs_warning(caplog):
     def handler(req):
         raise httpx.ConnectError("refused")
 
@@ -113,13 +144,10 @@ async def test_jaeger_down_returns_empty_and_logs_once(caplog):
         assert await store.get("abc") is None
         assert await store.services() == []
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warnings) == 3
-    assert all("Jaeger" in r.getMessage() for r in warnings)
+    assert len(warnings) == 3 and all("Jaeger" in r.getMessage() for r in warnings)
     assert store.last_ok is False
 
 
-async def test_jaeger_bad_json_returns_empty():
-    def handler(req):
-        return httpx.Response(200, text="<html>")
-
-    assert await _store(handler).search(service="x") == []
+async def test_jaeger_bad_json_or_500_returns_empty():
+    assert await _store(lambda r: httpx.Response(200, text="<html>")).search(service="x") == []
+    assert await _store(lambda r: httpx.Response(500, text="boom")).get("x") is None
