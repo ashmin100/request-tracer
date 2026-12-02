@@ -68,9 +68,12 @@ def _run_span(name: str, attributes: dict | None, kind: SpanKind, parent) -> Ite
         try:
             yield s
         except BaseException as e:
-            s.set_status(Status(StatusCode.ERROR, error_text(e)))
-            s.add_event("exception", attributes={"exception.type": type(e).__name__,
-                                                 "exception.message": error_text(e)})
+            # record_http_status 가 이미 "HTTP 401: ..." 로 정해 둔 오류 문구가 있으면 그대로 둔다
+            status = getattr(s, "status", None)
+            message = status.description if status is not None and status.status_code == StatusCode.ERROR \
+                and status.description else error_text(e)
+            s.set_status(Status(StatusCode.ERROR, message))
+            s.add_event("exception", attributes={"exception.type": type(e).__name__, "exception.message": message})
             raise
 
 
@@ -121,10 +124,25 @@ def stream_hold():
     return span("stream.hold")
 
 
-# ── 시각 표시(agent.run 에 남는다) ───────────────────────
-def _mark(name: str, attrs: dict) -> None:
+_HTTP_BODY_CHARS = 200
+
+
+def record_http_status(span_: Span, status: int, body: str | None = None) -> None:
+    """자동 계측이 없는 HTTP 호출(aiohttp 등)의 응답 상태를 남긴다. 4xx/5xx 면 ERROR 와
+    "HTTP {상태}: 본문 앞 200자" 문구. 블록 안에서 그 뒤 예외가 나도 이 문구를 유지한다."""
+    span_.set_attribute("http.response.status_code", status)
+    if status >= 400:
+        span_.set_status(Status(StatusCode.ERROR, f"HTTP {status}: {(body or '')[:_HTTP_BODY_CHARS]}".rstrip(": ")))
+
+
+# ── 시각 표시(기본은 agent.run 에 남는다) ─────────────────
+def _mark(name: str, attrs: dict, on_run_span: bool = False) -> None:
     builder = current_builder()
     if builder is not None:
+        ctx = builder.context_for_run(langchain_parent_run_id()) if on_run_span else None
+        if ctx is not None:  # 지금 실행 중인 LangChain 실행(도구 등)의 span
+            trace.get_current_span(ctx).add_event(name, attributes={k: v for k, v in attrs.items() if v is not None})
+            return
         builder.mark(name, **attrs)
     else:
         current = trace.get_current_span()
@@ -137,9 +155,10 @@ def guard_retry(reason: str, retry_no: int) -> None:
     _mark("guard.retry", {"reason": reason, "retry_no": retry_no})
 
 
-def tool_error_swallowed(tool: str, error_type: str) -> None:
-    """도구 예외를 결과 문자열로 바꿔 실행을 이어 갔다."""
-    _mark("tool.error_swallowed", {"gen_ai.tool.name": tool, "exception.type": error_type})
+def tool_error_swallowed(tool: str | None, error_type: str) -> None:
+    """도구가 실패를 결과 문자열로 바꿔 실행을 이어 갔다. 도구 안에서 부르면 그 도구 span 에,
+    아니면(미들웨어 등) agent.run 에 남는다. error_type 은 종류만(원문 금지)."""
+    _mark("tool.error_swallowed", {"gen_ai.tool.name": tool, "exception.type": error_type}, on_run_span=True)
 
 
 def stream_first_chunk() -> None:
