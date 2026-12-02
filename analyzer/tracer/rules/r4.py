@@ -1,7 +1,7 @@
 """R4 큰 파일 파싱: MB 당 평소의 3배 이상, 또는 절대 10초 이상."""
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_parse, num, text
+from tracer.spans import fmt_dur, is_parse, num, text
 
 RULE_ID = "R4"
 MB = 1024 * 1024
@@ -25,7 +25,7 @@ def check(ctx: RuleContext) -> list[Cause]:
         if not (slow_abs or slow_rel):
             continue
         what = f"{mb:.1f}MB {ext}" if mb is not None else ext
-        out.append(ctx.cause(RULE_ID, s.span_id, f"파싱 {dur_s:.1f}초 ({what})", seconds=round(dur_s, 2),
+        out.append(ctx.cause(RULE_ID, s.span_id, f"파싱 {fmt_dur(dur_s)} ({what})", seconds=round(dur_s, 2),
                              mb=round(mb, 2) if mb else None, ext=ext,
                              s_per_mb=round(dur_s / mb, 3) if mb else None,
                              baseline_s_per_mb=base, **ctx.baseline.evidence(lk)))

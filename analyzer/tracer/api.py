@@ -406,6 +406,7 @@ def build_router() -> APIRouter:
     @r.get("/api/stats/spans", response_model=list[SpanStat])
     async def span_stats(request: Request, name: str | None = None, model: str | None = None,
                          service: str | None = None, from_: FromQ = None, to: ToQ = None,
+                         raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False,
                          bp: BaselineQ = DEFAULT_BASELINE) -> list[SpanStat]:
         a = an(request)
         # 기간: baseline_* 가 있으면 그것, 없으면 from/to, 둘 다 없으면 기본 168시간
@@ -423,7 +424,8 @@ def build_router() -> APIRouter:
             route = route_of(t) if "route" in bp.group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
-                if (name and not s.name.startswith(name)) or (model and m != model) or (service and s.service != service):
+                if (not raw and is_asgi_internal(s)) or (name and not s.name.startswith(name)) \
+                        or (model and m != model) or (service and s.service != service):
                     continue
                 ext = span_group_values(s, None)["file_ext"] if "file_ext" in bp.group else None
                 groups[(s.name, s.service, m, route, ext)].append(s)

@@ -1,7 +1,7 @@
 """R7 첫 응답 없음: LLM span 이 첫 토큰 없이 타임아웃 오류. 입력에 이미지가 있으면 문구에 덧붙인다."""
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_llm, num, ttft_ms
+from tracer.spans import fmt_dur, is_llm, num, ttft_ms
 
 RULE_ID = "R7"
 MB = 1024 * 1024
@@ -19,7 +19,7 @@ def check(ctx: RuleContext) -> list[Cause]:
             continue
         max_bytes = num(s, "app.input.image_max_bytes")
         dur = s.duration_us / 1e6
-        msg = f"모델 첫 응답 없음 {dur:.0f}초"
+        msg = f"모델 첫 응답 없음 {fmt_dur(dur)}"
         if images and images > 0:
             msg += f", 입력 이미지 {images:.0f}장" + (f"(최대 {max_bytes / MB:.0f}MB)" if max_bytes else "")
         else:

@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from tracer.model import Span
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import fmt_s, is_failed_tool, is_tool, tool_name
+from tracer.spans import fmt_dur, is_failed_tool, is_tool, tool_name
 
 RULE_ID = "R8"
 
@@ -23,7 +23,7 @@ def check(ctx: RuleContext) -> list[Cause]:
         spent = sum(s.duration_us for s in spans)
         if len(spans) < ctx.cfg["min_failures"] or spent / total < ctx.cfg["min_ratio"]:
             continue
-        out.append(ctx.cause(RULE_ID, spans[0].span_id, f"{name} 도구 {len(spans)}회 실패에 {fmt_s(spent / 1e6)}",
+        out.append(ctx.cause(RULE_ID, spans[0].span_id, f"{name} 도구 {len(spans)}회 실패에 {fmt_dur(spent / 1e6)}",
                              tool=name, failures=len(spans), seconds=round(spent / 1e6, 1),
                              ratio=round(spent / total, 3), span_ids=[s.span_id for s in spans]))
     return out

@@ -10,13 +10,13 @@ B = Baseline({})
 def test_fires_with_vllm_waiting_requests():
     t = tr(*base_spans(20), llm(1, 15, inp=2000, ft=8))
     [c] = only(run_rules(t, B, [metric(2, 6, 3), metric(5, 6, 1)]), "R3")
-    assert c.message == "LLM 서버 대기열 3건 뒤에서 7.0초 대기"
+    assert c.message == "LLM 서버 대기열 3건 뒤에서 7.00초 대기"
 
 
 def test_fires_with_queue_wait_attr_without_metrics():
     t = tr(*base_spans(20), llm(1, 15, inp=2000, ft=8, attrs={"app.llm.queue_wait_ms": 7000}))
     [c] = only(run_rules(t, B, []), "R3")
-    assert c.message == "LLM 서버 대기열에서 7.0초 대기"
+    assert c.message == "LLM 서버 대기열에서 7.00초 대기"
 
 
 def test_trace_estimate_counts_only_other_waiters():

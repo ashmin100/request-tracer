@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from tracer.model import Span, Trace
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
-from tracer.spans import ancestors, fmt_s, is_tool
+from tracer.spans import ancestors, fmt_dur, is_tool
 
 FINGERPRINT_MAX = 200
 BUCKETS = 12
@@ -112,7 +112,7 @@ def _analysis(g: list[_Hit], swallowed: bool, rule: Cause | None, chain: list[st
         parts.append(f"오류가 {chain[1].split(' · ')[0]} 쪽으로 이어졌다.")
     span_s = (max(h.ts_us for h in g) - min(h.ts_us for h in g)) / 1e6
     if n >= 3 and span_s <= 600:
-        parts.append(f"{fmt_s(span_s)} 사이에 몰려 났다.")
+        parts.append(f"{fmt_dur(span_s)} 사이에 몰려 났다.")
     tools = Counter(a.name for h in g for a in ancestors(h.trace, h.span) if is_tool(a))
     if tools and not is_tool(g[0].span):
         name, k = tools.most_common(1)[0]

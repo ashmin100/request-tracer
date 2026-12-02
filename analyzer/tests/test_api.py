@@ -164,6 +164,15 @@ def test_stats_spans(client):
     assert s["error_ratio"] == round(1 / 3, 4)
 
 
+def test_stats_spans_hide_asgi_internal_unless_raw(store, client):
+    store.traces["slow"].spans.append(sp("POST /chat http send", 63.5, 63.5, id="slow-asgi", parent="slow-r",
+                                         trace_id="slow"))
+    names = {x["name"] for x in client.get("/api/stats/spans").json()}
+    assert "POST /chat http send" not in names and "chat qwen" in names
+    raw = {x["name"] for x in client.get("/api/stats/spans", params={"raw": 1}).json()}
+    assert "POST /chat http send" in raw
+
+
 def test_metrics_llm(client):
     pts = client.get("/api/metrics/llm", params={"from": us(0), "to": us(70)}).json()
     assert pts and all(p["source"] == "trace_estimate" for p in pts)

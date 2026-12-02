@@ -4,7 +4,7 @@
 """
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import fmt_s
+from tracer.spans import fmt_dur
 
 RULE_ID = "R6"
 
@@ -19,6 +19,6 @@ def check(ctx: RuleContext) -> list[Cause]:
     run = max(t.by_name("agent.run"), key=lambda s: s.end_us, default=None)
     end = run.end_us if run else t.end_us
     extra_s = max(end - first_ts, 0) / 1e6
-    return [ctx.cause(RULE_ID, first_span.span_id, f"답변 근거 확인이 답을 {len(retries)}번 되돌림 (+{fmt_s(extra_s)})",
+    return [ctx.cause(RULE_ID, first_span.span_id, f"답변 근거 확인이 답을 {len(retries)}번 되돌림 (+{fmt_dur(extra_s)})",
                       retries=len(retries), extra_s=round(extra_s, 2),
                       span_ids=list(dict.fromkeys(s.span_id for _, s in retries)))]

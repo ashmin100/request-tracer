@@ -1,7 +1,7 @@
 """R3 LLM 서버 대기열: 첫 토큰 시간 ≥ 입력 크기 기준 예상치의 3배 + 같은 시각 대기 요청 > 0."""
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_llm, model_of, num, ttft_ms
+from tracer.spans import fmt_dur, is_llm, model_of, num, ttft_ms
 
 RULE_ID = "R3"
 
@@ -30,7 +30,7 @@ def check(ctx: RuleContext) -> list[Cause]:
             continue
         wait_s = (queue_ms or ttft) / 1000
         where = f"대기열 {waiting:.0f}건 뒤에서" if waiting > 0 else "대기열에서"
-        out.append(ctx.cause(RULE_ID, s.span_id, f"LLM 서버 {where} {wait_s:.1f}초 대기",
+        out.append(ctx.cause(RULE_ID, s.span_id, f"LLM 서버 {where} {fmt_dur(wait_s)} 대기",
                              ttft_ms=round(ttft), expected_ms=round(expected), waiting=waiting,
                              queue_wait_ms=queue_ms or None, input_tokens=inp,
                              **ctx.baseline.evidence(lk)))

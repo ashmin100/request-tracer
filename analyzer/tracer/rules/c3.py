@@ -4,7 +4,7 @@
 """
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import duration_key, is_asgi_internal
+from tracer.spans import duration_key, fmt_dur, is_asgi_internal
 
 RULE_ID = "C3"
 
@@ -21,7 +21,7 @@ def check(ctx: RuleContext) -> list[Cause]:
         if source != "data" or not base or ms < ctx.cfg["min_ms"] or ms < base * ctx.cfg["ratio"]:
             continue
         out.append(ctx.cause(RULE_ID, s.span_id,
-                             f"평소보다 느림: {s.name} {ms / 1000:.2f}초 (평소 {base / 1000:.2f}초의 {ms / base:.1f}배)",
+                             f"평소보다 느림: {s.name} {fmt_dur(ms / 1000)} (평소 {fmt_dur(base / 1000)}의 {ms / base:.1f}배)",
                              ms=round(ms, 1), baseline_ms=round(base, 1), times=round(ms / base, 2),
                              **ctx.baseline.evidence(lk)))
     return out

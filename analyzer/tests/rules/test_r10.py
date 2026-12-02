@@ -11,7 +11,7 @@ def prep(a, b):
 def test_fires_5x_baseline():
     b = Baseline({"duration:aichatter:agent.prepare": [800.0] * 5})
     [c] = only(run_rules(tr(*base_spans(40), prep(0.2, 27.8)), b, []), "R10")
-    assert c.message == "에이전트 준비 27.6초 (평소 0.8초)"
+    assert c.message == "에이전트 준비 27.60초 (평소 800.0ms)"
 
 
 def test_does_not_fire_normal():

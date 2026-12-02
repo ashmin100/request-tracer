@@ -17,7 +17,7 @@ def test_fires_when_tool_waits_for_es_write_after_last_llm():
     causes = run_rules(tool_with_write(26.8, 42.0, 42.0), Baseline({}), [])
     [c] = only(causes, "R2")
     assert c.span_id == "esw"
-    assert c.message == "도구 결과 반환 전 저장 대기 15.2초"
+    assert c.message == "도구 결과 반환 전 저장 대기 15.20초"
     assert c.evidence["tool_span_id"] == "tool"
 
 

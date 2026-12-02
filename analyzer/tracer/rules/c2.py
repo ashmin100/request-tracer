@@ -5,7 +5,7 @@ LLM·ES·파일 내려받기 구간 아래의 HTTP 호출은 그 구간 규칙�
 """
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_es, is_http_client, is_llm, text
+from tracer.spans import fmt_dur, is_es, is_http_client, is_llm, text
 
 RULE_ID = "C2"
 
@@ -24,6 +24,6 @@ def check(ctx: RuleContext) -> list[Cause]:
         if ms < ctx.cfg["min_ms"] or ratio < ctx.cfg["ratio"]:
             continue
         host = text(s, "server.address") or text(s, "net.peer.name") or text(s, "url.full") or text(s, "http.url") or s.name
-        out.append(ctx.cause(RULE_ID, s.span_id, f"외부 호출 대기 {ms / 1000:.2f}초 (부모 구간의 {ratio:.0%}, {host})",
+        out.append(ctx.cause(RULE_ID, s.span_id, f"외부 호출 대기 {fmt_dur(ms / 1000)} (부모 구간의 {ratio:.0%}, {host})",
                              ms=round(ms, 1), parent_span_id=parent.span_id, ratio=round(ratio, 3), target=host))
     return out

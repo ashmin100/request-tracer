@@ -157,11 +157,14 @@ def is_failed_tool(s: Span) -> bool:
     return s.error or text(s, "app.tool.status") == "error" or s.event("tool.error_swallowed") is not None
 
 
-def fmt_s(seconds: float, digits: int = 1) -> str:
-    if seconds >= 60:
-        m, sec = divmod(int(round(seconds)), 60)
-        return f"{m}분 {sec}초"
-    return f"{seconds:.{digits}f}초"
+def fmt_dur(seconds: float) -> str:
+    """원인 문구의 시간 표기: 1초 미만 "3.9ms", 1초 이상 "1.23초", 60초 이상 "2분 32초"."""
+    if seconds < 1 and round(seconds * 1000, 1) < 1000:
+        return f"{seconds * 1000:.1f}ms"
+    if round(seconds, 2) < 60:
+        return f"{seconds:.2f}초"
+    m, sec = divmod(int(round(seconds)), 60)
+    return f"{m}분 {sec}초"
 
 
 def fmt_chars(n: float) -> str:

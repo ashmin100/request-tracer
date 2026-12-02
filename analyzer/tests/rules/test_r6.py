@@ -16,7 +16,7 @@ def test_fires_on_two_rejections_and_measures_until_agent_run_end():
         llm(64, 78, id="a3", events=[ev("guard.retry", 64, reason=RETRY, retry_no=2)]),
     )
     [c] = only(run_rules(t, Baseline({}), []), "R6")
-    assert c.message == "답변 근거 확인이 답을 2번 되돌림 (+43.0초)"
+    assert c.message == "답변 근거 확인이 답을 2번 되돌림 (+43.00초)"
     assert c.span_id == "a2"
     assert c.evidence["retries"] == 2
 
@@ -26,7 +26,7 @@ def test_fires_on_single_retry_without_llm_streak():
     t = tr(*base_spans(30), llm(10, 20, id="a", events=[ev("guard.retry", 18, reason=RETRY)]),
            sp("execute_tool x", 20, 25, parent="run"), llm(25, 29))
     [c] = only(run_rules(t, Baseline({}), []), "R6")
-    assert c.message == "답변 근거 확인이 답을 1번 되돌림 (+12.0초)"
+    assert c.message == "답변 근거 확인이 답을 1번 되돌림 (+12.00초)"
 
 
 def test_does_not_fire_without_retry_event():
