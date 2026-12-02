@@ -18,10 +18,8 @@
 
       <div class="row">
         <div>
-          <label for="attachment">첨부</label>
-          <select id="attachment">
-            <option value="">없음</option>
-          </select>
+          <label for="attachment">첨부 (여러 개는 Ctrl·Shift 로 선택)</label>
+          <select id="attachment" multiple size="3"></select>
         </div>
         <div>
           <label for="fault">원인 재현</label>
@@ -40,9 +38,30 @@
         </div>
       </div>
 
+      <div id="docsbot-box" class="gap-top" hidden>
+        <label for="docsbot">문서함</label>
+        <select id="docsbot" multiple size="3"></select>
+      </div>
+
+      <fieldset class="options">
+        <legend>요청 옵션</legend>
+        <label><input type="checkbox" id="opt-web"> 웹 검색</label>
+        <label><input type="checkbox" id="opt-deep"> 딥 리서치</label>
+        <label><input type="checkbox" id="opt-continue"> 이어서 대화</label>
+        <label><input type="checkbox" id="opt-memory"> 대화 기억 사용</label>
+      </fieldset>
+      <p class="hint small" id="room">새 대화</p>
+
       <div class="actions">
         <button type="submit" id="send">보내기</button>
         <button type="button" id="stop" disabled>중단</button>
+        <button type="button" id="reset">새 대화</button>
+      </div>
+      <div class="actions">
+        <span class="hint small">다른 경로</span>
+        <button type="button" id="send-docsbot">문서함 챗</button>
+        <button type="button" id="send-research">딥 리서치</button>
+        <button type="button" id="send-title">채팅 제목 생성</button>
       </div>
     </form>
 

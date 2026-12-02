@@ -32,18 +32,20 @@ case "$token" in Bearer\ *) ;; *) token="Bearer $token" ;; esac
 read -rsp "ES 비밀번호(없으면 Enter, 입력은 보이지 않음): " es_pass; echo
 # 비워 두면 보내지 않는다. 그러면 AI 서버가 받은 Authorization 헤더(Bearer 포함)를 파일 서버에도 그대로 쓴다.
 read -rsp "파일 서버 토큰(로그인 토큰과 같으면 Enter, 입력은 보이지 않음): " file_token; echo
+read -rsp "웹 검색 API 키(없으면 Enter, 입력은 보이지 않음): " search_key; echo
 if [ -z "${DEMO_REAL_FILES:-}" ]; then
   read -rp "실제 첨부 목록(file_id 또는 표시 이름=file_id 를 쉼표로, 없으면 Enter): " DEMO_REAL_FILES
 fi
 
 "$ROOT/deploy/stop.sh" spring || true
 
-AI_AUTHORIZATION="$token" ES_PASSWORD="$es_pass" FILE_SERVER_TOKEN="$file_token" \
+# local.env 의 다른 값(DEMO_DOCSBOT_IDS, DEMO_WEB_SEARCH_ENGINE 등)은 위 set -a 로 이미 환경 변수라 그대로 넘어간다.
+AI_AUTHORIZATION="$token" ES_PASSWORD="$es_pass" FILE_SERVER_TOKEN="$file_token" SEARCH_API_KEY="$search_key" \
 ES_SERVER_URL="$ES_SERVER_URL" ES_USER="$ES_USER" FILE_SERVER_URL="$FILE_SERVER_URL" \
 DEMO_ACCOUNT_ID="$DEMO_ACCOUNT_ID" DEMO_DOMAIN_ID="$DEMO_DOMAIN_ID" \
 AI_MODEL="${AI_MODEL:-}" DEMO_REAL_FILES="${DEMO_REAL_FILES:-}" \
 DEMO_SKILLS="${DEMO_SKILLS:-}" DEMO_BLOCK_WORDS="${DEMO_BLOCK_WORDS:-}" DEMO_PRECHECK_BLOCK="${DEMO_PRECHECK_BLOCK:-}" \
   "$ROOT/deploy/start.sh" spring
 
-unset token es_pass file_token
+unset token es_pass file_token search_key
 echo "spring 을 다시 띄웠다. 상태: curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8102/api/demo-files"

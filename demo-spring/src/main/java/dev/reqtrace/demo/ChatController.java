@@ -1,25 +1,13 @@
 package dev.reqtrace.demo;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,25 +23,25 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RestController
 public class ChatController {
 
-    private static final Logger log = LoggerFactory.getLogger(ChatController.class);
     private static final long SLOW_DB_MS = 1000;
 
     private final JdbcTemplate jdbc;
     private final DemoSettings settings;
-    private final ObjectMapper mapper;
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .version(HttpClient.Version.HTTP_1_1)
-            .build();
+    private final AiRelay ai;
 
-    public ChatController(JdbcTemplate jdbc, DemoSettings settings, ObjectMapper mapper) {
+    public ChatController(JdbcTemplate jdbc, DemoSettings settings, AiRelay ai) {
         this.jdbc = jdbc;
         this.settings = settings;
-        this.mapper = mapper;
+        this.ai = ai;
     }
 
-    /** 브라우저가 보내는 본문. attachment 는 demo-files 안의 파일 이름(없으면 null). */
-    public record ChatInput(String question, String attachment) {
+    /**
+     * 브라우저가 보내는 본문. attachments 는 첨부 목록에 있는 이름(attachment 는 하나만 고르던 예전 형식),
+     * chatroomId·history 는 「이어서 대화」일 때만 온다. 켬/끔 값이 없으면 끔이다.
+     */
+    public record ChatInput(String question, String attachment, List<String> attachments,
+                            Boolean webSearch, Boolean deepResearch, Boolean memory,
+                            List<String> docsbotIds, String chatroomId, List<Bodies.Turn> history) {
     }
 
     private record DemoUser(long accountId, long domainId) {
@@ -63,44 +51,86 @@ public class ChatController {
     public ResponseEntity<StreamingResponseBody> chat(
             @RequestBody ChatInput input,
             @RequestHeader(value = "X-Fault", required = false) String fault) throws IOException, InterruptedException {
-        if (input.question() == null || input.question().isBlank()) {
-            return error(HttpStatus.BAD_REQUEST, "question 이 비어 있습니다");
+        if (Bodies.blank(input.question())) {
+            return AiRelay.error(HttpStatus.BAD_REQUEST, "question 이 비어 있습니다");
         }
-        String fileId = null;
-        if (input.attachment() != null && !input.attachment().isBlank()) {
-            fileId = resolveAttachment(input.attachment());
+        List<String> fileIds = new ArrayList<>();
+        for (String attachment : requestedAttachments(input)) {
+            String fileId = resolveAttachment(attachment);
             if (fileId == null) {
-                return error(HttpStatus.BAD_REQUEST, "첨부 목록에 없는 파일입니다");
+                return AiRelay.error(HttpStatus.BAD_REQUEST, "첨부 목록에 없는 파일입니다");
             }
+            fileIds.add(fileId);
+        }
+        List<String> docsbotIds = input.docsbotIds() == null ? List.of() : input.docsbotIds();
+        if (!settings.docsbotIds().containsAll(docsbotIds)) {
+            return AiRelay.error(HttpStatus.BAD_REQUEST, "문서함 목록에 없는 id 입니다");
+        }
+        String chatroomId = Bodies.chatroomId(input.chatroomId());
+        List<Map<String, String>> messages = Bodies.messages(input.history(), input.question());
+        if (chatroomId == null || messages == null) {
+            return AiRelay.error(HttpStatus.BAD_REQUEST, "채팅방 id 또는 이전 대화 형식이 맞지 않습니다");
         }
         DemoUser user = findUser("slow_db".equals(fault) ? SLOW_DB_MS : 0);
 
-        HttpRequest.Builder upstream = HttpRequest.newBuilder(URI.create(settings.aiServerUrl() + settings.aiChatPath()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(buildAiRequest(input, user, fileId))));
-        if (fault != null && !fault.isBlank()) {
-            upstream.header("X-Fault", fault);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("messages", messages);
+        Bodies.putModel(body, settings);
+        body.put("provider", settings.provider());
+        body.put("account_id", user.accountId());
+        body.put("domain_id", user.domainId());
+        body.put("chatroom_id", chatroomId);
+        body.put("file_server_url", settings.fileServerUrl());
+        Bodies.putEs(body, settings);
+        Bodies.putEmbedding(body, settings);
+        Bodies.putIfSet(body, "file_server_token", settings.fileServerToken());
+        if (!fileIds.isEmpty()) {
+            body.put("file_id", fileIds);
         }
-        if (settings.aiAuthorization() != null) {
-            upstream.header("Authorization", settings.aiAuthorization());
+        if (!settings.skills().isEmpty()) {
+            body.put("skills", settings.skills());
         }
+        if (Boolean.TRUE.equals(input.webSearch())) {
+            body.put("use_web_search", true);
+            Map<String, Object> webSearch = new LinkedHashMap<>();
+            webSearch.put("engine", settings.webSearchEngine());
+            Bodies.putIfSet(webSearch, "search_api_key", settings.searchApiKey());
+            body.put("web_search_param", webSearch);
+        }
+        if (Boolean.TRUE.equals(input.deepResearch())) {
+            body.put("use_deep_research", true);
+        }
+        if (Boolean.TRUE.equals(input.memory())) {
+            Map<String, Object> mem = new LinkedHashMap<>();
+            mem.put("mem_search", true);
+            mem.put("manage_memory", settings.memoryManage());
+            Bodies.putIfSet(mem, "chatroom_link_url", settings.chatroomLinkUrl());
+            body.put("mem_params", mem);
+        }
+        if (!docsbotIds.isEmpty()) {
+            body.put("docsbot_ids", docsbotIds);
+            Bodies.putIfSet(body, "docsbot_es_index", settings.docsbotEsIndex());
+        }
+        return ai.stream(settings.aiChatPath(), body, fault);
+    }
 
-        HttpResponse<InputStream> response;
-        try {
-            response = http.send(upstream.build(), HttpResponse.BodyHandlers.ofInputStream());
-        } catch (IOException e) {
-            log.warn("AI 서버 연결 실패: {}", e.toString());
-            return error(HttpStatus.BAD_GATEWAY, "AI 서버에 연결하지 못했습니다");
+    /** attachments 와 attachment 를 합친다. 화면이 두 형식을 같이 보내므로 겹치는 이름은 한 번만. */
+    private static java.util.Set<String> requestedAttachments(ChatInput input) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        if (input.attachments() != null) {
+            names.addAll(input.attachments());
         }
+        if (!Bodies.blank(input.attachment())) {
+            names.add(input.attachment());
+        }
+        return names;
+    }
 
-        String contentType = response.headers().firstValue("Content-Type").orElse(MediaType.TEXT_EVENT_STREAM_VALUE);
-        StreamingResponseBody body = out -> relay(response.body(), out);
-        return ResponseEntity.status(response.statusCode())
-                .header(HttpHeaders.CONTENT_TYPE, contentType)
-                .header(HttpHeaders.CACHE_CONTROL, "no-cache")
-                .header("X-Accel-Buffering", "no")
-                .body(body);
+    private DemoUser findUser(long sleepMs) {
+        return jdbc.queryForObject(
+                "SELECT account_id, domain_id FROM demo_user WHERE user_key = ? AND SLEEP_MS(?) = 0",
+                (rs, i) -> new DemoUser(rs.getLong("account_id"), rs.getLong("domain_id")),
+                "demo", sleepMs);
     }
 
     /**
@@ -108,6 +138,9 @@ public class ChatController {
      * demo-files/ 바로 아래 파일 이름만 받고, 그 밖의 값은 null.
      */
     private String resolveAttachment(String attachment) {
+        if (Bodies.blank(attachment)) {
+            return null;
+        }
         Map<String, String> realFiles = settings.realFiles();
         if (realFiles.containsKey(attachment)) {
             return realFiles.get(attachment);
@@ -121,62 +154,5 @@ public class ChatController {
             return attachment;
         }
         return null;
-    }
-
-    private DemoUser findUser(long sleepMs) {
-        return jdbc.queryForObject(
-                "SELECT account_id, domain_id FROM demo_user WHERE user_key = ? AND SLEEP_MS(?) = 0",
-                (rs, i) -> new DemoUser(rs.getLong("account_id"), rs.getLong("domain_id")),
-                "demo", sleepMs);
-    }
-
-    /** AI 서버 채팅 요청 본문. 연결 정보는 환경 변수 값이고, 비어 있으면 넣지 않아 AI 서버 기본값을 쓴다. */
-    private Map<String, Object> buildAiRequest(ChatInput input, DemoUser user, String fileId) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("messages", List.of(Map.of("role", "user", "content", input.question())));
-        body.put("model", settings.model());
-        body.put("model_classification", settings.modelClassification());
-        body.put("provider", settings.provider());
-        body.put("account_id", user.accountId());
-        body.put("domain_id", user.domainId());
-        body.put("chatroom_id", "demo-" + UUID.randomUUID());
-        body.put("file_server_url", settings.fileServerUrl());
-        putIfSet(body, "local_model_url", settings.localModelUrl());
-        putIfSet(body, "es_server_url", settings.esServerUrl());
-        putIfSet(body, "es_user", settings.esUser());
-        putIfSet(body, "es_password", settings.esPassword());
-        putIfSet(body, "file_server_token", settings.fileServerToken());
-        if (fileId != null) {
-            body.put("file_id", List.of(fileId));
-        }
-        if (!settings.skills().isEmpty()) {
-            body.put("skills", settings.skills());
-        }
-        return body;
-    }
-
-    private static void putIfSet(Map<String, Object> body, String key, String value) {
-        if (value != null) {
-            body.put(key, value);
-        }
-    }
-
-    /** 받은 조각을 곧바로 내보낸다. 브라우저가 끊으면 쓰기 예외가 나고, AI 서버 쪽 연결도 닫는다. */
-    private static void relay(InputStream in, OutputStream out) throws IOException {
-        try (in) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
-                out.flush();
-            }
-        }
-    }
-
-    private static ResponseEntity<StreamingResponseBody> error(HttpStatus status, String message) {
-        byte[] json = ("{\"error\":\"" + message + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        return ResponseEntity.status(status)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(out -> out.write(json));
     }
 }

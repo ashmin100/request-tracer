@@ -70,3 +70,10 @@ label.gap { margin-top: 12px; }
 #pc-result { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; }
 #pc-result dt { color: var(--muted); }
 #pc-result dd { margin: 0; }
+.gap-top { margin-top: 12px; }
+.options { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.options legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.options label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--text); }
+.actions { flex-wrap: wrap; align-items: center; }
+.small { font-size: 13px; margin: 8px 0 0; }
+button:not([type="submit"]):disabled { opacity: 0.5; }

@@ -27,12 +27,77 @@ public class DemoSettings {
         return env("AI_AUTHORIZATION", null);
     }
 
+    /** 쉼표로 나눈 목록. 비면 빈 목록. */
+    private static java.util.List<String> csv(String name) {
+        return java.util.Arrays.stream(env(name, "").split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .toList();
+    }
+
     /** 채팅 요청의 skills 필드. DEMO_SKILLS="이름,이름" (비면 넣지 않는다) */
     public java.util.List<String> skills() {
-        return java.util.Arrays.stream(env("DEMO_SKILLS", "").split(","))
-                .map(String::trim)
-                .filter(name -> !name.isEmpty())
-                .toList();
+        return csv("DEMO_SKILLS");
+    }
+
+    /** 화면에서 고를 수 있는 문서함 id. DEMO_DOCSBOT_IDS="id,id" */
+    public java.util.List<String> docsbotIds() {
+        return csv("DEMO_DOCSBOT_IDS");
+    }
+
+    /** 웹 검색 엔진. AI 서버 채팅은 현재 tavily 만 받는다. */
+    public String webSearchEngine() {
+        return env("DEMO_WEB_SEARCH_ENGINE", "tavily");
+    }
+
+    /** 웹 검색 API 키(비밀). 비면 AI 서버 환경 변수의 키를 쓴다. */
+    public String searchApiKey() {
+        return env("SEARCH_API_KEY", null);
+    }
+
+    /** 대화 기억 사용 시 기억 편집 도구(파일 서버 /api/memories 쓰기)까지 켤지. */
+    public boolean memoryManage() {
+        return Boolean.parseBoolean(env("DEMO_MEM_MANAGE", "false"));
+    }
+
+    /** 대화 기억 검색 결과에 붙는 채팅방 링크의 앞부분. */
+    public String chatroomLinkUrl() {
+        return env("DEMO_CHATROOM_LINK_URL", null);
+    }
+
+    public String embeddedModel() {
+        return env("DEMO_EMBEDDED_MODEL", null);
+    }
+
+    public String embeddedModelClassification() {
+        return env("DEMO_EMBEDDED_MODEL_CLASSIFICATION", "internal");
+    }
+
+    public String localEmbeddingUrl() {
+        return env("LOCAL_EMBEDDING_URL", null);
+    }
+
+    public String rerankModelUrl() {
+        return env("RERANK_MODEL_URL", null);
+    }
+
+    /** 문서함 학습 소스 색인 이름. 비면 AI 서버 기본값. */
+    public String docsbotEsIndex() {
+        return env("DEMO_DOCSBOT_ES_INDEX", null);
+    }
+
+    /** 딥 리서치 작업·출처를 쓰는 색인 이름. 작업 색인이 없으면 딥 리서치를 보내지 않는다. */
+    public String researchIndex() {
+        return env("DEMO_RESEARCH_INDEX", null);
+    }
+
+    public String researchSourceIndex() {
+        return env("DEMO_RESEARCH_SOURCE_INDEX", null);
+    }
+
+    /** AI 서버가 딥 리서치 결과를 돌려보내는 주소(이 Spring). */
+    public String webServerUrl() {
+        return env("DEMO_WEB_SERVER_URL", "http://127.0.0.1:8102");
     }
 
     /** 업로드 전 검사의 금지어 목록(쉼표 구분). */
