@@ -18,7 +18,7 @@ def test_counts_external_internal_and_search():
         tr(root(), llm("vllm", 500), trace_id="a"),
         tr(root(), llm("openai", 1200), llm("openai", 300), trace_id="b"),
         tr(root(), llm("anthropic", key="gen_ai.system"), trace_id="c"),
-        tr(root(), llm("local"), sp("execute_tool web_search", 1, 2, parent="r", attrs={"app.request.chars": 40}), trace_id="d"),
+        tr(root(), llm("local"), sp("execute_tool web_search", 1, 2, parent="r", attrs={"app.tool.args_chars": 40}), trace_id="d"),
     ]
     s = summarize(traces, internal_providers={"vllm", "local"}, content_enabled=False)
     assert s.external_calls == 4  # openai 2 + anthropic 1 + 검색 1

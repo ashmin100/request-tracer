@@ -82,7 +82,9 @@ def summarize(traces: list[Trace], internal_providers: set[str], content_enabled
                 continue
             kinds.add(c[0])
             calls[c] += 1
-            chars[c] += int(num(s, "app.request.chars") or 0)
+            # 검색 도구는 보낸 것이 도구 인자(검색어)다
+            key = "app.tool.args_chars" if c[0] == "search" else "app.request.chars"
+            chars[c] += int(num(s, key) or 0)
             if c[0] != "internal_llm":
                 external += 1
         redacted_reqs += req_redacted
