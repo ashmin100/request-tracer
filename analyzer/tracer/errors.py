@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from tracer.model import Span, Trace
+from tracer.precheck import is_blocked_precheck, prechecks
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
 from tracer.spans import ancestors, fmt_dur, is_cancelled, is_tool
@@ -90,8 +91,10 @@ def _collect(traces: list[Trace]) -> list[tuple[bool, _Hit]]:
         if is_cancelled(t):  # 사용자가 중단한 요청은 오류로 세지 않는다
             continue
         for s in t.spans:
+            if is_blocked_precheck(s):  # 사전 검사의 차단은 정책 결과라 오류로 묶지 않는다
+                continue
             # 오류가 처음 난 곳만 센다(오류 자식이 있으면 그 자식에서 센다)
-            if s.error and not any(c.error for c in t.children(s.span_id)):
+            if s.error and not any(c.error and not is_blocked_precheck(c) for c in t.children(s.span_id)):
                 hits.append((False, _Hit(t, s, s.end_us, fingerprint(s.error_message))))
             for e in s.events:
                 if e.name == "tool.error_swallowed":
@@ -115,6 +118,10 @@ def _analysis(g: list[_Hit], swallowed: bool, rule: Cause | None, chain: list[st
     span_s = (max(h.ts_us for h in g) - min(h.ts_us for h in g)) / 1e6
     if n >= 3 and span_s <= 600:
         parts.append(f"{fmt_dur(span_s)} 사이에 몰려 났다.")
+    blocked = [p for h in reversed(g) for p in prechecks(h.trace) if p.blocked]
+    if blocked:
+        p = blocked[0]  # 가장 최근 요청의 것
+        parts.append(f"사전 검사에서 차단됨(금지어 {p.block_word_count}개, 개인정보 {p.pii_total}건).")
     tools = Counter(a.name for h in g for a in ancestors(h.trace, h.span) if is_tool(a))
     if tools and not is_tool(g[0].span):
         name, k = tools.most_common(1)[0]

@@ -24,6 +24,8 @@ from fastapi.concurrency import run_in_threadpool
 from tracer import logs
 from tracer.errors import ErrorGroup, group_errors
 from tracer.logs import LogSources, TraceLogs
+from tracer.precheck import Precheck, PrecheckSummary, is_precheck, prechecks
+from tracer.precheck import summarize as summarize_prechecks
 from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
@@ -101,6 +103,8 @@ class TraceSummary(BaseModel):
     tokens_out: int
     error: bool
     cancelled: bool  # 사용자가 중단한 요청(오류율·오류 묶음에서 뺀다)
+    precheck_blocked: bool  # 사전 검사에서 막힌 요청
+    precheck_hits: int  # 금지어 수 + 개인정보 건수
     causes: list[str]
     model: str | None
     services: list[str]
@@ -110,7 +114,7 @@ class TraceSummary(BaseModel):
 class SpanView(Span):
     depth: int
     offset_ms: float
-    kind_group: str  # http | llm | tool | es | parse | image | hold | agent | db | other
+    kind_group: str  # http | llm | tool | es | parse | image | precheck | hold | agent | db | other
     layer: str | None
     ttft_ms: float | None
     tokens_in: int | None
@@ -126,6 +130,7 @@ class TraceDetail(BaseModel):
     services: list[str]
     usual_total_ms: float | None  # 같은 루트 이름 요청의 평소 값
     cancelled: bool
+    prechecks: list[Precheck]
     baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
@@ -186,6 +191,8 @@ def kind_group(s: Span) -> str:
         return "parse"
     if s.name == "image.extract":  # 이미지 내용 추출
         return "image"
+    if is_precheck(s):  # 금지어·개인정보 사전 검사
+        return "precheck"
     if s.name == "stream.hold":
         return "hold"
     if s.name.startswith("agent."):
@@ -331,11 +338,13 @@ def build_router() -> APIRouter:
         for t in traces:
             root = t.root()
             main_llm = next((s for s in t.spans if is_llm(s) and layer(t, s) == "main"), None)
+            pcs = prechecks(t)
             rows.append(TraceSummary(
                 trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
                 service=root.service if root else "", total_ms=t.total_ms,
                 tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
                 error=any(s.error for s in t.spans), cancelled=is_cancelled(t),
+                precheck_blocked=any(p.blocked for p in pcs), precheck_hits=sum(p.hits for p in pcs),
                 causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
                 model=model_of(main_llm) if main_llm else None, services=_services(t), span_count=len(t.spans),
             ))
@@ -382,7 +391,7 @@ def build_router() -> APIRouter:
             ))
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
-                           cancelled=is_cancelled(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
+                           cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
 
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
@@ -429,6 +438,15 @@ def build_router() -> APIRouter:
         traces = await a.store.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize(traces, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
+
+    @r.get("/api/security/precheck", response_model=PrecheckSummary)
+    async def precheck_summary(request: Request, response: Response, from_: FromQ = None,
+                               to: ToQ = None) -> PrecheckSummary:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        return summarize_prechecks(traces)
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
