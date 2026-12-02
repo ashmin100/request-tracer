@@ -27,6 +27,7 @@ class Span(BaseModel):
     error: bool = False
     error_message: str | None = None
     in_progress: bool = False  # 아직 끝나지 않아 표시(span.started)로 합성한 구간
+    incomplete: bool = False  # 표시만 남은 채 grace 를 넘긴 구간(끊김)
 
     @property
     def end_us(self) -> int:

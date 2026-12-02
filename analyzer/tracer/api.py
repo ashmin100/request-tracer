@@ -188,7 +188,7 @@ class CompareRequest(BaseModel):
 
 
 def kind_group(s: Span) -> str:
-    if s.in_progress:  # 합성한 진행 중 구간은 AI 서버가 알려 준 종류
+    if s.in_progress or s.incomplete:  # 표시로 합성한 구간은 AI 서버가 알려 준 종류
         return str(s.attrs.get("app.inflight.kind") or "other")
     if is_llm(s):
         return "llm"
@@ -539,7 +539,7 @@ def build_router() -> APIRouter:
             route = route_of(t) if "route" in bp.group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
-                if (not raw and is_asgi_internal(s)) or (name and not s.name.startswith(name)) \
+                if s.incomplete or (not raw and is_asgi_internal(s)) or (name and not s.name.startswith(name)) \
                         or (model and m != model) or (service and s.service != service):
                     continue
                 ext = span_group_values(s, None)["file_ext"] if "file_ext" in bp.group else None

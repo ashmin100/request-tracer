@@ -56,9 +56,30 @@ def test_rootless_trace_is_in_progress_within_grace_then_incomplete():
     assert (m.in_progress, m.incomplete) == (False, True)
 
 
-def test_marker_still_open_after_grace_stays_in_progress():
-    m = materialize(running_trace(), now_us=us(2.5 + 3600), grace_us=GRACE_US)
+def test_open_marker_after_grace_becomes_incomplete():
+    # 서버가 죽어 열린 구간이 끝나지 않았다: 마지막 활동(표시 시작 2.5초) 뒤 grace 를 넘기면 끊김
+    m = materialize(running_trace(), now_us=us(2.5 + 601), grace_us=GRACE_US)
+    assert (m.in_progress, m.incomplete) == (False, True)
+    [open_span] = [s for s in m.spans if s.span_id == "open-llm"]
+    assert (open_span.in_progress, open_span.incomplete) == (False, True)
+    assert open_span.duration_us == 0  # 막대는 마지막 활동 시각까지
+
+
+def test_last_activity_is_latest_span_end_or_marker_start():
+    t = tr(sp("agent.prepare", 1, 2, parent="run"), marker("open-llm", "chat qwen", "llm", 0.5),
+           sp("execute_tool x", 3, 50, parent="run"), trace_id=RUN)
+    m = materialize(t, now_us=us(50 + 599), grace_us=GRACE_US)
     assert m.in_progress is True
+    m = materialize(t, now_us=us(50 + 601), grace_us=GRACE_US)
+    assert m.incomplete is True
+    [open_span] = [s for s in m.spans if s.span_id == "open-llm"]
+    assert open_span.duration_us == 49_500_000  # 0.5초 → 마지막 활동 50초
+
+
+def test_long_quiet_llm_wait_stays_in_progress():
+    # LLM 타임아웃(130초 이상) 같은 오래 조용한 정상 요청은 기본 grace 600초 안에서 진행 중
+    m = materialize(running_trace(), now_us=us(2.5 + 130), grace_us=GRACE_US)
+    assert (m.in_progress, m.incomplete) == (True, False)
 
 
 def app_with(traces, now_s):
@@ -118,3 +139,15 @@ def test_rootless_internal_children_still_in_progress():
     # 부모가 밖에 있어도 SERVER 가 아니면(AI 서버 루트가 아직 안 옴) 루트로 보지 않는다
     t = tr(sp("chat qwen", 1, 2, parent="ai-root", kind="client"), trace_id=ORPHAN)
     assert materialize(t, now_us=us(10), grace_us=GRACE_US).in_progress is True
+
+
+def test_cut_synthesized_span_not_in_baseline_or_stats():
+    from tracer.baseline import Baseline
+
+    t = tr(sp("POST /chat", 0, 9, id="run", kind="server"), marker("open-llm", "chat qwen", "llm", 2.5),
+           trace_id=RUN)
+    m = materialize(t, now_us=us(9 + 601), grace_us=GRACE_US)
+    assert m.incomplete is True
+    assert "duration:ai-server:chat qwen" not in Baseline.from_traces([m]).records
+    with TestClient(app_with([t], now_s=9 + 601)) as c:
+        assert all(s["name"] != "chat qwen" for s in c.get("/api/stats/spans").json())

@@ -144,7 +144,7 @@ class Baseline:
         for t in traces:
             route = route_of(t)
             for s in t.spans:
-                if http_failed(s):  # 바로 실패한 요청(401 등)은 "평소"가 아니다
+                if http_failed(s) or s.in_progress or s.incomplete:  # 실패·미완료 구간은 "평소"가 아니다
                     continue
                 a = span_group_values(s, route)
                 records[duration_key(s)].append((a, s.duration_us / 1000))
