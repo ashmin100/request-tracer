@@ -142,7 +142,7 @@ rules:
     severity: mid
     applies_to: [md_text, md_code]
     paths: [SKILL.md, commands/*.md, agents/*.md]
-    patterns: ['!`([^`\n]+)`']
+    patterns: ['(?<!`)!`([^`\n]+)`']
     rescan_as: script
     title_ko: "부르는 순간 실행되는 명령(!`…`)"
     why_ko: "본문의 !`명령` 은 스킬·명령을 부르는 순간 사용자 확인 없이 실행되고, 그 출력이 모델에게 들어간다. 어떤 명령인지 확인이 필요하다."

@@ -192,6 +192,8 @@ def test_inline_exec_in_skill_command_agent_body(path):
 def test_inline_exec_not_in_plain_code_or_other_markdown():
     assert scan({"SKILL.md": b"# t\n\xec\x8b\xa4\xed\x96\x89: `npm test`\n"}) == []
     assert scan({"skills/x/references/guide.md": INLINE.encode()}) == []  # 부를 때 실행되지 않는 문서
+    # 인라인 코드로 쓴 `!` 기호 뒤에 다음 인라인 코드가 이어지는 문장
+    assert scan({"SKILL.md": "marks with `!` under `what was checked`\n".encode()}) == []
 
 
 def test_inline_exec_with_network_or_delete_is_high():
