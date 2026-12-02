@@ -1,4 +1,4 @@
-"""요청 로그 붙여 보기. 로그를 따로 저장하지 않고, 있는 로그 파일을 그때그때 줄 단위로 읽는다.
+"""요청 로그 붙여 보기. 로그를 따로 저장하지 않고, 있는 로그 파일을 그때그때 끝에서부터 줄 단위로 읽는다.
 
 설정(환경 변수):
 - LOG_SOURCES: `서비스이름=로그폴더` 를 쉼표로. 비어 있으면 기능 꺼짐
@@ -13,12 +13,15 @@ import os
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Iterator
 
 from pydantic import BaseModel
 
 MAX_LINES = 500
 MAX_LINE_CHARS = 500
-MAX_BYTES_PER_FILE = 64 * 1024 * 1024  # 파일당 읽는 상한. 넘으면 truncated
+MAX_BYTES_PER_FILE = 64 * 1024 * 1024  # 파일당 읽는 상한(끝에서부터). 넘으면 truncated
+BLOCK_BYTES = 64 * 1024
+STOP_BEFORE_US = 5 * 60 * 1_000_000  # 추적 시작 5분 전보다 이른 줄 구간에 들어서면 그만 읽는다
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _TS = re.compile(
@@ -131,6 +134,31 @@ def parse_line(text: str) -> tuple[int | None, str | None]:
     return ts, "WARNING" if level == "WARN" else level
 
 
+def _reverse_lines(path: Path, cap: int) -> Iterator[bytes | None]:
+    """파일 끝에서부터 한 줄씩(바이트). 상한에 닿아 덜 읽었으면 마지막에 None."""
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        pos = fh.tell()
+        read = 0
+        rest = b""
+        while pos > 0:
+            if read >= cap:
+                yield None
+                return
+            n = min(BLOCK_BYTES, pos, cap - read)
+            pos -= n
+            fh.seek(pos)
+            rest = fh.read(n) + rest
+            read += n
+            parts = rest.split(b"\n")
+            rest = parts[0]  # 앞쪽은 아직 줄 시작을 못 봤을 수 있다
+            for line in reversed(parts[1:]):
+                if line:
+                    yield line
+        if rest:
+            yield rest
+
+
 def _candidates(folder: Path, files: list[str], day: date | None, archive: bool) -> list[tuple[str, Path]]:
     out = [(f, folder / f) for f in files]
     if archive and day is not None:
@@ -147,6 +175,7 @@ def search(service_ids: dict[str, list[str]], start_us: int | None, files: list[
     if not src or not request_ids:
         return TraceLogs(enabled=bool(src), request_ids=request_ids, lines=[], truncated=False, searched_files=[])
     day = datetime.fromtimestamp(start_us / 1e6).date() if start_us else None
+    stop_us = start_us - STOP_BEFORE_US if start_us else None
     lines: list[LogLine] = []
     searched: list[str] = []
     truncated = False
@@ -156,19 +185,22 @@ def search(service_ids: dict[str, list[str]], start_us: int | None, files: list[
             continue
         for rel, path in _candidates(folder, files, day, archive):
             searched.append(f"{svc}:{rel}")
-            read = 0
-            with path.open("r", encoding="utf-8", errors="replace") as fh:
-                for raw in fh:  # 줄 단위로 읽는다(파일 전체를 메모리에 올리지 않음)
-                    read += len(raw.encode("utf-8", errors="replace"))
-                    if read > MAX_BYTES_PER_FILE:
-                        truncated = True
-                        break
-                    if not any(r in raw for r in ids):
-                        continue
-                    text = _ANSI.sub("", raw.rstrip("\r\n"))
-                    ts, level = parse_line(text)
-                    lines.append(LogLine(ts_us=ts, level=level, file=rel, service=svc,
+            # 최근 줄이 파일 끝에 있으므로 끝에서부터 블록 단위로 거꾸로 읽는다
+            found: list[LogLine] = []
+            for chunk in _reverse_lines(path, MAX_BYTES_PER_FILE):
+                if chunk is None:
+                    truncated = True
+                    break
+                raw = chunk.decode("utf-8", errors="replace")
+                matched = any(r in raw for r in ids)
+                text = _ANSI.sub("", raw.rstrip("\r"))
+                ts, level = parse_line(text)
+                if stop_us is not None and ts is not None and ts < stop_us:
+                    break  # 이 요청보다 한참 앞 구간
+                if matched:
+                    found.append(LogLine(ts_us=ts, level=level, file=rel, service=svc,
                                          text=redact_line(text)[:MAX_LINE_CHARS]))
+            lines.extend(reversed(found))  # 파일 안 순서로 되돌린다
     # 시간순. 시각이 없는 줄은 뒤로(같은 파일 안 순서는 유지)
     lines.sort(key=lambda x: (x.ts_us is None, x.ts_us or 0))
     if len(lines) > MAX_LINES:

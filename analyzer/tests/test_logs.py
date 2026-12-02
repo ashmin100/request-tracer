@@ -113,11 +113,45 @@ def test_line_cap_and_length_cap(logdir):
     assert all(len(x["text"]) <= 500 for x in r["lines"])
 
 
-def test_byte_cap_marks_truncated(logdir, monkeypatch):
-    monkeypatch.setattr("tracer.logs.MAX_BYTES_PER_FILE", 60)
+def test_byte_cap_reads_from_the_end(logdir, monkeypatch):
+    # 끝에서부터 읽으므로 상한에 닿아도 가장 최근 줄은 찾는다
+    last = (logdir / "info.log").read_bytes().splitlines(keepends=True)[-1]
+    monkeypatch.setattr("tracer.logs.MAX_BYTES_PER_FILE", len(last) + 1)
     with client([trace_at(datetime(2026, 12, 2, 10, 41, 0))]) as c:
         r = c.get(f"/api/traces/{TID}/logs", params={"files": "info.log"}).json()
-    assert r["truncated"] is True and len(r["lines"]) == 1
+    assert r["truncated"] is True
+    assert [x["level"] for x in r["lines"]] == ["ERROR"]
+
+
+def test_big_file_recent_line_found(logdir, monkeypatch):
+    monkeypatch.setattr("tracer.logs.MAX_BYTES_PER_FILE", 256 * 1024)
+    monkeypatch.setattr("tracer.logs.BLOCK_BYTES", 4096)
+    filler = "2026-12-02 10:40:59,000 INFO [req-other] " + "x" * 80 + "\n"
+    with (logdir / "info.log").open("w") as fh:
+        fh.write(f"2026-12-02 10:40:59,000 INFO {REQ} 맨 앞의 줄\n")
+        fh.write(filler * 20000)  # 약 2.4MB
+        fh.write(f"2026-12-02 10:41:05,000 INFO {REQ} 맨 끝의 줄\n")
+    with client([trace_at(datetime(2026, 12, 2, 10, 41, 0))]) as c:
+        r = c.get(f"/api/traces/{TID}/logs", params={"files": "info.log"}).json()
+    assert [x["text"][-6:] for x in r["lines"]] == ["맨 끝의 줄"] and r["truncated"] is True
+
+
+def test_stops_before_trace_start_minus_5min(logdir):
+    with (logdir / "info.log").open("w") as fh:
+        fh.write(f"2026-12-02 09:00:00,000 INFO {REQ} 한 시간 전 같은 번호\n")
+        fh.write("2026-12-02 10:30:00,000 INFO [req-other] 11분 전\n")
+        fh.write(f"2026-12-02 10:41:01,000 INFO {REQ} 지금\n")
+    with client([trace_at(datetime(2026, 12, 2, 10, 41, 0))]) as c:
+        r = c.get(f"/api/traces/{TID}/logs", params={"files": "info.log"}).json()
+    assert [x["text"][-2:] for x in r["lines"]] == ["지금"] and r["truncated"] is False
+
+
+def test_lines_still_in_time_order_and_partial_utf8_safe(logdir, monkeypatch):
+    monkeypatch.setattr("tracer.logs.BLOCK_BYTES", 7)  # 블록 경계가 한글 중간에 걸리게
+    with client([trace_at(datetime(2026, 12, 2, 10, 41, 0))]) as c:
+        r = c.get(f"/api/traces/{TID}/logs").json()
+    assert [x["file"] for x in r["lines"]] == ["info.log", "warning.log", "info.log"]
+    assert "요청 시작" in r["lines"][0]["text"]
 
 
 @pytest.mark.parametrize("line, ts, level", [
