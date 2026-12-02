@@ -72,6 +72,6 @@ def redact_obj(obj: Any) -> Any:
     if isinstance(obj, list):
         return [redact_obj(v) for v in obj]
     if isinstance(obj, dict):
-        return {k: (MASK if isinstance(k, str) and is_secret_key(k) and v not in (None, "") and not isinstance(v, (dict, list))
+        return {k: (MASK if isinstance(k, str) and is_secret_key(k) and v not in (None, "") and not isinstance(v, (dict, list, bool))
                     else redact_obj(v)) for k, v in obj.items()}
     return obj

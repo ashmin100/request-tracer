@@ -86,3 +86,11 @@ def test_api_detail_errors_and_logs_redacted(tmp_path, monkeypatch):
             assert r.status_code == 200, path
             assert SECRET not in r.text, path
         assert "req-1" in c.get(f"/api/traces/{tid}").text
+
+
+def test_true_false_values_are_never_masked():
+    # "첫 토큰을 받았나" 같은 참·거짓 값은 키 이름에 token 이 있어도 비밀이 아니다
+    from tracer.redact import redact_obj
+    out = redact_obj({"app.llm.first_token_received": True, "app.auth.token": "abc123secret", "flag_token": False})
+    assert out["app.llm.first_token_received"] is True and out["flag_token"] is False
+    assert out["app.auth.token"] == "[REDACTED]"
