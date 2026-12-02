@@ -17,7 +17,7 @@ from typing import Iterator
 
 from pydantic import BaseModel
 
-from tracer.redact import redact_text
+from tracer.redact import MASK, redact_text
 
 MAX_LINES = 500
 MAX_LINE_CHARS = 500
@@ -97,6 +97,16 @@ def check_files(files: list[str]) -> str | None:
         if "/" in f or "\\" in f or ".." in f or f not in allowed:
             return f"files 는 {sorted(allowed)} 중에서 고른다"
     return None
+
+
+def cut(text: str, n: int) -> str:
+    """n 자로 자르되 [REDACTED] 표시 중간이면 표시 앞에서 자른다."""
+    if len(text) <= n:
+        return text
+    start = text.rfind("[", max(0, n - len(MASK) + 1), n)
+    if start != -1 and text.startswith(MASK, start) and start + len(MASK) > n:
+        return text[:start]
+    return text[:n]
 
 
 def redact_line(text: str) -> str:
@@ -188,7 +198,7 @@ def search(service_ids: dict[str, list[str]], start_us: int | None, files: list[
                     break  # 이 요청보다 한참 앞 구간
                 if matched:
                     found.append(LogLine(ts_us=ts, level=level, file=rel, service=svc,
-                                         text=redact_line(text)[:MAX_LINE_CHARS]))
+                                         text=cut(redact_line(text), MAX_LINE_CHARS)))
             lines.extend(reversed(found))  # 파일 안 순서로 되돌린다
     # 시간순. 시각이 없는 줄은 뒤로(같은 파일 안 순서는 유지)
     lines.sort(key=lambda x: (x.ts_us is None, x.ts_us or 0))

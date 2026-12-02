@@ -177,3 +177,12 @@ def test_redact_line_patterns():
     for secret in ["010-1234-5678", "900101-1234567", "eyJhbGci", "abcdefghijklmnopqrstu", "p@ss w", "xyz"]:
         assert secret not in s, secret
     assert "req-7f3a9c" in redact_line("req-7f3a9c " + "a" * 32)  # 요청 번호·긴 id 는 지우지 않는다
+
+
+def test_truncation_never_splits_redaction_mark():
+    from tracer.logs import cut
+
+    text = "x" * 495 + "[REDACTED] 뒤"
+    assert cut(text, 500) == "x" * 495
+    assert cut("y" * 490 + "[REDACTED]" + "z" * 20, 500) == "y" * 490 + "[REDACTED]"
+    assert cut("짧은 줄", 500) == "짧은 줄"
