@@ -47,6 +47,7 @@ class _Run:
     agent: str
     started_ns: int = field(default_factory=time.monotonic_ns)
     first_token_ns: int | None = None
+    tool_name: str | None = None    # kind == "tool" 일 때 도구 이름
 
 
 class SpanBuilder:
@@ -182,6 +183,14 @@ class SpanBuilder:
         _, parent = self._parent(event.get("parent_ids"))
         return parent.agent if parent else "main"
 
+    def _nearest_tool_name(self, event: dict) -> str | None:
+        """도구 안 호출이면 가장 가까운 execute_tool 의 도구 이름."""
+        for pid in reversed(event.get("parent_ids") or []):
+            run = self._runs.get(str(pid))
+            if run is not None and run.kind == "tool":
+                return run.tool_name
+        return None
+
     def _in_tool(self, event: dict) -> bool:
         return any(str(pid) in self._tool_ids for pid in event.get("parent_ids") or [])
 
@@ -203,6 +212,8 @@ class SpanBuilder:
             "app.agent.name": self._agent_of(event),
             "app.agent.layer": "in_tool" if self._in_tool(event) else "main",
             "app.request.chars": sum(char_len(m) for m in messages),
+            "app.request.messages": len(messages),
+            "app.llm.parent_tool": self._nearest_tool_name(event),
             "app.input.images": sum(_image_count(m) for m in messages),
         }
         if content_enabled() and messages:
@@ -239,6 +250,12 @@ class SpanBuilder:
         if finish:
             attrs["gen_ai.response.finish_reasons"] = [str(finish)]
         out_tokens = usage.get("output_tokens")
+        # 캐시·추론 토큰은 제공자가 알려 줄 때만 남긴다(없으면 속성을 만들지 않음)
+        in_details = usage.get("input_token_details") or {}
+        out_details = usage.get("output_token_details") or {}
+        attrs["gen_ai.usage.cache_read_input_tokens"] = in_details.get("cache_read")
+        attrs["gen_ai.usage.cache_creation_input_tokens"] = in_details.get("cache_creation")
+        attrs["gen_ai.usage.reasoning_output_tokens"] = out_details.get("reasoning")
         if out_tokens and run.first_token_ns is not None:
             gen_s = (time.monotonic_ns() - run.first_token_ns) / 1e9
             if gen_s > 0:
@@ -257,6 +274,7 @@ class SpanBuilder:
             "app.tool.args_chars": char_len(args),
         }
         run = self._start(event, f"execute_tool {name}", "tool", SpanKind.INTERNAL, attrs, attrs["app.agent.name"])
+        run.tool_name = name
         self._tool_ids.add(str(event["run_id"]))
         self._record_skill(event, run, name, args)
 
