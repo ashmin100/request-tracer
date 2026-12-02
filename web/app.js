@@ -18,7 +18,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const RULES = {
   R1: '생성 속도 저하', R2: '저장 대기', R3: '모델 서버 대기열', R4: '큰 파일 파싱', R5: '답 붙잡기',
   R6: '답 되돌림', R7: '첫 토큰 없음', R8: '도구 오류 반복', R9: '모델 입력 한도 초과', R10: '에이전트 준비 지연',
-  C1: '느린 DB 쿼리', C2: '외부 호출 대기', C3: '평소보다 느림', C4: '오류 연쇄', R11: '도구가 실패를 숨김',
+  C1: '느린 DB 쿼리', C2: '외부 호출 대기', C3: '평소보다 느림', C4: '오류 연쇄', R11: '도구가 오류를 결과로 넘김',
 };
 const SERVICE_LABEL = {'demo-front': '브라우저', 'demo-spring': '웹 서버'};
 const svcLabel = s => SERVICE_LABEL[s] || s;
@@ -1081,17 +1081,17 @@ ROUTES.errors = async (r, token) => {
     const mx = Math.max(1, ...groups.flatMap(g => g.buckets || []));
     const g = groups[EF.sel];
     view.innerHTML = `<div class="pad">
-      <div class="chips" id="efil"><button aria-pressed="${!EF.swallowed}" data-sw="0">모든 오류</button><button aria-pressed="${EF.swallowed}" data-sw="1">삼킨 오류만</button></div>
+      <div class="chips" id="efil"><button aria-pressed="${!EF.swallowed}" data-sw="0">전체 오류</button><button aria-pressed="${EF.swallowed}" data-sw="1">결과로 넘긴 오류만</button></div>
       ${groups.length ? `<div class="ebody">
         <div>
           <div class="vlh" style="margin-bottom:4px"><b>오류 묶음 <span class="mute">· ${groups.length}종</span></b><span class="mute">메시지의 숫자·경로·따옴표 안 값을 지우고 하나로 묶음</span></div>
           <div id="egs">${groups.map((e, i) => `<button class="eg${i === EF.sel ? ' on' : ''}" data-e="${i}" aria-pressed="${i === EF.sel}">
-            <span><b>${esc(e.fingerprint)}</b><span class="mute">${esc(svcLabel(e.service))} · ${esc(e.span_name)} ${e.swallowed ? '· <span class="swal">삼킨 오류</span>' : ''}</span></span>
+            <span><b>${esc(e.fingerprint)}</b><span class="mute">${esc(svcLabel(e.service))} · ${esc(e.span_name)} ${e.swallowed ? '· <span class="swal">결과로 넘김</span>' : ''}</span></span>
             <span class="spark" aria-hidden="true">${(e.buckets || []).map(n => `<i style="height:${Math.max((n / mx) * 100, 6).toFixed(0)}%"></i>`).join('')}</span>
             <span class="num">${esc(fmtInt(e.count))}건</span></button>`).join('')}</div>
         </div>
         <div class="box" id="edet">${g ? errDetail(g) : ''}</div>
-      </div>` : stateHtml('empty', '삼킨 오류가 없습니다.').replace(/<button[^>]*>다시 시도<\/button>/, '')}</div>`;
+      </div>` : stateHtml('empty', '결과로 넘긴 오류가 없습니다.').replace(/<button[^>]*>다시 시도<\/button>/, '')}</div>`;
   };
   render();
   view.onclick = e => {

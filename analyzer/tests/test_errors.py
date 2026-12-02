@@ -72,7 +72,7 @@ def test_swallowed_tool_errors_are_separate_groups():
     [g] = group_errors([t], {})
     assert g.swallowed is True and g.count == 2
     assert g.fingerprint == "KeyError: <val>"
-    assert "삼" in g.analysis
+    assert "결과 글로 넘겨" in g.analysis
     assert group_errors([t], {}, swallowed=False) == []
 
 

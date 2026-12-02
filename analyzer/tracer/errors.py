@@ -112,7 +112,7 @@ def _analysis(g: list[_Hit], swallowed: bool, rule: Cause | None, chain: list[st
     if rule is not None:
         parts.append(f"원인 규칙 {rule.rule_id}: {rule.message}.")
     if swallowed:
-        parts.append("도구 오류를 결과 문자열로 바꿔(삼켜) 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.")
+        parts.append("도구 오류를 예외로 던지지 않고 결과 글로 넘겨 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.")
     elif len(chain) > 1:
         parts.append(f"오류가 {chain[1].split(' · ')[0]} 쪽으로 이어졌다.")
     span_s = (max(h.ts_us for h in g) - min(h.ts_us for h in g)) / 1e6

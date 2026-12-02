@@ -321,7 +321,7 @@
    "severity": "mid",
    "message": "도구 오류를 결과로 바꿔 에이전트가 계속 진행",
    "evidence": {
-    "삼킨 오류": 3,
+    "결과로 넘긴 오류": 3,
     "baseline_window_hours": 168,
     "baseline_group_requested": [],
     "baseline_group_used": [],

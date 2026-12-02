@@ -220,10 +220,10 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
 
     <section class="step" id="s4">
       <h2>화면에 안 보인 실패까지 찾아냅니다</h2>
-      <p class="lead">같은 종류의 오류를 묶고, 어느 구간의 오류가 요청 실패로 번졌는지 보여 줍니다. 도구가 실패를 숨기고 정상인 척 답한 경우도 따로 잡습니다. 요청을 열면 그 요청 동안 서버가 남긴 로그를 바로 옆에서 봅니다.</p>
-      <figure class="video" data-src="videos/04-failure.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 오류 묶음과 "도구가 실패를 숨김" 카드, 로그 탭을 여는 장면</figcaption></figure>
+      <p class="lead">같은 종류의 오류를 묶고, 어느 구간의 오류가 요청 실패로 번졌는지 보여 줍니다. 도구가 오류를 결과 글로 넘겨 정상인 척 답한 경우도 따로 잡습니다. 요청을 열면 그 요청 동안 서버가 남긴 로그를 바로 옆에서 봅니다.</p>
+      <figure class="video" data-src="videos/04-failure.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 오류 묶음과 "도구가 오류를 결과로 넘김" 카드, 로그 탭을 여는 장면</figcaption></figure>
       <ul class="look">
-        <li style="--c:var(--cause)">파일 업로드가 404 로 실패했는데 답에는 "파일을 만들었습니다"라고 나간 요청을 "도구가 실패를 숨김" 규칙이 잡았습니다</li>
+        <li style="--c:var(--cause)">파일 업로드가 404 로 실패했는데 답에는 "파일을 만들었습니다"라고 나간 요청을 "도구가 오류를 결과로 넘김" 규칙이 잡았습니다</li>
         <li style="--c:var(--http)">검색 결과의 순서를 다시 매기는 재정렬 서버가 연결을 거부했는데 요청은 정상(200)으로 끝난 경우, 재정렬 구간 아래에 실패한 호출이 남고 점수는 비어 있습니다</li>
         <li>로그는 따로 모아 두지 않고, 서버 로그 파일에서 그 요청의 줄만 찾습니다</li>
       </ul>
@@ -341,7 +341,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
         <h3>파일을 못 올렸는데 "만들었다"고 답함</h3>
         <div class="fstep" style="--c:var(--http)"><small>겉으로 보인 것</small>발표 자료를 만들어 달라는 요청에 "완성했습니다"로 답함</div>
         <div class="fstep" style="--c:var(--store)"><small>기록에서 찾은 것</small>도구 안의 파일 업로드가 HTTP 404 로 끝났는데 도구는 정상 종료</div>
-        <div class="fstep" style="--c:var(--cause)"><small>원인</small><span class="rid">R11</span>도구가 실패를 숨김</div>
+        <div class="fstep" style="--c:var(--cause)"><small>원인</small><span class="rid">R11</span>도구가 오류를 결과로 넘김</div>
       </div>
       <div class="box">
         <h3>재정렬 서버 연결 거부인데 요청은 200</h3>
@@ -428,7 +428,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
           <tr><td data-l="보이는 것">부모·자식(트리)</td><td data-l="출처">이벤트마다 오는 실행 번호와 부모 실행 번호</td></tr>
           <tr><td data-l="보이는 것">토큰(입력·출력·캐시·추론)</td><td data-l="출처">모델 응답에 딸려 오는 사용량 정보(<code>usage_metadata</code>)</td></tr>
           <tr><td data-l="보이는 것">첫 토큰까지 시간, 생성 속도</td><td data-l="출처">스트리밍 첫 조각이 도착한 시각, 출력 토큰 수 ÷ 생성 시간</td></tr>
-          <tr><td data-l="보이는 것">도구 성공·실패, 숨긴 실패</td><td data-l="출처">도구 끝 이벤트의 결과·예외, 오류를 결과로 바꿔 넘긴 곳에 남긴 이벤트</td></tr>
+          <tr><td data-l="보이는 것">도구 성공·실패, 결과로 넘긴 오류</td><td data-l="출처">도구 끝 이벤트의 결과·예외, 오류를 결과로 바꿔 넘긴 곳에 남긴 이벤트</td></tr>
           <tr><td data-l="보이는 것">실제로 쓴 스킬</td><td data-l="출처">도구 호출 인자(스킬 파일 경로 등)로 판정한 스킬 이름. 목록에 고른 것이 아니라 실제로 쓴 것만</td></tr>
           <tr><td data-l="보이는 것">입력·출력 원문, 찾은 문서</td><td data-l="출처">원문 기록을 켰을 때만(개발 서버). 상한 20,000자, 문서는 앞 10건·본문 앞 80자</td></tr>
           <tr><td data-l="보이는 것">같은 시각 모델 서버 처리 중·대기</td><td data-l="출처">모델 서버 지표 주소(<code>VLLM_METRICS_URL</code>)가 있으면 5초마다 읽은 값, 없으면 추적 기록의 동시 모델 호출 수로 어림(시작→첫 토큰 = 대기, 첫 토큰→끝 = 처리 중). 어림값은 추적기가 붙은 서버의 요청만 셉니다</td></tr>

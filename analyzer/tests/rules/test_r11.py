@@ -15,7 +15,7 @@ def test_fires_when_child_call_failed_but_tool_succeeded():
               attrs={"http.response.status_code": 404}))
     [c] = only(run_rules(t, Baseline({}), []), "R11")
     assert c.severity == "high" and c.span_id == "tool"
-    assert c.message == "도구가 실패를 숨김: save_file 안의 파일 업로드 실패(HTTP 404) 뒤 정상 결과로 답함"
+    assert c.message == "도구가 오류를 결과로 넘김: save_file 안의 파일 업로드 실패(HTTP 404) 뒤 정상 결과로 답함"
     assert c.evidence["child_name"] == "file.upload" and c.evidence["status_code"] == 404
     assert c.evidence["child_span_id"] == "up" and c.evidence["event"] is None
 
@@ -30,7 +30,7 @@ def test_fires_on_5xx_without_error_status():
 def test_fires_on_swallowed_event():
     t = tr(*base_spans(10), tool("analyze_table", events=[ev("tool.error_swallowed", 5, **{"exception.type": "KeyError"})]))
     [c] = only(run_rules(t, Baseline({}), []), "R11")
-    assert c.message == "도구가 실패를 숨김: analyze_table 안의 오류(KeyError)를 결과로 바꿔 계속 진행"
+    assert c.message == "도구가 오류를 결과로 넘김: analyze_table 안의 오류(KeyError) 뒤 계속 진행"
     assert c.evidence["event"] == "tool.error_swallowed"
 
 

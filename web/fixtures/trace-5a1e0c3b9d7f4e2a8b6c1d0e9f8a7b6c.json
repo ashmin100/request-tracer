@@ -1181,7 +1181,7 @@
    "span_id": "000db1c2d3e4f5a6",
    "rule_id": "R11",
    "severity": "high",
-   "message": "도구가 실패를 숨김: task 안의 파일 업로드 실패(HTTP 404) 뒤 정상 결과로 답함",
+   "message": "도구가 오류를 결과로 넘김: task 안의 파일 업로드 실패(HTTP 404) 뒤 정상 결과로 답함",
    "evidence": {
     "tool": "task",
     "status_code": 404
