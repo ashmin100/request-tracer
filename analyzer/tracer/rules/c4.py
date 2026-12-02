@@ -2,6 +2,7 @@
 
 from tracer.model import Span, Trace
 from tracer.rules.base import Cause, RuleContext
+from tracer.spans import is_cancelled
 
 RULE_ID = "C4"
 
@@ -19,6 +20,8 @@ def error_chain(t: Trace, s: Span) -> list[Span]:
 
 def check(ctx: RuleContext) -> list[Cause]:
     t = ctx.trace
+    if is_cancelled(t):  # 사용자가 중단한 요청의 오류는 연쇄로 보지 않는다
+        return []
     out = []
     for s in t.spans:
         if not s.error or any(c.error for c in t.children(s.span_id)):

@@ -96,6 +96,24 @@ def duration_key(s: Span) -> str:
     return key
 
 
+_CANCEL_WORDS = ("CancelledError", "GeneratorExit")
+
+
+def is_cancelled(t: Trace) -> bool:
+    """사용자가 중단한 요청. 표시(app.request.cancelled·request.cancelled 이벤트) 또는
+    예전 데이터처럼 CancelledError/GeneratorExit 로 오류가 된 span 이 있으면."""
+    for s in t.spans:
+        v = s.attrs.get("app.request.cancelled")
+        if v is True or str(v).lower() == "true" or s.event("request.cancelled") is not None:
+            return True
+        if s.error:
+            exc = s.event("exception")
+            text = f"{s.error_message or ''} {exc.attrs.get('exception.type', '') if exc else ''}"
+            if any(w in text for w in _CANCEL_WORDS):
+                return True
+    return False
+
+
 def route_of(t: Trace) -> str | None:
     """요청 경로: 가장 먼저 시작한 SERVER span 의 method + http.route. 없으면 그 span(없으면 루트) 이름."""
     servers = [s for s in t.spans if s.kind == "server"]

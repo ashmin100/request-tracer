@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from tracer.model import Span, Trace
 from tracer.rules import Cause
 from tracer.rules.c4 import error_chain
-from tracer.spans import ancestors, fmt_dur, is_tool
+from tracer.spans import ancestors, fmt_dur, is_cancelled, is_tool
 
 FINGERPRINT_MAX = 200
 BUCKETS = 12
@@ -87,6 +87,8 @@ def _chain_text(t: Trace, s: Span, fp: str) -> list[str]:
 def _collect(traces: list[Trace]) -> list[tuple[bool, _Hit]]:
     hits: list[tuple[bool, _Hit]] = []
     for t in traces:
+        if is_cancelled(t):  # 사용자가 중단한 요청은 오류로 세지 않는다
+            continue
         for s in t.spans:
             # 오류가 처음 난 곳만 센다(오류 자식이 있으면 그 자식에서 센다)
             if s.error and not any(c.error for c in t.children(s.span_id)):

@@ -29,7 +29,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, is_asgi_internal, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, is_asgi_internal, is_cancelled, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -100,6 +100,7 @@ class TraceSummary(BaseModel):
     tokens_in: int
     tokens_out: int
     error: bool
+    cancelled: bool  # 사용자가 중단한 요청(오류율·오류 묶음에서 뺀다)
     causes: list[str]
     model: str | None
     services: list[str]
@@ -124,6 +125,7 @@ class TraceDetail(BaseModel):
     root_name: str
     services: list[str]
     usual_total_ms: float | None  # 같은 루트 이름 요청의 평소 값
+    cancelled: bool
     baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
@@ -331,7 +333,7 @@ def build_router() -> APIRouter:
                 trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
                 service=root.service if root else "", total_ms=t.total_ms,
                 tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
-                error=any(s.error for s in t.spans),
+                error=any(s.error for s in t.spans), cancelled=is_cancelled(t),
                 causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
                 model=model_of(main_llm) if main_llm else None, services=_services(t), span_count=len(t.spans),
             ))
@@ -378,7 +380,7 @@ def build_router() -> APIRouter:
             ))
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
-                           spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
+                           cancelled=is_cancelled(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
 
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
@@ -459,7 +461,10 @@ def build_router() -> APIRouter:
         traces = await a.store.search(service=service, start_us=start, end_us=end,
                                       limit=bp.max_traces)
         groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
+        cancelled_spans: set[str] = set()
         for t in traces:
+            if is_cancelled(t):
+                cancelled_spans.update(s.span_id for s in t.spans)
             route = route_of(t) if "route" in bp.group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
@@ -474,7 +479,8 @@ def build_router() -> APIRouter:
             tps = [v for s in spans if (v := gen_tps(s))] if m else []
             out.append(SpanStat(name=n, service=svc, model=m, route=route, file_ext=ext, count=len(ds), p50_ms=round(percentile(ds, 0.5), 1),
                                 p90_ms=round(percentile(ds, 0.9), 1),
-                                error_ratio=round(sum(s.error for s in spans) / len(spans), 4),
+                                error_ratio=round(sum(s.error and s.span_id not in cancelled_spans
+                                                      for s in spans) / len(spans), 4),
                                 tps_p50=round(percentile(tps, 0.5), 1) if tps else None))
         return sorted(out, key=lambda s: -s.count)
 
@@ -507,11 +513,12 @@ def build_router() -> APIRouter:
         for t in traces:
             node_of = {s.span_id: _node(s, a.internal) for s in t.spans}
             seen, errs = set(), set()
+            cancelled = is_cancelled(t)
             for s in t.spans:
                 n, k = node_of[s.span_id]
                 kinds[n] = k
                 seen.add(n)
-                if s.error:
+                if s.error and not cancelled:
                     errs.add(n)
                 parent = node_of.get(s.parent_id or "")
                 if parent is None or parent[0] != n:
@@ -522,7 +529,7 @@ def build_router() -> APIRouter:
                                 p90_ms=round(percentile(dur[n], 0.9), 1),
                                 error_rate=round(errored[n] / touched[n], 4)) for n in touched if dur[n]]
         n_req = len(traces)
-        n_err = sum(any(s.error for s in t.spans) for t in traces)
+        n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
         totals = [t.total_ms for t in traces]
         prev = await a.store.search(start_us=start - (end - start), end_us=start, limit=1000)
         prev_totals = [t.total_ms for t in prev]

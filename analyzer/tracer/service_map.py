@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from tracer.model import Span, Trace
 from tracer.rules import Cause
 from tracer.security import provider
-from tracer.spans import is_es, is_llm
+from tracer.spans import is_cancelled, is_es, is_llm
 
 
 class ServiceNode(BaseModel):
@@ -55,13 +55,14 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
         cause_spans = {c.span_id for c in causes.get(t.trace_id, [])}
         node_of = {s.span_id: _node(s, internal_providers) for s in t.spans}
         seen, caused, errored = set(), set(), set()
+        cancelled = is_cancelled(t)  # 사용자가 중단한 요청은 오류율에서 뺀다
         for s in t.spans:
             name, kind = node_of[s.span_id]
             kinds[name] = kind
             seen.add(name)
             if s.span_id in cause_spans:
                 caused.add(name)
-            if s.error:
+            if s.error and not cancelled:
                 errored.add(name)
             parent = node_of.get(s.parent_id or "")
             if parent is None or parent[0] != name:  # 이 노드로 들어오는 첫 span
