@@ -32,7 +32,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, is_asgi_internal, is_cancelled, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -123,6 +123,7 @@ class SpanView(Span):
     tokens_in: int | None
     tokens_out: int | None
     tokens_per_sec: float | None
+    skill: str | None  # 이 구간이 쓴 스킬(app.skill.name)
 
 
 class TraceDetail(BaseModel):
@@ -136,6 +137,7 @@ class TraceDetail(BaseModel):
     in_progress: bool
     incomplete: bool
     prechecks: list[Precheck]
+    skills_used: list[str]  # agent.run 의 app.skills.used, 없으면 구간들의 app.skill.name
     baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
@@ -322,6 +324,15 @@ class Analyzer:
         return out
 
 
+def skills_used(t: Trace) -> list[str]:
+    for run in t.by_name("agent.run"):
+        used = run.attrs.get("app.skills.used")
+        if isinstance(used, list) and used:
+            return list(dict.fromkeys(str(x) for x in used))
+    return list(dict.fromkeys(name for s in sorted(t.spans, key=lambda s: s.start_us)
+                              if (name := text(s, "app.skill.name"))))
+
+
 def provisional(t: Trace, causes: list[Cause]) -> list[Cause]:
     """진행 중 요청의 원인은 끝나면 바뀔 수 있다고 표시한다."""
     return [c.model_copy(update={"provisional": True}) for c in causes] if t.in_progress else causes
@@ -423,11 +434,12 @@ def build_router() -> APIRouter:
                 tokens_in=int(v) if (v := num(s, "gen_ai.usage.input_tokens")) is not None else None,
                 tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,
                 tokens_per_sec=round(v, 1) if is_llm(s) and (v := gen_tps(s)) is not None else None,
+                skill=text(s, "app.skill.name"),
             ))
         if t.in_progress and response is not None:
             response.headers["Cache-Control"] = "no-store"
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
-                           in_progress=t.in_progress, incomplete=t.incomplete,
+                           in_progress=t.in_progress, incomplete=t.incomplete, skills_used=skills_used(t),
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
