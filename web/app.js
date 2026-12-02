@@ -602,8 +602,6 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     return r;
   };
   spans.forEach(count);
-  // 처음 열 때만: 자손이 15개를 넘고 오류·원인이 없는 하위 구간은 접어 둔다
-  if (!TV.collapsed) TV.collapsed = new Set(spans.filter(s => sub.get(s.span_id).n > 15 && !sub.get(s.span_id).hot).map(s => s.span_id));
   // 자기 시간 = 구간 시간에서 자손 구간이 덮는 시간을 뺀 것. 부모는 자식 시간을 품으므로 "가장 오래 걸린 구간"은 이 값으로 고른다.
   // 직계 자식만 보지 않는다: 스트리밍 요청은 자식(클라이언트 호출)이 먼저 끝나고 손자(서버 처리)가 길게 이어진다
   const desc = s => (kids.get(s.span_id) || []).flatMap(c => [c, ...desc(c)]);
@@ -681,6 +679,22 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
   let sel = TV.sel && spans.some(s => s.span_id === TV.sel) ? TV.sel
     : czGroups.length && byId.has(czGroups[0][0].span_id) ? czGroups[0][0].span_id : root.span_id;
   TV.sel = sel;
+  // 접기 기본값: 요청의 큰 흐름(루트 → … → agent.run)만 펼쳐 agent.run 바로 아래(모델·도구 호출)까지 보이고,
+  // 그보다 깊은 가지는 접는다. agent.run 이 없으면 서버 구간까지 가는 길을 흐름으로 본다.
+  // 오류 구간과 처음 고른 구간(첫 원인 카드 또는 ?span=)까지 가는 길은 펼친다.
+  // 처음 보는 가지에만 적용하므로, 진행 중 요청을 다시 그려도 사용자가 바꾼 펼침 상태는 그대로다
+  TV.collapsed = TV.collapsed || new Set();
+  TV.decided = TV.decided || new Set();
+  const runs = spans.filter(s => s.name.startsWith('agent.run'));
+  const flow = new Set();
+  (runs.length ? runs : spans.filter(s => s.kind === 'server').concat(root)).forEach(s => {
+    for (let p = s; p && !flow.has(p.span_id); p = byId.get(p.parent_id)) flow.add(p.span_id);
+  });
+  const fresh = new Set(spans.filter(s => sub.get(s.span_id).n && !TV.decided.has(s.span_id)).map(s => s.span_id));
+  fresh.forEach(sid => { TV.decided.add(sid); if (!flow.has(sid)) TV.collapsed.add(sid); });
+  spans.filter(s => s.error || s.span_id === sel).forEach(s => {
+    for (let p = byId.get(s.parent_id); p; p = byId.get(p.parent_id)) if (fresh.has(p.span_id)) TV.collapsed.delete(p.span_id);
+  });
   // 다시 그릴 때 로그 칸은 받아 둔 내용 그대로 옮겨 붙인다(다시 조회하지 않음)
   if (oldLogs) $('p-logs').replaceWith(oldLogs);
   // 접힌 구간의 하위는 그리지 않는다(rows 는 깊이 우선 순서)
