@@ -1,0 +1,112 @@
+{
+ "collected_at": "2026-12-02T09:00:00+09:00",
+ "sources": [
+  {
+   "name": "skills.sh",
+   "url": "https://skills.sh"
+  },
+  {
+   "name": "GitHub",
+   "url": "https://github.com"
+  },
+  {
+   "name": "플러그인 마켓 A",
+   "url": "https://example.com/market"
+  }
+ ],
+ "categories": [
+  {
+   "id": "docs",
+   "name_ko": "문서 작성",
+   "description_ko": "보고서·발표 자료·문서 파일"
+  },
+  {
+   "id": "dev",
+   "name_ko": "개발",
+   "description_ko": "코드 작성·검토·시험"
+  },
+  {
+   "id": "data",
+   "name_ko": "데이터 분석",
+   "description_ko": "표·차트·통계"
+  }
+ ],
+ "items": [
+  {
+   "name": "pptx-generator",
+   "kind": "skill",
+   "source_url": "https://skills.sh/example-org/pptx-generator",
+   "repo_url": "https://github.com/example-org/pptx-generator",
+   "publisher": "example-org",
+   "official": true,
+   "installs": 48210,
+   "installs_source": "skills.sh",
+   "stars": 2140,
+   "categories": [
+    "docs"
+   ],
+   "summary_ko": "발표 자료(pptx)를 만들고 고친다."
+  },
+  {
+   "name": "docx-writer",
+   "kind": "skill",
+   "source_url": "https://skills.sh/example-org/docx-writer",
+   "repo_url": "https://github.com/example-org/docx-writer",
+   "publisher": "example-org",
+   "official": true,
+   "installs": 39100,
+   "installs_source": "skills.sh",
+   "stars": 1810,
+   "categories": [
+    "docs"
+   ],
+   "summary_ko": "워드 문서를 만들고 변경 추적까지 다룬다."
+  },
+  {
+   "name": "code-review-kit",
+   "kind": "plugin",
+   "source_url": "https://example.com/market/code-review-kit",
+   "repo_url": "https://github.com/dev-tools/code-review-kit",
+   "publisher": "dev-tools",
+   "official": false,
+   "installs": 22050,
+   "installs_source": "플러그인 마켓 A",
+   "stars": 930,
+   "categories": [
+    "dev"
+   ],
+   "summary_ko": "변경 사항을 읽고 버그·보안 문제를 짚는다."
+  },
+  {
+   "name": "xlsx-analyst",
+   "kind": "skill",
+   "source_url": "https://skills.sh/data-lab/xlsx-analyst",
+   "repo_url": "https://github.com/data-lab/xlsx-analyst",
+   "publisher": "data-lab",
+   "official": false,
+   "installs": 15400,
+   "installs_source": "skills.sh",
+   "stars": 410,
+   "categories": [
+    "data",
+    "docs"
+   ],
+   "summary_ko": "엑셀 표를 읽고 요약·차트를 만든다."
+  },
+  {
+   "name": "<b>bad-name</b>",
+   "kind": "skill",
+   "source_url": "javascript:alert(1)",
+   "repo_url": "https://github.com/someone/bad-name",
+   "publisher": "<i>someone</i>",
+   "official": false,
+   "installs": 120,
+   "installs_source": "GitHub",
+   "stars": 3,
+   "categories": [
+    "dev"
+   ],
+   "summary_ko": "이스케이프·링크 막기 확인용 <img src=x onerror=alert(1)>"
+  }
+ ]
+}

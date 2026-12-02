@@ -118,7 +118,7 @@ function saveBaseline() {
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
 function withBaseline(path) {
-  if (!blReady()) return path;
+  if (!blReady() || path.startsWith('/api/skills')) return path; // 스킬 점검은 추적 데이터와 별개
   const [p, q] = path.split('?');
   const sp = new URLSearchParams(q || '');
   Object.entries(blParams()).forEach(([k, v]) => sp.set(k, v));
@@ -213,11 +213,13 @@ const FIX_FILES = [
   [/^\/api\/metrics\/llm$/, () => 'metrics-llm.json'],
   [/^\/api\/overview$/, () => 'overview.json'],
   [/^\/api\/threads$/, () => 'threads.json'],
+  [/^\/api\/skills\/check$/, () => 'skills-check.json'],
+  [/^\/api\/skills\/recommend$/, () => 'skills-recommend.json'],
   [/^\/api\/threads\/([^/]+)$/, m => `thread-${decodeURIComponent(m[1])}.json`],
 ];
 const FIX_EMPTY = {
   'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
-  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
+  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'skills-recommend.json': {categories: [], items: [], sources: []}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
 };
 async function fixture(path, body) {
   await sleep(120);
@@ -252,6 +254,10 @@ async function fixture(path, body) {
       && (!needle || [t.trace_id, t.root_name, t.service].some(v => String(v).toLowerCase().includes(needle))));
     // 고정 데이터의 시각은 과거라 from/to 는 적용하지 않는다
     if (f.get('sort') === 'tokens') data = [...data].sort((a, b) => (b.tokens_in + b.tokens_out) - (a.tokens_in + a.tokens_out));
+  }
+  if (file === 'skills-recommend.json') {
+    const f = new URLSearchParams(q || ''), cat = f.get('category'), needle = (f.get('q') || '').toLowerCase();
+    data = {...data, items: data.items.filter(x => (!cat || asList(x.categories).includes(cat)) && (!needle || [x.name, x.summary_ko, x.publisher].some(v => String(v || '').toLowerCase().includes(needle))))};
   }
   if (file === 'compare.json' && body && body.trace_ids) {
     const pick = data.filter(r => body.trace_ids.includes(r.trace_id));
@@ -308,6 +314,7 @@ function route() {
   });
   const token = ++gen;
   showActual(null);
+  document.querySelector('.bbar').hidden = r.name === 'skills';
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -1185,6 +1192,127 @@ function tokenBox(t) {
       ${tools.length ? `<div><span class="mute">도구별 (도구 안 LLM)</span>${bar(tools, x => x.tool)}</div>` : ''}
     </div>
     ${t.first_call_input != null ? `<div class="tkf">깔리는 입력: 첫 호출 입력 <b>${esc(fmtInt(t.first_call_input))}</b>${u && u.median != null ? ` · 평소 중앙값 ${esc(fmtInt(u.median))}(표본 ${esc(fmtInt(u.samples))}건)` : ''}<span class="mute"> · 질문과 무관하게 들어가는 프롬프트·도구 설명의 크기를 짐작하는 값</span></div>` : ''}`;
+}
+
+/* ---------- 스킬 점검 ---------- */
+// 직원이 쓰는 스킬·플러그인의 위험 요소를 보여 주고(고치는 건 사용자), 업무별·인기 스킬을 추천한다. 요청 추적 데이터와 별개
+const SEV_KO = {high: '높음', mid: '중간', low: '낮음'};
+const safeUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : null);
+const extLink = (u, text) => { const h = safeUrl(u); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text); };
+const SK = {result: null, category: '', q: '', url: ''};
+async function skillsCheck(payload) {
+  if (FIX) return fixture('/api/skills/check', {});
+  let res;
+  try {
+    res = payload instanceof FormData
+      ? await fetch('/api/skills/check', {method: 'POST', body: payload})
+      : await fetch('/api/skills/check', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(payload)});
+  } catch (e) { throw new ApiError('offline', '분석 서버에 연결할 수 없습니다'); }
+  if (!res.ok) {
+    // 분석 API 의 한국어 오류 문구를 그대로 보인다
+    let msg = `HTTP ${res.status}`;
+    try { const j = await res.json(); const dt = j.detail ?? j.message ?? j.error; msg = typeof dt === 'string' ? dt : dt && (dt.message || dt.msg) || JSON.stringify(dt ?? j); } catch (e) { /* 본문 없음 */ }
+    throw new ApiError('http', msg);
+  }
+  return res.json();
+}
+ROUTES.skills = async (r, token) => {
+  crumb(['스킬 점검']);
+  view.innerHTML = `<div class="pad skl2">
+    <section class="skc">
+      <div class="vlh"><b>스킬·플러그인 점검</b><span class="mute">위험 요소만 보여 준다 · 고치는 것은 사용하는 사람이 한다</span></div>
+      <form class="skform" id="skUrlForm"><input id="skUrl" type="url" placeholder="https://github.com/소유자/저장소" aria-label="GitHub 주소" value="${esc(SK.url)}"><button class="btn pri" type="submit">점검</button></form>
+      <form class="skform" id="skZipForm"><label class="mute" for="skZip">또는 zip 파일</label><input id="skZip" type="file" accept=".zip,application/zip"><button class="btn" type="submit">올려서 점검</button></form>
+      <div id="skResult">${SK.result ? '' : '<div class="note">GitHub 주소를 넣거나 zip 을 올리면 파일을 읽어 위험 요소를 찾는다. 실행하지는 않는다.</div>'}</div>
+    </section>
+    <aside class="skr">
+      <div class="vlh"><b>업무별 추천</b><span class="mute">설치 수 순</span></div>
+      <div class="chips" id="skCats"></div>
+      <form class="skform" id="skSearch"><input id="skQ" type="search" placeholder="이름·설명 검색" aria-label="추천 검색" value="${esc(SK.q)}"><button class="btn" type="submit">찾기</button></form>
+      <div id="skList">${loadingHtml()}</div>
+    </aside></div>`;
+  if (SK.result) renderSkillResult(SK.result);
+  $('skUrlForm').onsubmit = e => { e.preventDefault(); const u = $('skUrl').value.trim(); if (u) runCheck({url: u}, u); };
+  $('skZipForm').onsubmit = e => {
+    e.preventDefault();
+    const f = $('skZip').files[0];
+    if (!f) { $('skResult').innerHTML = '<div class="note">올릴 zip 파일을 고른다.</div>'; return; }
+    const fd = new FormData(); fd.append('file', f); runCheck(fd, f.name);
+  };
+  $('skSearch').onsubmit = e => { e.preventDefault(); SK.q = $('skQ').value.trim(); loadRecommend(token); };
+  $('skCats').onclick = e => { const b = e.target.closest('button[data-cat]'); if (b) { SK.category = b.dataset.cat; loadRecommend(token); } };
+  $('skList').onclick = e => {
+    const b = e.target.closest('[data-check]');
+    if (!b) return;
+    SK.url = b.dataset.check; $('skUrl').value = SK.url;
+    window.scrollTo({top: 0, behavior: 'smooth'});
+    runCheck({url: SK.url}, SK.url);
+  };
+  loadRecommend(token);
+};
+let checkSeq = 0;
+async function runCheck(payload, label) {
+  const my = ++checkSeq;
+  if (!(payload instanceof FormData)) SK.url = payload.url;
+  $('skResult').innerHTML = loadingHtml(`점검 중 · ${label}`);
+  try {
+    const d = await skillsCheck(payload);
+    if (my !== checkSeq || !$('skResult')) return;
+    SK.result = d; renderSkillResult(d);
+  } catch (e) {
+    if (my !== checkSeq || !$('skResult')) return;
+    SK.result = null;
+    $('skResult').innerHTML = errorHtml(e).replace(/<button class="btn" data-act="retry">다시 시도<\/button>/, '');
+  }
+}
+function skillSummaryText(d) {
+  const f = asList(d.findings), a = asList(d.auto_exec), sm = d.summary || {};
+  return [`스킬 점검: ${d.source || ''}`, `읽은 파일 ${d.files_scanned ?? '-'}개 · 높음 ${sm.high || 0} · 중간 ${sm.mid || 0} · 낮음 ${sm.low || 0}`,
+    ...(a.length ? ['', '확인 없이 실행되는 것:', ...a.map(x => `- ${typeof x === 'string' ? x : `${x.title_ko || x.kind || ''} (${x.file || ''}${x.line ? `:${x.line}` : ''})${x.value ? ` ${x.value}` : ''}`}`)] : []),
+    ...(f.length ? ['', '위험 목록:', ...f.map(x => `- [${SEV_KO[x.severity] || x.severity}] ${x.file}${x.line ? `:${x.line}` : ''} ${x.title_ko}`)] : []),
+    ...(asList(d.notes).length ? ['', '검사 한계:', ...asList(d.notes).map(n => `- ${n}`)] : [])].join('\n');
+}
+function renderSkillResult(d) {
+  const sm = d.summary || {}, finds = asList(d.findings), auto = asList(d.auto_exec), notes = asList(d.notes);
+  const rank = x => SEV[x.severity] ?? 3;
+  const byFile = new Map();
+  finds.forEach(f => { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); });
+  const files = [...byFile.entries()].map(([f, xs]) => [f, xs.sort((a, b) => rank(a) - rank(b) || (a.line || 0) - (b.line || 0))])
+    .sort((a, b) => rank(a[1][0]) - rank(b[1][0]) || b[1].length - a[1].length);
+  COPY.length = 0;
+  const ci = COPY.push(skillSummaryText(d)) - 1;
+  $('skResult').innerHTML = `
+    <div class="sksum"><div><span class="mute">점검 대상</span> <b class="mono">${esc(d.source || '')}</b> <span class="mute">· 읽은 파일 ${esc(fmtInt(d.files_scanned))}개</span></div>
+      <button class="btn" data-copy="${ci}">결과 요약 복사</button></div>
+    <div class="skcnt">${['high', 'mid', 'low'].map(k => `<div class="sv ${k}"><b>${esc(fmtInt(sm[k] || 0))}</b><span>위험 ${SEV_KO[k]}</span></div>`).join('')}</div>
+    ${auto.length ? `<div class="skauto"><b>확인 없이 실행되는 것 ${auto.length}개</b><p class="mute">설치하면 사람이 승인하지 않아도 실행된다. 먼저 살펴본다.</p>
+      ${auto.map(x => typeof x === 'string' ? `<div class="ska"><pre>${esc(x)}</pre></div>` : `<div class="ska"><div><span class="chip">${esc(x.kind || '')}</span> ${esc(x.title_ko || '')} <span class="mute mono">${esc(x.file || '')}${x.line ? `:${esc(x.line)}` : ''}</span></div>${x.value ? `<pre>${esc(x.value)}</pre>` : ''}</div>`).join('')}</div>` : '<div class="note">확인 없이 실행되는 설정(allowed-tools·훅)은 찾지 못했다.</div>'}
+    ${files.length ? files.map(([f, xs]) => `<div class="skfile"><div class="skfh"><b class="mono">${esc(f)}</b><span class="mute">${xs.length}건</span></div>
+      ${xs.map(x => `<div class="skf ${esc(x.severity)}"><div class="skft"><span class="svb ${esc(x.severity)}">${esc(SEV_KO[x.severity] || x.severity)}</span>${x.line ? `<span class="mono mute">${esc(x.line)}번째 줄</span>` : ''}<b>${esc(x.title_ko)}</b>${x.kind ? `<span class="chip">${esc(x.kind)}</span>` : ''}</div>
+        ${x.why_ko ? `<p>${esc(x.why_ko)}</p>` : ''}${x.snippet ? `<pre>${esc(x.snippet)}</pre>` : ''}</div>`).join('')}</div>`).join('') : '<div class="note">찾은 위험 요소가 없다.</div>'}
+    ${notes.length ? `<div class="sknotes"><b>검사 한계</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`;
+}
+async function loadRecommend(token) {
+  const p = new URLSearchParams();
+  if (SK.category) p.set('category', SK.category);
+  if (SK.q) p.set('q', SK.q);
+  $('skList').innerHTML = loadingHtml();
+  let d;
+  try { d = await api(`/api/skills/recommend?${p}`); } catch (e) { if (token === gen && $('skList')) $('skList').innerHTML = errorHtml(e); return; }
+  if (token !== gen || !$('skList')) return;
+  const cats = asList(d.categories);
+  $('skCats').innerHTML = `<button data-cat="" aria-pressed="${!SK.category}">전체</button>${cats.map(c => `<button data-cat="${esc(c.id)}" aria-pressed="${SK.category === c.id}" title="${esc(c.description_ko || '')}">${esc(c.name_ko)}</button>`).join('')}`;
+  const items = asList(d.items).slice().sort((a, b) => (b.installs || 0) - (a.installs || 0));
+  const src = asList(d.sources).map(x => (typeof x === 'string' ? x : x.name)).filter(Boolean);
+  const day = d.collected_at ? String(d.collected_at).slice(0, 10) : '';
+  const catName = id => (cats.find(c => c.id === id) || {}).name_ko || id;
+  $('skList').innerHTML = (items.length ? items.map(x => `<div class="ski">
+      <div class="skih">${extLink(x.source_url, x.name)}${x.kind ? `<span class="chip">${esc(x.kind === 'plugin' ? '플러그인' : x.kind === 'skill' ? '스킬' : x.kind)}</span>` : ''}${x.official ? '<span class="tag in">공식</span>' : ''}</div>
+      <p>${esc(x.summary_ko || '')}</p>
+      <div class="skim mute">설치 ${esc(fmtInt(x.installs))}${x.installs_source ? ` (${esc(x.installs_source)})` : ''}${x.stars != null ? ` · ★ ${esc(fmtInt(x.stars))}` : ''}${x.publisher ? ` · ${esc(x.publisher)}` : ''}${asList(x.categories).length ? ` · ${esc(asList(x.categories).map(catName).join(', '))}` : ''}</div>
+      <div class="skia">${safeUrl(x.repo_url) ? `${extLink(x.repo_url, '저장소')}<button class="btn" data-check="${esc(x.repo_url)}">이 스킬 점검</button>` : ''}</div></div>`).join('')
+    : '<div class="note">조건에 맞는 추천이 없다.</div>')
+    + (src.length ? `<p class="mute skfoot">자료: ${esc(src[0])}${src.length > 1 ? ` 외 ${src.length - 1}곳` : ''}${day ? `, ${esc(day)} 기준` : ''} — 설치 수는 여러 에이전트 도구 합계</p>` : '');
 }
 
 /* ---------- 현황 ---------- */
