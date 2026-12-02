@@ -15,6 +15,7 @@ import asyncio
 import contextvars
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -50,11 +51,19 @@ class _Run:
 
 class SpanBuilder:
     def __init__(self, tracer: trace.Tracer | None = None, root_name: str = "agent.run",
-                 attributes: dict[str, Any] | None = None, provider_override: str | None = None):
+                 attributes: dict[str, Any] | None = None, provider_override: str | None = None,
+                 skill_resolver: Callable[[str, Any], str | None] | None = None):
         """provider_override: LangChain 이 알려 주는 제공자 대신 쓸 값. OpenAI 호환 클라이언트로
-        사내 모델 서버를 부르면 제공자가 openai 로 잡히므로 호출하는 쪽이 바로잡는다."""
+        사내 모델 서버를 부르면 제공자가 openai 로 잡히므로 호출하는 쪽이 바로잡는다.
+
+        skill_resolver(도구 이름, 도구 인자) -> 스킬 이름 | None: 도구 호출이 어떤 스킬을 실제로 쓴
+        것인지 알려 준다. 값이 나오면 그 도구 span·속한 subagent span 에 app.skill.name, agent.run 에
+        지금까지 쓴 스킬 목록 app.skills.used 를 남긴다. 판정 규칙(경로 등)은 호출하는 쪽이 정한다.
+        """
         self._tracer = tracer or get_tracer()
         self._provider_override = provider_override
+        self._skill_resolver = skill_resolver
+        self._skills_used: list[str] = []
         self._root_name = root_name
         self._root_attrs = dict(attributes or {})
         self._outer = otel_context.get_current()
@@ -247,8 +256,28 @@ class SpanBuilder:
             "app.agent.name": self._agent_of(event),
             "app.tool.args_chars": char_len(args),
         }
-        self._start(event, f"execute_tool {name}", "tool", SpanKind.INTERNAL, attrs, attrs["app.agent.name"])
+        run = self._start(event, f"execute_tool {name}", "tool", SpanKind.INTERNAL, attrs, attrs["app.agent.name"])
         self._tool_ids.add(str(event["run_id"]))
+        self._record_skill(event, run, name, args)
+
+    def _record_skill(self, event: dict, run: _Run, tool: str, args: Any) -> None:
+        if self._skill_resolver is None:
+            return
+        try:
+            skill = self._skill_resolver(tool, args)
+        except Exception:
+            logger.warning("[reqtrace] skill_resolver 실패 (%s)", tool, exc_info=True)
+            return
+        if not skill:
+            return
+        run.span.set_attribute("app.skill.name", skill)
+        subagent = next((r for pid in reversed(event.get("parent_ids") or [])
+                         if (r := self._runs.get(str(pid))) is not None and r.kind == "subagent"), None)
+        if subagent is not None:
+            subagent.span.set_attribute("app.skill.name", skill)
+        if skill not in self._skills_used:
+            self._skills_used.append(skill)
+            self._ensure_root().set_attribute("app.skills.used", list(self._skills_used))
 
     def _on_tool_end(self, event: dict) -> None:
         run = self._pop(event)
