@@ -39,12 +39,19 @@ def is_parse(s: Span) -> bool:
     return s.name.startswith("parse ")
 
 
+def _db_system(s: Span) -> str | None:
+    """DB 종류. OTel 규약이 db.system 에서 db.system.name 으로 바뀌어 둘 다 본다."""
+    v = s.attrs.get("db.system.name", s.attrs.get("db.system"))
+    return str(v).lower() if v is not None else None
+
+
 def is_es(s: Span) -> bool:
-    return s.name.startswith("es.")
+    """AI 서버가 직접 감싼 es.* 구간, 또는 Java agent 의 Elasticsearch 클라이언트 구간."""
+    return s.name.startswith("es.") or _db_system(s) == "elasticsearch"
 
 
 def is_db(s: Span) -> bool:
-    return "db.system" in s.attrs and not is_es(s)
+    return _db_system(s) is not None and not is_es(s)
 
 
 def is_http_client(s: Span) -> bool:
