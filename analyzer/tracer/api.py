@@ -1,0 +1,411 @@
+"""분석 API. 저장소는 TraceStore 로만 보고, Jaeger 가 꺼져 있어도 500 대신 빈 결과를 준다.
+
+시각 파라미터 from/to 는 epoch 마이크로초다(응답의 *_us 와 같은 단위).
+Jaeger 상태는 응답 헤더 X-Jaeger-Status(ok|down)와 /healthz 로 알린다.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections import Counter, defaultdict
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel
+
+from tracer.baseline import Baseline, load_config
+from tracer.compare import CompareRow, compare
+from tracer.errors import ErrorGroup, group_errors
+from tracer.metrics import MetricsCollector, estimate_from_traces
+from tracer.model import Event, MetricPoint, Span, Trace
+from tracer.rules import Cause, run_rules
+from tracer.security import SecuritySummary, internal_providers_from_env, summarize
+from tracer.service_map import ServiceMap, _node, build_service_map
+from tracer.spans import gen_tps, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.store import TraceStore
+
+HOUR_US = 3600 * 1_000_000
+BASELINE_TTL_S = 30
+
+
+class TraceSummary(BaseModel):
+    trace_id: str
+    started_us: int
+    root_name: str
+    service: str
+    total_ms: float
+    tokens_in: int
+    tokens_out: int
+    error: bool
+    causes: list[str]
+    model: str | None
+    services: list[str]
+    span_count: int
+
+
+class SpanView(Span):
+    depth: int
+    offset_ms: float
+    kind_group: str  # http | llm | tool | es | parse | hold | agent | db | other
+    layer: str | None
+    ttft_ms: float | None
+    tokens_in: int | None
+    tokens_out: int | None
+    tokens_per_sec: float | None
+
+
+class TraceDetail(BaseModel):
+    trace_id: str
+    started_us: int
+    total_ms: float
+    root_name: str
+    services: list[str]
+    usual_total_ms: float | None  # 같은 루트 이름 요청의 최근 중앙값
+    spans: list[SpanView]
+    causes: list[Cause]
+    metrics: list[MetricPoint]
+    metrics_source: str
+
+
+class SpanStat(BaseModel):
+    name: str
+    service: str
+    model: str | None
+    count: int
+    p50_ms: float
+    p90_ms: float
+    error_ratio: float
+    tps_p50: float | None
+
+
+class ServiceStat(BaseModel):
+    name: str
+    kind: str
+    requests: int
+    p50_ms: float
+    p90_ms: float
+    error_rate: float
+
+
+class Overview(BaseModel):
+    requests: int
+    p50_ms: float | None  # 요청 전체 시간
+    p90_ms: float | None
+    p90_prev_ms: float | None  # 바로 앞 같은 길이 기간의 p90
+    error_requests: int
+    error_ratio: float
+    cause_ratio: float
+    rule_counts: dict[str, int]
+    services: list[ServiceStat]
+    error_groups: int
+    jaeger: bool
+    metrics_source: str
+
+
+class CompareRequest(BaseModel):
+    trace_ids: list[str]
+
+
+def kind_group(s: Span) -> str:
+    if is_llm(s):
+        return "llm"
+    if is_tool(s) or s.name.startswith("subagent "):
+        return "tool"
+    if is_es(s):
+        return "es"
+    if is_parse(s):
+        return "parse"
+    if s.name == "stream.hold":
+        return "hold"
+    if s.name.startswith("agent."):
+        return "agent"
+    if "db.system" in s.attrs:
+        return "db"
+    if s.kind in ("server", "client") or s.name == "file.download":
+        return "http"
+    return "other"
+
+
+def tree_order(t: Trace) -> list[tuple[Span, int]]:
+    """타임라인용: 루트부터 깊이 우선, 형제는 시작 시각 순. 부모가 trace 밖이면 루트로 본다."""
+    ids = {s.span_id for s in t.spans}
+    kids: dict[str | None, list[Span]] = defaultdict(list)
+    for s in t.spans:
+        kids[s.parent_id if s.parent_id in ids else None].append(s)
+    out: list[tuple[Span, int]] = []
+    seen: set[str] = set()
+    stack = [(s, 0) for s in sorted(kids[None], key=lambda s: s.start_us, reverse=True)]
+    while stack:
+        s, d = stack.pop()
+        if s.span_id in seen:
+            continue
+        seen.add(s.span_id)
+        out.append((s, d))
+        stack.extend((c, d + 1) for c in sorted(kids[s.span_id], key=lambda c: c.start_us, reverse=True))
+    out.extend((s, 0) for s in t.spans if s.span_id not in seen)  # 순환 참조로 못 닿은 것
+    return out
+
+
+def _services(t: Trace) -> list[str]:
+    return list(dict.fromkeys(s.service for s in sorted(t.spans, key=lambda s: s.start_us)))
+
+
+def _tokens(t: Trace, key: str) -> int:
+    return int(sum(num(s, key) or 0 for s in t.spans if is_llm(s)))
+
+
+class Analyzer:
+    def __init__(self, store: TraceStore, collector: MetricsCollector | None = None) -> None:
+        self.store = store
+        self.collector = collector
+        self.internal = internal_providers_from_env()
+        self.config = load_config()
+        self._baseline: tuple[float, Baseline] | None = None
+
+    @property
+    def jaeger_ok(self) -> bool:
+        return getattr(self.store, "last_ok", True) is not False
+
+    @property
+    def jaeger(self) -> str:
+        return "ok" if self.jaeger_ok else "down"
+
+    @property
+    def metrics_source(self) -> str:
+        return "vllm" if self.collector else "trace_estimate"
+
+    async def baseline(self) -> Baseline:
+        now = time.monotonic()
+        if self._baseline and now - self._baseline[0] < BASELINE_TTL_S:
+            return self._baseline[1]
+        cfg = self.config["baseline"]
+        end = int(time.time() * 1e6)
+        traces = await self.store.search(start_us=end - cfg["lookback_hours"] * HOUR_US, end_us=end,
+                                         limit=cfg["max_traces"])
+        b = Baseline.from_traces(traces, self.config)
+        self._baseline = (now, b)
+        return b
+
+    def metrics_for(self, traces: list[Trace], start_us: int, end_us: int) -> list[MetricPoint]:
+        if self.collector:
+            return self.collector.query(start_us, end_us)
+        step = max((end_us - start_us) // 120, 1_000_000)
+        return estimate_from_traces(traces, start_us, end_us, step, self.internal)
+
+    async def causes_for(self, traces: list[Trace]) -> dict[str, list[Cause]]:
+        b = await self.baseline()
+        out = {}
+        for t in traces:
+            pts = self.metrics_for(traces, t.start_us, t.end_us)
+            out[t.trace_id] = run_rules(t, b, pts)
+        return out
+
+
+def window(from_: int | None, to: int | None, default_us: int) -> tuple[int, int]:
+    end = to or int(time.time() * 1e6) + 60_000_000
+    return (from_ or end - default_us), end
+
+
+FromQ = Annotated[int | None, Query(alias="from", description="epoch 마이크로초")]
+ToQ = Annotated[int | None, Query(description="epoch 마이크로초")]
+
+
+def build_router() -> APIRouter:
+    r = APIRouter()
+
+    def an(request: Request) -> Analyzer:
+        return request.app.state.analyzer
+
+    @r.get("/healthz")
+    async def healthz(request: Request) -> dict[str, Any]:
+        a = an(request)
+        await a.store.services()  # Jaeger 가 닿는지 한 번 확인
+        return {"status": "ok", "jaeger": a.jaeger_ok, "metrics_source": a.metrics_source}
+
+    @r.get("/api/traces", response_model=list[TraceSummary])
+    async def list_traces(request: Request, response: Response, service: str | None = None,
+                          from_: FromQ = None, to: ToQ = None, min_ms: float | None = None,
+                          error: bool = False, q: str | None = None,
+                          limit: Annotated[int, Query(ge=1, le=500)] = 100) -> list[TraceSummary]:
+        a = an(request)
+        start, end = window(from_, to, HOUR_US)
+        traces = await a.store.search(service=service, start_us=start, end_us=end,
+                                      min_duration_us=int(min_ms * 1000) if min_ms else None,
+                                      error_only=error, limit=limit)
+        if q:
+            ids = ("app.chatroom.id", "app.request.id")
+            traces = [t for t in traces if t.trace_id.startswith(q)
+                      or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
+        causes = await a.causes_for(traces)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        rows = []
+        for t in traces:
+            root = t.root()
+            main_llm = next((s for s in t.spans if is_llm(s) and layer(t, s) == "main"), None)
+            rows.append(TraceSummary(
+                trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
+                service=root.service if root else "", total_ms=t.total_ms,
+                tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
+                error=any(s.error for s in t.spans),
+                causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
+                model=model_of(main_llm) if main_llm else None, services=_services(t), span_count=len(t.spans),
+            ))
+        return rows
+
+    async def _get(a: Analyzer, trace_id: str) -> Trace:
+        t = await a.store.get(trace_id)
+        if t is None:
+            status = "jaeger_down" if a.jaeger == "down" else "not_found"
+            raise HTTPException(404, {"status": status, "message": "아직 수집 중이거나 없는 trace"})
+        return t
+
+    @r.get("/api/traces/{trace_id}", response_model=TraceDetail)
+    async def get_trace(request: Request, trace_id: str) -> TraceDetail:
+        a = an(request)
+        t = await _get(a, trace_id)
+        pad = 30_000_000
+        if a.collector:
+            pts = a.collector.query(t.start_us - pad, t.end_us + pad)
+        else:
+            nearby = await a.store.search(start_us=t.start_us - pad, end_us=t.end_us + pad, limit=200)
+            nearby = [x for x in nearby if x.trace_id != t.trace_id] + [t]
+            pts = a.metrics_for(nearby, t.start_us - pad, t.end_us + pad)
+        b = await a.baseline()
+        causes = run_rules(t, b, pts)
+        root = t.root()
+        usual = b.value(f"duration:{root.service}:{root.name}")[0] if root else None
+        views = []
+        for s, depth in tree_order(t):
+            views.append(SpanView(
+                **s.model_dump(), depth=depth, offset_ms=(s.start_us - t.start_us) / 1000, kind_group=kind_group(s),
+                layer=layer(t, s) if is_llm(s) else None, ttft_ms=ttft_ms(s) if is_llm(s) else None,
+                tokens_in=int(v) if (v := num(s, "gen_ai.usage.input_tokens")) is not None else None,
+                tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,
+                tokens_per_sec=round(v, 1) if is_llm(s) and (v := gen_tps(s)) is not None else None,
+            ))
+        return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
+                           root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
+                           spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source)
+
+    @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
+    async def get_causes(request: Request, trace_id: str) -> list[Cause]:
+        return (await get_trace(request, trace_id)).causes
+
+    @r.get("/api/errors", response_model=list[ErrorGroup])
+    async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                     swallowed: bool | None = None, service: str | None = None) -> list[ErrorGroup]:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        traces = await a.store.search(service=service, start_us=start, end_us=end, limit=500)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        groups = group_errors(traces, await a.causes_for(traces), swallowed, start, end)
+        return [g for g in groups if not service or g.service == service]
+
+    @r.get("/api/security/egress", response_model=SecuritySummary)
+    async def egress(request: Request, response: Response, from_: FromQ = None, to: ToQ = None) -> SecuritySummary:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        return summarize(traces, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
+
+    @r.get("/api/service-map", response_model=ServiceMap)
+    async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None) -> ServiceMap:
+        a = an(request)
+        start, end = window(from_, to, HOUR_US)
+        traces = await a.store.search(start_us=start, end_us=end, limit=500)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        return build_service_map(traces, await a.causes_for(traces), a.internal)
+
+    @r.post("/api/compare", response_model=list[CompareRow])
+    async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
+        a = an(request)
+        traces = [t for tid in dict.fromkeys(body.trace_ids[:50]) if (t := await a.store.get(tid)) is not None]
+        return compare(traces)
+
+    @r.get("/api/stats/spans", response_model=list[SpanStat])
+    async def span_stats(request: Request, name: str | None = None, model: str | None = None,
+                         service: str | None = None, from_: FromQ = None, to: ToQ = None) -> list[SpanStat]:
+        a = an(request)
+        start, end = window(from_, to, a.config["baseline"]["lookback_hours"] * HOUR_US)
+        traces = await a.store.search(service=service, start_us=start, end_us=end,
+                                      limit=a.config["baseline"]["max_traces"])
+        groups: dict[tuple[str, str, str | None], list[Span]] = defaultdict(list)
+        for t in traces:
+            for s in t.spans:
+                m = model_of(s) if is_llm(s) else None
+                if (name and not s.name.startswith(name)) or (model and m != model) or (service and s.service != service):
+                    continue
+                groups[(s.name, s.service, m)].append(s)
+        out = []
+        for (n, svc, m), spans in groups.items():
+            ds = [s.duration_us / 1000 for s in spans]
+            tps = [v for s in spans if (v := gen_tps(s))] if m else []
+            out.append(SpanStat(name=n, service=svc, model=m, count=len(ds), p50_ms=round(percentile(ds, 0.5), 1),
+                                p90_ms=round(percentile(ds, 0.9), 1),
+                                error_ratio=round(sum(s.error for s in spans) / len(spans), 4),
+                                tps_p50=round(percentile(tps, 0.5), 1) if tps else None))
+        return sorted(out, key=lambda s: -s.count)
+
+    @r.get("/api/metrics/llm", response_model=list[MetricPoint])
+    async def llm_metrics(request: Request, from_: FromQ = None, to: ToQ = None) -> list[MetricPoint]:
+        a = an(request)
+        start, end = window(from_, to, HOUR_US)
+        if a.collector:
+            return a.collector.query(start, end)
+        traces = await a.store.search(start_us=start, end_us=end, limit=500)
+        if not traces:
+            return []
+        return a.metrics_for(traces, start, end)
+
+    @r.get("/api/overview", response_model=Overview)
+    async def overview(request: Request, from_: FromQ = None, to: ToQ = None) -> Overview:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        causes = await a.causes_for(traces)
+        rule_counts: Counter[str] = Counter()
+        for cs in causes.values():
+            rule_counts.update({c.rule_id for c in cs})  # 요청당 규칙 1번씩
+        # 서비스·가상 노드(사내 모델·ES 등)별: 그 노드로 들어온 첫 span 의 시간, 요청 단위 오류율
+        dur: dict[str, list[float]] = defaultdict(list)
+        kinds: dict[str, str] = {}
+        touched: Counter[str] = Counter()
+        errored: Counter[str] = Counter()
+        for t in traces:
+            node_of = {s.span_id: _node(s, a.internal) for s in t.spans}
+            seen, errs = set(), set()
+            for s in t.spans:
+                n, k = node_of[s.span_id]
+                kinds[n] = k
+                seen.add(n)
+                if s.error:
+                    errs.add(n)
+                parent = node_of.get(s.parent_id or "")
+                if parent is None or parent[0] != n:
+                    dur[n].append(s.duration_us / 1000)
+            touched.update(seen)
+            errored.update(errs)
+        services = [ServiceStat(name=n, kind=kinds[n], requests=touched[n], p50_ms=round(percentile(dur[n], 0.5), 1),
+                                p90_ms=round(percentile(dur[n], 0.9), 1),
+                                error_rate=round(errored[n] / touched[n], 4)) for n in touched if dur[n]]
+        n_req = len(traces)
+        n_err = sum(any(s.error for s in t.spans) for t in traces)
+        totals = [t.total_ms for t in traces]
+        prev = await a.store.search(start_us=start - (end - start), end_us=start, limit=1000)
+        prev_totals = [t.total_ms for t in prev]
+        return Overview(
+            requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,
+            p50_ms=round(percentile(totals, 0.5), 1) if totals else None,
+            p90_ms=round(percentile(totals, 0.9), 1) if totals else None,
+            p90_prev_ms=round(percentile(prev_totals, 0.9), 1) if prev_totals else None,
+            cause_ratio=round(sum(bool(c) for c in causes.values()) / n_req, 4) if n_req else 0.0,
+            rule_counts=dict(rule_counts.most_common()), services=sorted(services, key=lambda s: -s.requests),
+            error_groups=len(group_errors(traces, causes)), jaeger=a.jaeger_ok, metrics_source=a.metrics_source,
+        )
+
+    return r
+
+
+__all__ = ["Analyzer", "Event", "build_router"]

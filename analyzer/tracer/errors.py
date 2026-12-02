@@ -145,7 +145,9 @@ def group_errors(
             buckets[min(max(int((h.ts_us - lo) / width), 0), BUCKETS - 1)] += 1
         span_causes = [c for h in g for c in causes.get(h.trace.trace_id, [])
                        if c.span_id == h.span.span_id or c.span_id in {a.span_id for a in ancestors(h.trace, h.span)}]
-        rule_id = Counter(c.rule_id for c in span_causes).most_common(1)[0][0] if span_causes else None
+        # 오류 연쇄(C4)·평소보다 느림(C3)은 일반 규칙이라, 구체적인 원인 규칙이 있으면 그것을 대표로
+        specific = [c for c in span_causes if c.rule_id not in ("C3", "C4")] or span_causes
+        rule_id = Counter(c.rule_id for c in specific).most_common(1)[0][0] if specific else None
         rule = next((c for c in reversed(span_causes) if c.rule_id == rule_id), None)
         latest = g[-1]
         chain = _chain_text(latest.trace, latest.span, fp)
