@@ -110,3 +110,23 @@ def test_span_inside_builder_ignores_unrelated_current_span(tracer, exporter, mo
     sb.close_all()
     spans = exporter.get_finished_spans()
     assert by_name(spans, "es.write")[0].parent.span_id == by_name(spans, "agent.run")[0].context.span_id
+
+
+async def test_aspan_without_builder_never_waits_inside_tool(monkeypatch):
+    waits = []
+
+    async def fake_sleep(s):
+        waits.append(s)
+
+    monkeypatch.setattr("reqtrace.spans.asyncio.sleep", fake_sleep)
+
+    @tool
+    async def save(x: str) -> str:
+        """저장"""
+        async with aspan("es.write"):
+            pass
+        return "ok"
+
+    async for _ in save.astream_events({"x": "a"}, version="v2"):
+        pass
+    assert waits == []

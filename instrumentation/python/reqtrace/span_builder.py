@@ -309,3 +309,32 @@ def _image_count(message: Any) -> int:
     if not isinstance(content, list):
         return 0
     return sum(1 for p in content if isinstance(p, dict) and p.get("type") in ("image_url", "image"))
+
+
+class NoopBuilder:
+    """추적이 꺼졌을 때의 빈 builder. 아무것도 만들지 않고 current_builder() 에도 등록되지 않는다."""
+
+    def observe(self, event: dict) -> None:
+        pass
+
+    def mark(self, event_name: str, **attrs: Any) -> None:
+        pass
+
+    def annotate(self, run_id: Any, **attrs: Any) -> None:
+        pass
+
+    def begin(self, name: str, **attrs: Any) -> None:
+        pass
+
+    def end(self, name: str) -> None:
+        pass
+
+    def close_all(self, error: BaseException | None = None) -> None:
+        pass
+
+
+def start_builder(**kwargs: Any) -> "SpanBuilder | NoopBuilder":
+    """OTEL_TRACING_ENABLED=true 면 SpanBuilder, 아니면 NoopBuilder. 인자는 SpanBuilder 와 같다."""
+    from reqtrace.otel_setup import tracing_enabled
+
+    return SpanBuilder(**kwargs) if tracing_enabled() else NoopBuilder()

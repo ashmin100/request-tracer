@@ -242,3 +242,26 @@ def test_llm_with_first_token_is_marked_received(tracer, exporter):
     run(sb, llm_events("m1", []))
     sb.close_all()
     assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["app.llm.first_token_received"] is True
+
+
+def test_start_builder_disabled_is_noop(tracer, exporter, monkeypatch):
+    from reqtrace import start_builder
+    monkeypatch.delenv("OTEL_TRACING_ENABLED", raising=False)
+    sb = start_builder(tracer=tracer)
+    assert current_builder() is None
+    run(sb, llm_events("m1", []))
+    sb.begin("agent.prepare")
+    sb.end("agent.prepare")
+    sb.mark("guard.retry", reason="x", retry_no=1)
+    sb.close_all(RuntimeError("x"))
+    assert exporter.get_finished_spans() == ()
+
+
+def test_start_builder_enabled_returns_real_builder(tracer, exporter, monkeypatch):
+    from reqtrace import start_builder
+    monkeypatch.setenv("OTEL_TRACING_ENABLED", "true")
+    sb = start_builder(tracer=tracer, provider_override="vllm")
+    assert current_builder() is sb
+    run(sb, llm_events("m1", []))
+    sb.close_all()
+    assert by_name(exporter.get_finished_spans(), "chat qwen")[0].attributes["gen_ai.provider.name"] == "vllm"
