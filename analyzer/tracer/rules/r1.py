@@ -1,4 +1,4 @@
-"""R1 LLM 생성 속도 저하: 출력 토큰 ÷ 생성 시간이 같은 모델 평소의 70% 미만."""
+"""R1 LLM 생성 속도 저하: 출력 토큰 ÷ 생성 시간이 같은 모델 평소의 70% 미만. 출력 50토큰 이상만 판정."""
 
 from tracer.rules.base import Cause, RuleContext
 from tracer.spans import gen_tps, is_llm, model_of, num
@@ -11,7 +11,7 @@ def check(ctx: RuleContext) -> list[Cause]:
     for s in filter(is_llm, ctx.trace.spans):
         tokens = num(s, "gen_ai.usage.output_tokens")
         tps = gen_tps(s)
-        if tps is None or (tokens is not None and tokens < ctx.cfg["min_output_tokens"]):
+        if tps is None or tokens is None or tokens < ctx.cfg["min_output_tokens"]:
             continue
         model = model_of(s)
         key = f"tps:{model}"

@@ -1,8 +1,9 @@
 """규칙이 쓰는 "평소" 값.
 
 같은 구간(span 이름, 나가는 호출은 이름@대상)의 표본 중앙값이 기본이다. 비교 조건(route·model·file_ext)을
-켜면 대상 span 과 그 값이 같은 표본만 쓴다. 표본이 min_samples 보다 적으면 켠 조건을
-file_ext → model → route 순서로 하나씩 풀고, 그래도 모자라면 설정 기본값(없으면 none)을 쓴다.
+켜면 대상 span 과 그 값이 같은 표본만 쓴다. 표본이 min_samples 보다 적으면 남은 조건 중 빼면 표본이
+가장 많이 늘어나는 것부터 하나씩 풀고(동률이면 file_ext → model → route), 그래도 모자라면
+설정 기본값(없으면 none)을 쓴다.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ CONFIG_PATH = Path(__file__).parent / "rules" / "config.yaml"
 MB = 1024 * 1024
 
 Source = Literal["data", "default", "none"]
-GROUPS = ("route", "model", "file_ext")  # 푸는 순서는 이 반대(file_ext 먼저)
+GROUPS = ("route", "model", "file_ext")  # 표본 수가 같을 때 푸는 순서는 이 반대(file_ext 먼저)
 WINDOWS = (1, 3, 6, 12, 24, 168, 720)
 DEFAULT_WINDOW_HOURS = 168
 
@@ -92,24 +93,32 @@ class Baseline:
         records = self.records.get(key, [])
         used = [g for g in self.group if target.get(g) is not None]  # 해당 값이 없는 조건은 적용하지 않음
         min_n = self.config["baseline"]["min_samples"]
+
+        def matching(conds: list[str]) -> list[float]:
+            return [v for a, v in records if all(a.get(g) == target[g] for g in conds)]
+
         while True:
-            vals = [v for a, v in records if all(a.get(g) == target[g] for g in used)]
+            vals = matching(used)
             if len(vals) >= min_n:
                 return Lookup(median(vals), "data", len(vals), list(used))
             if not used:
                 break
-            used.pop()  # file_ext → model → route 순서로 푼다
+            # 빼면 표본이 가장 많아지는 조건을 푼다. 동률이면 뒤쪽(file_ext → model → route) 먼저
+            drop = max(reversed(used), key=lambda g: len(matching([c for c in used if c != g])))
+            used.remove(drop)
+        # 조건을 다 풀고도 모자란 경우: 실제로 찾은 표본 수는 남긴다
+        found = len(vals)
         default = self.config["defaults"].get(default_key or key)
         if default is not None:
-            return Lookup(float(default), "default", 0)
-        return Lookup(None, "none", 0)
+            return Lookup(float(default), "default", found)
+        return Lookup(None, "none", found)
 
     def value(self, key: str, default_key: str | None = None, target: Attrs | None = None) -> tuple[float | None, Source]:
         lk = self.lookup(key, default_key, target)
         return lk.value, lk.source
 
     def evidence(self, lk: Lookup) -> dict[str, Any]:
-        """원인 근거에 붙이는 평소 값 정보. 기본값을 썼거나 없으면 표본 0."""
+        """원인 근거에 붙이는 평소 값 정보. 표본이 모자라 기본값을 썼으면 표본 수는 찾은 만큼."""
         return {
             "baseline_from_us": self.from_us,
             "baseline_to_us": self.to_us,

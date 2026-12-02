@@ -38,8 +38,10 @@ class BaselineParams:
     to_us: int | None
     window_hours: int | None  # None = 요청에 없음(기본 168)
     group: tuple[str, ...]
+    max_traces: int = 300
 
 
+MAX_TRACES = (300, 1000, 3000)
 DEFAULT_BASELINE = BaselineParams(None, None, None, ())
 
 
@@ -48,7 +50,10 @@ def baseline_params(
     baseline_to_us: Annotated[int | None, Query(description="평소 값 기간 끝(epoch µs)")] = None,
     baseline_window: Annotated[int | None, Query(description=f"평소 값 기간(시간): {WINDOWS}, 기본 168")] = None,
     baseline_group: Annotated[str | None, Query(description="비교 조건, 쉼표로 여러 개: route,model,file_ext")] = None,
+    baseline_max_traces: Annotated[int, Query(description=f"평소 계산에 읽는 추적 수 상한: {MAX_TRACES}")] = 300,
 ) -> BaselineParams:
+    if baseline_max_traces not in MAX_TRACES:
+        raise HTTPException(422, f"baseline_max_traces 는 {list(MAX_TRACES)} 중 하나")
     if (baseline_from_us is None) != (baseline_to_us is None):
         raise HTTPException(422, "baseline_from_us 와 baseline_to_us 는 함께 줘야 한다")
     if baseline_from_us is not None and baseline_from_us >= baseline_to_us:
@@ -61,7 +66,7 @@ def baseline_params(
         if any(p not in GROUPS for p in parts):
             raise HTTPException(422, f"baseline_group 은 {list(GROUPS)} 를 쉼표로")
         group = tuple(g for g in GROUPS if g in parts)
-    return BaselineParams(baseline_from_us, baseline_to_us, baseline_window, group)
+    return BaselineParams(baseline_from_us, baseline_to_us, baseline_window, group, baseline_max_traces)
 
 
 BaselineQ = Annotated[BaselineParams, Depends(baseline_params)]
@@ -232,7 +237,8 @@ class Analyzer:
 
     async def baseline(self, p: BaselineParams = DEFAULT_BASELINE) -> Baseline:
         """기간별 표본은 60초 캐시한다. 비교 조건은 같은 표본 위에서 고르므로 캐시 키에 넣지 않는다."""
-        cache_key = ("range", p.from_us, p.to_us) if p.from_us is not None else ("window", p.window_hours or DEFAULT_WINDOW_HOURS)
+        period = ("range", p.from_us, p.to_us) if p.from_us is not None else ("window", p.window_hours or DEFAULT_WINDOW_HOURS)
+        cache_key = (*period, p.max_traces)
         now = time.monotonic()
         hit = self._baselines.get(cache_key)
         if hit and now - hit[0] < BASELINE_TTL_S:
@@ -242,7 +248,7 @@ class Analyzer:
         else:
             end = int(time.time() * 1e6)
             start = end - (p.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
-        max_traces = self.config["baseline"]["max_traces"]
+        max_traces = p.max_traces
         traces = await self.store.search(start_us=start, end_us=end, limit=max_traces)
         traces = [t for t in traces if start <= t.start_us <= end]
         b = Baseline.from_traces(traces, self.config, from_us=start, to_us=end, max_traces=max_traces)
@@ -365,12 +371,13 @@ def build_router() -> APIRouter:
 
     @r.get("/api/errors", response_model=list[ErrorGroup])
     async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
-                     swallowed: bool | None = None, service: str | None = None) -> list[ErrorGroup]:
+                     swallowed: bool | None = None, service: str | None = None,
+                     bp: BaselineQ = DEFAULT_BASELINE) -> list[ErrorGroup]:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
         traces = await a.store.search(service=service, start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
-        groups = group_errors(traces, await a.causes_for(traces), swallowed, start, end)
+        groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end)
         return [g for g in groups if not service or g.service == service]
 
     @r.get("/api/security/egress", response_model=SecuritySummary)
@@ -382,12 +389,13 @@ def build_router() -> APIRouter:
         return summarize(traces, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
 
     @r.get("/api/service-map", response_model=ServiceMap)
-    async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None) -> ServiceMap:
+    async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                          bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
         traces = await a.store.search(start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
-        return build_service_map(traces, await a.causes_for(traces), a.internal)
+        return build_service_map(traces, await a.causes_for(traces, bp), a.internal)
 
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
@@ -409,7 +417,7 @@ def build_router() -> APIRouter:
         else:
             start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
         traces = await a.store.search(service=service, start_us=start, end_us=end,
-                                      limit=a.config["baseline"]["max_traces"])
+                                      limit=bp.max_traces)
         groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
         for t in traces:
             route = route_of(t) if "route" in bp.group else None

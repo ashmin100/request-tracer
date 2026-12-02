@@ -18,9 +18,11 @@ def test_does_not_fire_when_first_token_arrived():
     assert only(run_rules(t, Baseline({}), []), "R7") == []
 
 
-def test_does_not_fire_without_images():
+def test_fires_without_images_and_omits_image_text():
     t = tr(*base_spans(125), llm(2, 122, out=None, error=True, msg="ReadTimeout"))
-    assert only(run_rules(t, Baseline({}), []), "R7") == []
+    [c] = only(run_rules(t, Baseline({}), []), "R7")
+    assert c.message == "모델 첫 응답 없음 120초"
+    assert c.evidence["images"] is None
 
 
 def test_does_not_fire_for_other_errors():

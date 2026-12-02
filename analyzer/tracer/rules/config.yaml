@@ -2,8 +2,8 @@
 
 baseline:
   min_samples: 5          # 이보다 적으면 비교 조건을 풀고, 그래도 적으면 아래 defaults 를 "평소"로 쓴다
-  # 기간은 API 의 baseline_window(기본 168시간) 또는 baseline_from_us/to_us 로 고른다
-  max_traces: 300         # baseline 계산에 읽는 최근 trace 수 상한
+  # 기간은 API 의 baseline_window(기본 168시간) 또는 baseline_from_us/to_us, 읽는 추적 수 상한은
+  # baseline_max_traces(기본 300)로 고른다
 
 # 표본이 모자랄 때 쓰는 "평소" 값
 defaults:
@@ -13,12 +13,12 @@ defaults:
   duration:aichatter:agent.prepare: 1000   # 에이전트 준비(ms)
 
 rules:
-  R1: {severity: high, ratio: 0.7, min_output_tokens: 20}
+  R1: {severity: high, ratio: 0.7, min_output_tokens: 50}
   R2: {severity: high, min_gap_s: 2.0}
   R3: {severity: mid, ratio: 3.0, min_expected_ms: 500}
   R4: {severity: mid, ratio: 3.0, abs_s: 10.0, min_s: 1.0}
   R5: {severity: mid, min_gap_s: 1.0}
-  R6: {severity: high, min_streak: 2}
+  R6: {severity: high}
   R7: {severity: high, timeout_words: [timeout, timed out, deadline]}
   R8: {severity: high, min_failures: 2, min_ratio: 0.3}
   R9: {severity: high, words: [context length, context_length, maximum context, context window]}

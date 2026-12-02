@@ -27,6 +27,16 @@ def test_skips_without_output_tokens_or_first_token():
     assert ids(run_rules(t, BASE, []), "R1") == []
 
 
+def test_skips_under_50_output_tokens():
+    t = tr(*base_spans(62), llm(42.0, 61.2, out=49, ft=43.1))  # 2.7 tok/s 지만 출력이 짧다
+    assert ids(run_rules(t, BASE, []), "R1") == []
+
+
+def test_skips_tokens_per_sec_attr_without_output_tokens():
+    t = tr(*base_spans(62), llm(1, 20, out=None, ft=None, attrs={"app.llm.tokens_per_sec": 30}))
+    assert ids(run_rules(t, BASE, []), "R1") == []
+
+
 def test_uses_tokens_per_sec_attr_when_no_first_token():
     t = tr(*base_spans(62), llm(1, 20, out=900, ft=None, attrs={"app.llm.tokens_per_sec": 30}))
     [c] = ids(run_rules(t, BASE, []), "R1")

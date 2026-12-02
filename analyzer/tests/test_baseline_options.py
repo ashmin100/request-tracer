@@ -83,6 +83,30 @@ def test_group_falls_back_when_samples_short(now_us):
         assert ev["baseline_samples"] == 11
 
 
+def test_none_source_reports_samples_after_all_conditions_dropped():
+    traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(2)]
+    traces += [parse_trace("q", "POST /b", "xlsx", 2.0)]
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    assert (lk.source, lk.samples, lk.used) == ("none", 3, [])
+
+
+def test_errors_and_service_map_follow_baseline_choice(now_us):
+    traces = [req("target", "POST /api/chat", 1.2, now_us)]
+    traces[0].spans[2] = traces[0].spans[2].model_copy(update={"error": True, "error_message": "timeout"})
+    traces += [req(f"a{i}", "POST /api/chat", 1.2, now_us - (i + 1) * MIN_US) for i in range(5)]
+    traces += [req(f"b{i}", "POST /api/other", 0.3, now_us - (i + 1) * MIN_US) for i in range(7)]
+    with client_for(traces) as c:
+        [g] = c.get("/api/errors").json()
+        assert g["rule_id"] == "C3"
+        [g] = c.get("/api/errors", params={"baseline_group": "route"}).json()
+        assert g["rule_id"] is None
+        node = lambda m: {n["name"]: n for n in m["nodes"]}["elasticsearch"]  # noqa: E731  es.search 는 ES 가상 노드
+        assert node(c.get("/api/service-map").json())["cause_ratio"] > 0
+        assert node(c.get("/api/service-map", params={"baseline_group": "route"}).json())["cause_ratio"] == 0
+        for path in ["/api/errors", "/api/service-map"]:
+            assert c.get(path, params={"baseline_window": 7}).status_code == 422
+
+
 def test_window_drops_old_samples(now_us):
     traces = [req("target", "POST /api/chat", 1.2, now_us)]
     traces += [req(f"old{i}", "POST /api/chat", 0.3, now_us - 10 * DAY_US - i * MIN_US) for i in range(5)]
@@ -118,15 +142,27 @@ def test_overview_reports_actual_range(now_us):
         assert info["traces_scanned"] == 2
 
 
+def test_max_traces_option(now_us):
+    store = FakeStore([req("target", "POST /api/chat", 1.2, now_us)])
+    with TestClient(create_app(store=store, web_dir=None)) as c:
+        assert c.get("/api/traces/target").json()["baseline"]["max_traces"] == 300
+        info = c.get("/api/traces/target", params={"baseline_max_traces": 1000}).json()["baseline"]
+        assert info["max_traces"] == 1000
+        assert any(call["limit"] == 1000 for call in store.calls)
+        n = len(store.calls)
+        c.get("/api/traces/target", params={"baseline_max_traces": 3000})  # 상한마다 캐시가 따로다
+        assert any(call["limit"] == 3000 for call in store.calls[n:])
+
+
 def test_invalid_options_are_422(now_us):
-    bad = [{"baseline_window": 100}, {"baseline_group": "user"}, {"baseline_group": "route,,x"},
+    bad = [{"baseline_window": 100}, {"baseline_max_traces": 500}, {"baseline_group": "user"}, {"baseline_group": "route,,x"},
            {"baseline_from_us": now_us}, {"baseline_from_us": now_us, "baseline_to_us": now_us - 1}]
     with client_for([req("target", "POST /api/chat", 1.2, now_us)]) as c:
         for path in ["/api/traces", "/api/traces/target", "/api/traces/target/causes", "/api/overview",
                      "/api/stats/spans"]:
             for p in bad:
                 assert c.get(path, params=p).status_code == 422, (path, p)
-            ok = {"baseline_window": 24, "baseline_group": "route,model,file_ext"}
+            ok = {"baseline_window": 24, "baseline_group": "route,model,file_ext", "baseline_max_traces": 3000}
             assert c.get(path, params=ok).status_code == 200, path
 
 
@@ -152,18 +188,34 @@ def parse_trace(tid, route, ext, seconds):
     )
 
 
-def test_fallback_drops_file_ext_then_model_then_route():
+TARGET = {"route": "POST /a", "model": None, "file_ext": "pptx"}
+
+
+def test_fallback_drops_condition_that_adds_most_samples():
     traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(3)]  # 경로·형식 모두 같음: 3개
     traces += [parse_trace(f"q{i}", "POST /a", "xlsx", 9.0) for i in range(3)]  # 같은 경로, 다른 형식
     traces += [parse_trace(f"r{i}", "POST /b", "pptx", 0.5) for i in range(5)]  # 다른 경로, 같은 형식
     b = Baseline.from_traces(traces, group=("route", "model", "file_ext"))
-    target = {"route": "POST /a", "model": None, "file_ext": "pptx"}
-    lk = b.lookup("duration:aichatter:parse x", target=target)
-    # file_ext 를 먼저 푼다 → 같은 경로 6개(2초 3개, 9초 3개)
-    assert lk.used == ["route"] and lk.samples == 6 and lk.value == 5500.0
-    only_ext = Baseline.from_traces(traces, group=("file_ext",))
-    lk = only_ext.lookup("duration:aichatter:parse x", target=target)
-    assert lk.used == ["file_ext"] and lk.samples == 8
+    lk = b.lookup("duration:aichatter:parse x", target=TARGET)
+    # 형식을 풀면 6개, 경로를 풀면 8개 → 경로를 먼저 푼다
+    assert lk.used == ["file_ext"] and lk.samples == 8 and lk.value == 500.0
+
+
+def test_fallback_tie_uses_fixed_order_file_ext_first():
+    traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(3)]
+    traces += [parse_trace(f"q{i}", "POST /a", "xlsx", 9.0) for i in range(3)]  # 형식을 풀면 6개
+    traces += [parse_trace(f"r{i}", "POST /b", "pptx", 0.5) for i in range(3)]  # 경로를 풀면 6개
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    assert lk.used == ["route"] and lk.samples == 6
+
+
+def test_fallback_recomputes_each_step():
+    # 형식을 풀면 4개, 경로를 풀면 4개(동률 → 형식 먼저) → 아직 모자라 경로도 푼다 → 전부
+    traces = [parse_trace(f"p{i}", "POST /a", "pptx", 2.0) for i in range(3)]
+    traces += [parse_trace("q", "POST /a", "xlsx", 9.0), parse_trace("r", "POST /b", "pptx", 0.5),
+               parse_trace("s", "POST /b", "xlsx", 0.5)]
+    lk = Baseline.from_traces(traces, group=("route", "file_ext")).lookup("duration:aichatter:parse x", target=TARGET)
+    assert lk.used == [] and lk.samples == 6
 
 
 def test_model_condition_only_for_llm_spans():
@@ -176,8 +228,11 @@ def test_model_condition_only_for_llm_spans():
     assert lk.used == ["model"] and lk.samples == 5
 
 
-def test_default_source_evidence_has_zero_samples():
+def test_default_source_evidence_reports_samples_actually_found():
     t = tr(*base_spans(40), sp("agent.prepare", 0, 6, id="prep", parent="run"))
+    [c] = [x for x in run_rules(t, Baseline({"duration:aichatter:agent.prepare": [800.0] * 3}), [])
+           if x.rule_id == "R10"]
+    assert c.evidence["baseline_samples"] == 3 and c.evidence["baseline_source"] == "default"
     [c] = [x for x in run_rules(t, Baseline({}), []) if x.rule_id == "R10"]
     ev = c.evidence
     assert ev["baseline_samples"] == 0 and ev["baseline_source"] == "default"
