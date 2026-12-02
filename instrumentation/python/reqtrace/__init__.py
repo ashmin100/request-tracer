@@ -12,6 +12,7 @@ from reqtrace.spans import (
     precheck_span,
     record_http_status,
     record_precheck,
+    retrieval_documents,
     span,
     stage,
     stream_first_chunk,
@@ -23,5 +24,5 @@ from reqtrace.spans import (
 
 __all__ = [
     "NoopBuilder", "SpanBuilder", "aspan", "callback_handlers", "current_builder", "es_write", "file_download", "get_tracer", "guard_retry",
-    "parse", "precheck_span", "record_http_status", "record_precheck", "setup_tracing", "span", "stage", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "trace_route", "traced",
+    "parse", "precheck_span", "record_http_status", "record_precheck", "retrieval_documents", "setup_tracing", "span", "stage", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "trace_route", "traced",
 ]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 import functools
+import itertools
 import sys
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Iterator
@@ -20,9 +21,11 @@ from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 
 from reqtrace._inflight import emit_marker
-from reqtrace._text import error_text
+from reqtrace._text import clipped_json, content_enabled, error_text
 from reqtrace.otel_setup import get_tracer
 from reqtrace.span_builder import SpanBuilder, current_builder
+
+RETRIEVAL_DOCS_LIMIT = 10
 
 # 도구 시작 이벤트가 스트림 소비 쪽에 아직 안 닿았을 수 있어 잠깐 기다리는 상한
 _PARENT_WAIT_STEPS = 20
@@ -120,6 +123,30 @@ def traced(name: str, attributes=None, kind: SpanKind = SpanKind.INTERNAL, resul
                 return result
         return wrapper
     return decorate
+
+
+def retrieval_documents(result, fields) -> dict:
+    """검색·재정렬 결과 앞 RETRIEVAL_DOCS_LIMIT 건 → {"app.retrieval.documents": JSON}. traced 의 result_attributes 용.
+
+    JSON 은 [{"title", "score", "id"}] 이고, TRACE_CONTENT_ENABLED=true 일 때만 남긴다. fields(item) 가
+    (제목, 점수, id) 를 돌려주며, 제목·id 는 원문 기록과 같은 규칙(길이 상한, base64 이미지 치환)을 거친다.
+    꺼내지 못한 항목은 건너뛰고, 어떤 경우에도 예외를 내지 않는다(감싼 호출에 영향 없게).
+    """
+    if not content_enabled():
+        return {}
+    try:
+        docs = []
+        for item in itertools.islice(result or [], RETRIEVAL_DOCS_LIMIT):
+            try:
+                title, score, doc_id = fields(item)
+                docs.append({"title": None if title is None else str(title),
+                             "score": None if score is None else float(score),
+                             "id": None if doc_id is None else str(doc_id)})
+            except Exception:
+                continue
+        return {"app.retrieval.documents": clipped_json(docs)}
+    except Exception:
+        return {}
 
 
 async def stage(name: str, awaitable, attributes: dict | None = None, result_attributes=None,
