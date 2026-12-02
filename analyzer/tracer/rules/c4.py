@@ -2,7 +2,7 @@
 
 from tracer.model import Span, Trace
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import is_cancelled, step_label
+from tracer.spans import is_cancelled
 
 RULE_ID = "C4"
 
@@ -29,8 +29,8 @@ def check(ctx: RuleContext) -> list[Cause]:
         chain = error_chain(t, s)
         if len(chain) < ctx.cfg["min_chain"]:
             continue
-        path = " → ".join(step_label(c) for c in chain[1:])
-        out.append(ctx.cause(RULE_ID, s.span_id, f"{step_label(s)} 오류가 {path} 까지 이어짐",
+        path = " → ".join(c.name for c in chain[1:])
+        out.append(ctx.cause(RULE_ID, s.span_id, f"{s.name} 오류가 {path} 까지 이어짐",
                              chain=[c.span_id for c in chain], names=[c.name for c in chain],
                              origin_message=s.error_message))
     return out

@@ -117,11 +117,7 @@ def test_trace_detail(client):
     assert l2["ttft_ms"] == pytest.approx(1100, abs=1) and l2["tokens_out"] == 1412
     assert l2["offset_ms"] == 42000.0
     assert next(s for s in spans if s["name"] == "stream.hold")["kind_group"] == "hold"
-    assert l2["label"] == "AI 모델 호출" and spans[0]["label"] == "웹 서버가 받은 채팅 질문"
-    assert next(s for s in spans if s["name"] == "agent.run")["label"] == "AI가 답 만들기"
     assert any(c["rule_id"] == "R5" and c["span_id"] == "slow-hold" for c in body["causes"])
-    r5 = next(c for c in body["causes"] if c["rule_id"] == "R5")
-    assert r5["explain"].startswith("답을 다 만든 뒤 내보내도 되는지 확인하느라")
     assert body["metrics_source"] == "trace_estimate" and body["metrics"]
 
 
@@ -154,7 +150,7 @@ def test_trace_detail_not_found_and_causes(client):
 def test_errors(client):
     [g] = client.get("/api/errors").json()
     assert g["fingerprint"] == "context length <N> > <N>" and g["rule_id"] == "R9"
-    assert g["chain"][0].startswith("AI 모델 호출 · ")
+    assert g["chain"][0].startswith("chat qwen")
     assert client.get("/api/errors", params={"swallowed": True}).json() == []
     assert g["handling"] == "failed" and g["span_kind"] == "llm"
 

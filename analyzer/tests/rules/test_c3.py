@@ -9,7 +9,7 @@ B = Baseline({"duration:ai-server:es.search": [300.0] * 5})
 def test_fires_3x_same_name_median():
     t = tr(*base_spans(5), sp("es.search", 1, 2.2, id="q", parent="run"))
     [c] = only(run_rules(t, B, []), "C3")
-    assert c.message == "평소보다 느림: 검색 저장소에서 찾기 1.20초 (평소 300.0ms의 4.0배)"
+    assert c.message == "평소보다 느림: es.search 1.20초 (평소 300.0ms의 4.0배)"
 
 
 def test_does_not_fire_without_data_baseline():

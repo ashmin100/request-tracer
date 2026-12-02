@@ -39,5 +39,5 @@ def test_counts_failures_across_tools_in_one_request():
     # 모델이 표 분석 도구를 바꿔 가며 다시 시도한 경우: 도구별로는 30% 미만, 합치면 넘는다
     t = tr(*base_spans(100), other(5, 19), tool(20, 34), other(35, 49))
     [c] = only(run_rules(t, Baseline({}), []), "R8")
-    assert c.message == "도구 3회 실패에 42.00초 (표 계산(스프레드시트) 2회 · analyze_table 1회)"
+    assert c.message == "도구 3회 실패에 42.00초 (pandas_ai 2회 · analyze_table 1회)"
     assert c.evidence["failures"] == 3 and c.evidence["tools"] == {"pandas_ai": 2, "analyze_table": 1}

@@ -8,7 +8,6 @@ from tracer.baseline import Baseline
 from tracer.model import MetricPoint, Trace
 from tracer.rules import c1, c2, c3, c4, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11
 from tracer.rules.base import Cause, RuleContext
-from tracer.rules.explain import explain
 from tracer.spans import route_of
 
 log = logging.getLogger(__name__)
@@ -36,5 +35,4 @@ def run_rules(trace: Trace, baseline: Baseline, metrics: list[MetricPoint], stri
     named = {c.span_id for c in causes if c.rule_id != "C3"}
     root = trace.root()
     causes = [c for c in causes if c.rule_id != "C3" or (c.span_id not in named and (not root or c.span_id != root.span_id))]
-    causes = [c.model_copy(update={"explain": explain(trace, c)}) for c in causes]
     return sorted(causes, key=lambda c: (_SEVERITY_ORDER[c.severity], c.rule_id))
