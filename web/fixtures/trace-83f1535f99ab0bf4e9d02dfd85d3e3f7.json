@@ -1,0 +1,422 @@
+{
+ "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+ "spans": [
+  {
+   "span_id": "db295faad9b29a21",
+   "parent_id": null,
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "POST /api/chat",
+   "service": "demo-spring",
+   "kind": "server",
+   "start_us": 1764642864000000,
+   "duration_us": 63600000,
+   "attrs": {
+    "http.route": "/api/chat",
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "d378713b542aba24",
+   "parent_id": "db295faad9b29a21",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "SELECT users",
+   "service": "demo-spring",
+   "kind": "client",
+   "start_us": 1764642864050000,
+   "duration_us": 11999,
+   "attrs": {
+    "db.system": "h2",
+    "db.operation": "SELECT"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "82e80fa9bd9213bf",
+   "parent_id": "db295faad9b29a21",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "POST /chat",
+   "service": "ai-server",
+   "kind": "server",
+   "start_us": 1764642864300000,
+   "duration_us": 63200000,
+   "attrs": {
+    "http.route": "/chat",
+    "http.response.status_code": 200,
+    "app.request.chars": 1840
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "bd8c253adf6bc3c1",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "agent.prepare",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642864300000,
+   "duration_us": 800000,
+   "attrs": {
+    "app.agent.name": "main",
+    "app.agent.tool_count": 14
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "0a34bfd17c23233a",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642865100000,
+   "duration_us": 4900000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "gen_ai.usage.input_tokens": 8104,
+    "gen_ai.usage.output_tokens": 96,
+    "app.llm.ttft_ms": 300,
+    "app.agent.layer": "main",
+    "gen_ai.response.finish_reasons": "tool_calls"
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642865400000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "7e9f9d6a6d49e2d7",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "execute_tool read_file",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642870000000,
+   "duration_us": 36000000,
+   "attrs": {
+    "gen_ai.tool.name": "read_file",
+    "app.tool.status": "ok",
+    "app.tool.output_chars": 6210,
+    "app.file.ext": "pptx",
+    "app.file.bytes": 26109542
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "59a4f60552df7543",
+   "parent_id": "7e9f9d6a6d49e2d7",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "file.download",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642870000000,
+   "duration_us": 400000,
+   "attrs": {
+    "http.response.status_code": 200,
+    "app.file.bytes": 26109542
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "eb90ceeb256adafe",
+   "parent_id": "7e9f9d6a6d49e2d7",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "parse pptx",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642870400000,
+   "duration_us": 13100000,
+   "attrs": {
+    "app.file.ext": "pptx",
+    "app.file.bytes": 26109542,
+    "app.file.chars": 18402
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "484fab1a3456c5fd",
+   "parent_id": "7e9f9d6a6d49e2d7",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642883500000,
+   "duration_us": 7300000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "in_tool",
+    "gen_ai.usage.input_tokens": 9812,
+    "gen_ai.usage.output_tokens": 640,
+    "app.llm.ttft_ms": 900
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642884400000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "3522a8a83ffb21b5",
+   "parent_id": "7e9f9d6a6d49e2d7",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "es.write",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642890800000,
+   "duration_us": 15200000,
+   "attrs": {
+    "app.es.target": "usage",
+    "db.operation": "index"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "7d2c5d68ea3047a2",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642906000000,
+   "duration_us": 19200000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 3520,
+    "gen_ai.usage.output_tokens": 1412,
+    "app.llm.ttft_ms": 1100,
+    "app.llm.tokens_per_sec": 49,
+    "gen_ai.response.finish_reasons": "stop"
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642907100000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "fd7719e85ee990f9",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "stream.hold",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642925200000,
+   "duration_us": 2299999,
+   "attrs": {
+    "app.hold.reason": "answer_guard",
+    "app.guard.retry_count": 0
+   },
+   "events": [
+    {
+     "name": "stream.first_chunk_to_user",
+     "ts_us": 1764642927500000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  }
+ ],
+ "causes": [
+  {
+   "span_id": "3522a8a83ffb21b5",
+   "rule_id": "R2",
+   "severity": "high",
+   "message": "도구 결과 반환 전 저장 대기 15.2초",
+   "evidence": {
+    "es.write": "15.2s",
+    "평소": "0.04s",
+    "앞 LLM 끝 → 도구 끝": "15.2s"
+   }
+  },
+  {
+   "span_id": "eb90ceeb256adafe",
+   "rule_id": "R4",
+   "severity": "mid",
+   "message": "파싱 13.1초 (24.9MB pptx)",
+   "evidence": {
+    "parse": "13.1s",
+    "MB당": "0.53s",
+    "평소 MB당": "0.17s"
+   }
+  },
+  {
+   "span_id": "7d2c5d68ea3047a2",
+   "rule_id": "R1",
+   "severity": "high",
+   "message": "LLM 생성 속도 49 tok/s (평소 83의 59%)",
+   "evidence": {
+    "출력 토큰": 1412,
+    "생성 시간": "18.1s",
+    "같은 시각 처리 중": 6,
+    "대기": 2
+   }
+  },
+  {
+   "span_id": "fd7719e85ee990f9",
+   "rule_id": "R5",
+   "severity": "low",
+   "message": "답 검증으로 2.3초 붙잡음",
+   "evidence": {
+    "stream.hold": "2.3s",
+    "기준": "1s"
+   }
+  }
+ ],
+ "metrics": [
+  {
+   "ts_us": 1764642854460000,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642858811578,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642863163156,
+   "running": 4,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642867514734,
+   "running": 5,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642871866312,
+   "running": 6,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642876217890,
+   "running": 6,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642880569468,
+   "running": 6,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642884921046,
+   "running": 6,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642889272624,
+   "running": 5,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642893624202,
+   "running": 5,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642897975780,
+   "running": 6,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642902327358,
+   "running": 6,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642906678936,
+   "running": 6,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642911030514,
+   "running": 5,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642915382092,
+   "running": 4,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642919733670,
+   "running": 4,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642924085248,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642928436826,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642932788404,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642937139982,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  }
+ ]
+}

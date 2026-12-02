@@ -1,0 +1,362 @@
+[
+ {
+  "ts_us": 1764639804000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764639864000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764639924000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764639984000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640044000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640104000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640164000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640224000000,
+  "running": 7,
+  "waiting": 3,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640284000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640344000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640404000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640464000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640524000000,
+  "running": 7,
+  "waiting": 3,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640584000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640644000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640704000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640764000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640824000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640884000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764640944000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641004000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641064000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641124000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641184000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641244000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641304000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641364000000,
+  "running": 1,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641424000000,
+  "running": 1,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641484000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641544000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641604000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641664000000,
+  "running": 1,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641724000000,
+  "running": 1,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641784000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641844000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641904000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764641964000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642024000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642084000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642144000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642204000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642264000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642324000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642384000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642444000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642504000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642564000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642624000000,
+  "running": 7,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642684000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642744000000,
+  "running": 6,
+  "waiting": 2,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642804000000,
+  "running": 6,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642864000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642924000000,
+  "running": 5,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764642984000000,
+  "running": 5,
+  "waiting": 1,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643044000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643104000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643164000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643224000000,
+  "running": 3,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643284000000,
+  "running": 4,
+  "waiting": 0,
+  "source": "trace_estimate"
+ },
+ {
+  "ts_us": 1764643344000000,
+  "running": 2,
+  "waiting": 0,
+  "source": "trace_estimate"
+ }
+]

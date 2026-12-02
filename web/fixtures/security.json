@@ -1,0 +1,36 @@
+{
+ "external_calls": 214,
+ "internal_only_ratio": 0.833,
+ "content_enabled": false,
+ "redacted": {
+  "total": 37,
+  "spans": 21,
+  "requests": 9
+ },
+ "egress": [
+  {
+   "target": "외부 모델 A",
+   "kind": "llm",
+   "calls": 118,
+   "chars_sent": 1920000
+  },
+  {
+   "target": "외부 모델 B",
+   "kind": "llm",
+   "calls": 44,
+   "chars_sent": 610000
+  },
+  {
+   "target": "웹 검색 API",
+   "kind": "search",
+   "calls": 52,
+   "chars_sent": 2100
+  },
+  {
+   "target": "사내 모델",
+   "kind": "internal_llm",
+   "calls": 1071,
+   "chars_sent": 0
+  }
+ ]
+}

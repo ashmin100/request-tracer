@@ -1,0 +1,42 @@
+[
+ {
+  "name": "POST /api/chat",
+  "service": "demo-spring",
+  "count": 220,
+  "p50_ms": 210,
+  "p90_ms": 640,
+  "error_ratio": 0.002
+ },
+ {
+  "name": "POST /chat",
+  "service": "ai-server",
+  "count": 212,
+  "p50_ms": 8200,
+  "p90_ms": 31500,
+  "error_ratio": 0.014
+ },
+ {
+  "name": "chat local-model",
+  "service": "ai-server",
+  "count": 640,
+  "p50_ms": 3900,
+  "p90_ms": 14800,
+  "error_ratio": 0.006
+ },
+ {
+  "name": "parse pptx",
+  "service": "ai-server",
+  "count": 31,
+  "p50_ms": 4100,
+  "p90_ms": 12900,
+  "error_ratio": 0.0
+ },
+ {
+  "name": "es.write",
+  "service": "ai-server",
+  "count": 418,
+  "p50_ms": 40,
+  "p90_ms": 900,
+  "error_ratio": 0.001
+ }
+]

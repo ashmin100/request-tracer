@@ -1,0 +1,72 @@
+{
+ "nodes": [
+  {
+   "name": "demo-front",
+   "calls": 220,
+   "cause_ratio": 0.002,
+   "error_ratio": 0.0
+  },
+  {
+   "name": "demo-spring",
+   "calls": 220,
+   "cause_ratio": 0.005,
+   "error_ratio": 0.005
+  },
+  {
+   "name": "ai-server",
+   "calls": 212,
+   "cause_ratio": 0.071,
+   "error_ratio": 0.014
+  },
+  {
+   "name": "사내 모델",
+   "calls": 640,
+   "cause_ratio": 0.048,
+   "error_ratio": 0.006
+  },
+  {
+   "name": "elasticsearch",
+   "calls": 418,
+   "cause_ratio": 0.029,
+   "error_ratio": 0.001
+  },
+  {
+   "name": "파일 서버",
+   "calls": 96,
+   "cause_ratio": 0.01,
+   "error_ratio": 0.073
+  }
+ ],
+ "edges": [
+  {
+   "source": "demo-front",
+   "target": "demo-spring",
+   "calls": 220,
+   "avg_ms": 400
+  },
+  {
+   "source": "demo-spring",
+   "target": "ai-server",
+   "calls": 212,
+   "avg_ms": 8400
+  },
+  {
+   "source": "ai-server",
+   "target": "사내 모델",
+   "calls": 640,
+   "avg_ms": 3900
+  },
+  {
+   "source": "ai-server",
+   "target": "elasticsearch",
+   "calls": 418,
+   "avg_ms": 310
+  },
+  {
+   "source": "ai-server",
+   "target": "파일 서버",
+   "calls": 96,
+   "avg_ms": 600
+  }
+ ]
+}

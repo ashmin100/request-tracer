@@ -1,0 +1,366 @@
+{
+ "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+ "spans": [
+  {
+   "span_id": "2380dea170ea0083",
+   "parent_id": null,
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "POST /chat",
+   "service": "ai-server",
+   "kind": "server",
+   "start_us": 1764642684000000,
+   "duration_us": 192000000,
+   "attrs": {
+    "http.route": "/chat",
+    "http.response.status_code": 200
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "95a358db69be68c8",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "agent.prepare",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642684000000,
+   "duration_us": 900000,
+   "attrs": {
+    "app.agent.name": "main"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "d75335af013b0bcb",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642684900000,
+   "duration_us": 3300000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 7020,
+    "gen_ai.usage.output_tokens": 88
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642685300000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "01ae5778705beab2",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "execute_tool analyze_table",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642688200000,
+   "duration_us": 53800000,
+   "attrs": {
+    "gen_ai.tool.name": "analyze_table",
+    "app.tool.status": "error"
+   },
+   "events": [
+    {
+     "name": "tool.error_swallowed",
+     "ts_us": 1764642742000000,
+     "attrs": {
+      "error.type": "KeyError"
+     }
+    }
+   ],
+   "error": true,
+   "error_message": "KeyError: '<col>'"
+  },
+  {
+   "span_id": "af8390a8f3fa8d77",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642742000000,
+   "duration_us": 4000000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 9100,
+    "gen_ai.usage.output_tokens": 70
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642742600000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "8c926e91bd59442c",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "execute_tool analyze_table",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642746000000,
+   "duration_us": 56000000,
+   "attrs": {
+    "gen_ai.tool.name": "analyze_table",
+    "app.tool.status": "error"
+   },
+   "events": [
+    {
+     "name": "tool.error_swallowed",
+     "ts_us": 1764642802000000,
+     "attrs": {
+      "error.type": "KeyError"
+     }
+    }
+   ],
+   "error": true,
+   "error_message": "KeyError: '<col>'"
+  },
+  {
+   "span_id": "48f02b7124925176",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642802000000,
+   "duration_us": 3500000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 11200,
+    "gen_ai.usage.output_tokens": 64
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642802500000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "7918cc2a67e7b12a",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "execute_tool analyze_table",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642805500000,
+   "duration_us": 34500000,
+   "attrs": {
+    "gen_ai.tool.name": "analyze_table",
+    "app.tool.status": "error"
+   },
+   "events": [
+    {
+     "name": "tool.error_swallowed",
+     "ts_us": 1764642840000000,
+     "attrs": {
+      "error.type": "KeyError"
+     }
+    }
+   ],
+   "error": true,
+   "error_message": "KeyError: '<col>'"
+  },
+  {
+   "span_id": "ccef1389976b165d",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "execute_tool read_file",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642840000000,
+   "duration_us": 15000000,
+   "attrs": {
+    "gen_ai.tool.name": "read_file",
+    "app.tool.status": "ok",
+    "app.file.ext": "xlsx"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "10842acfb8c74627",
+   "parent_id": "ccef1389976b165d",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "parse xlsx",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642840400000,
+   "duration_us": 6599999,
+   "attrs": {
+    "app.file.ext": "xlsx",
+    "app.file.bytes": 3400000,
+    "app.file.chars": 52000
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "dfeeda6255cf96e3",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642855000000,
+   "duration_us": 20500000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 13600,
+    "gen_ai.usage.output_tokens": 980
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764642856200000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "d0ef39e62182dc29",
+   "parent_id": "2380dea170ea0083",
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "name": "es.write",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642875500000,
+   "duration_us": 60000,
+   "attrs": {
+    "app.es.target": "usage"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  }
+ ],
+ "causes": [
+  {
+   "span_id": "01ae5778705beab2",
+   "rule_id": "R8",
+   "severity": "high",
+   "message": "같은 도구 오류 3번, 오류 구간이 요청의 79%",
+   "evidence": {
+    "도구": "analyze_table",
+    "오류 횟수": 3,
+    "오류 시간 합": "2m 32s",
+    "비율": "79%"
+   }
+  },
+  {
+   "span_id": "7918cc2a67e7b12a",
+   "rule_id": "C4",
+   "severity": "mid",
+   "message": "도구 오류를 결과로 바꿔 에이전트가 계속 진행",
+   "evidence": {
+    "삼킨 오류": 3
+   }
+  }
+ ],
+ "metrics": [
+  {
+   "ts_us": 1764642655200001,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642677890910,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642700581819,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642723272728,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642745963637,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642768654546,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642791345455,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642814036364,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642836727273,
+   "running": 3,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642859418182,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642882109091,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642904800000,
+   "running": 2,
+   "waiting": 0,
+   "source": "trace_estimate"
+  }
+ ]
+}

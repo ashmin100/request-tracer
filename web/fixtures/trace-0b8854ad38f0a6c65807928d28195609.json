@@ -1,0 +1,149 @@
+{
+ "trace_id": "0b8854ad38f0a6c65807928d28195609",
+ "spans": [
+  {
+   "span_id": "67e9c3c1066ee8ae",
+   "parent_id": null,
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "name": "POST /chat",
+   "service": "ai-server",
+   "kind": "server",
+   "start_us": 1764642204000000,
+   "duration_us": 131199999,
+   "attrs": {
+    "http.route": "/chat",
+    "http.response.status_code": 504
+   },
+   "events": [],
+   "error": true,
+   "error_message": "LLM stream timeout: no chunk for 120s"
+  },
+  {
+   "span_id": "1f6d15a99e6db214",
+   "parent_id": "67e9c3c1066ee8ae",
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "name": "agent.prepare",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642204000000,
+   "duration_us": 800000,
+   "attrs": {},
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "6b7e6454218faf6c",
+   "parent_id": "67e9c3c1066ee8ae",
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "name": "execute_tool read_image",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642204800000,
+   "duration_us": 9799999,
+   "attrs": {
+    "gen_ai.tool.name": "read_image",
+    "app.tool.status": "ok",
+    "app.image.count": 4,
+    "app.file.bytes": 11534336
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "267cd09ca1281665",
+   "parent_id": "67e9c3c1066ee8ae",
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764642214600000,
+   "duration_us": 120400000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "app.llm.input_images": 4
+   },
+   "events": [],
+   "error": true,
+   "error_message": "LLM stream timeout: no chunk for 120s"
+  }
+ ],
+ "causes": [
+  {
+   "span_id": "267cd09ca1281665",
+   "rule_id": "R7",
+   "severity": "high",
+   "message": "첫 토큰 없이 120초 타임아웃, 입력 이미지 4장",
+   "evidence": {
+    "입력 이미지": 4,
+    "최대 원본": "11MB",
+    "타임아웃": "120s"
+   }
+  }
+ ],
+ "metrics": [
+  {
+   "ts_us": 1764642184350000,
+   "running": 4,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642203272222,
+   "running": 5,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642222194444,
+   "running": 6,
+   "waiting": 3,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642241116666,
+   "running": 7,
+   "waiting": 3,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642260038888,
+   "running": 7,
+   "waiting": 4,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642278961110,
+   "running": 7,
+   "waiting": 3,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642297883332,
+   "running": 7,
+   "waiting": 3,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642316805554,
+   "running": 6,
+   "waiting": 2,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642335727776,
+   "running": 6,
+   "waiting": 1,
+   "source": "trace_estimate"
+  },
+  {
+   "ts_us": 1764642354649998,
+   "running": 5,
+   "waiting": 0,
+   "source": "trace_estimate"
+  }
+ ]
+}

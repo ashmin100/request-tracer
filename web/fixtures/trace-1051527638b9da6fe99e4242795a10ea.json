@@ -1,0 +1,171 @@
+{
+ "trace_id": "1051527638b9da6fe99e4242795a10ea",
+ "spans": [
+  {
+   "span_id": "914cc8e45843b623",
+   "parent_id": null,
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "document-load",
+   "service": "demo-front",
+   "kind": "internal",
+   "start_us": 1764641844000000,
+   "duration_us": 400000,
+   "attrs": {},
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "2e28588204ca45de",
+   "parent_id": null,
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "POST /api/chat",
+   "service": "demo-front",
+   "kind": "client",
+   "start_us": 1764641844400000,
+   "duration_us": 8199999,
+   "attrs": {},
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "d44df7524df8de46",
+   "parent_id": "2e28588204ca45de",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "POST /api/chat",
+   "service": "demo-spring",
+   "kind": "server",
+   "start_us": 1764641844420000,
+   "duration_us": 8160000,
+   "attrs": {
+    "http.route": "/api/chat",
+    "http.response.status_code": 200
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "0e99538dfa9e9dec",
+   "parent_id": "d44df7524df8de46",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "POST /chat",
+   "service": "ai-server",
+   "kind": "server",
+   "start_us": 1764641844500000,
+   "duration_us": 8000000,
+   "attrs": {
+    "http.route": "/chat",
+    "http.response.status_code": 200
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "c3292da3dbd7bf80",
+   "parent_id": "0e99538dfa9e9dec",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "agent.prepare",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764641844500000,
+   "duration_us": 700000,
+   "attrs": {},
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "016d6289a59bc0c8",
+   "parent_id": "0e99538dfa9e9dec",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "chat external-model-a",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764641845200000,
+   "duration_us": 1800000,
+   "attrs": {
+    "gen_ai.provider.name": "external-a",
+    "gen_ai.request.model": "external-model-a",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 5200,
+    "gen_ai.usage.output_tokens": 60,
+    "app.request.chars": 9800
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764641845900000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "b4e420e38af25a59",
+   "parent_id": "0e99538dfa9e9dec",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "execute_tool web_search",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764641847000000,
+   "duration_us": 1099999,
+   "attrs": {
+    "gen_ai.tool.name": "web_search",
+    "app.tool.status": "ok",
+    "app.request.chars": 24
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "3f99a66d91d60d37",
+   "parent_id": "0e99538dfa9e9dec",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "chat external-model-a",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764641848099999,
+   "duration_us": 4200000,
+   "attrs": {
+    "gen_ai.provider.name": "external-a",
+    "gen_ai.request.model": "external-model-a",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 7100,
+    "gen_ai.usage.output_tokens": 420,
+    "app.request.chars": 14100
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764641848900000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "73cc16c2e79c7497",
+   "parent_id": "0e99538dfa9e9dec",
+   "trace_id": "1051527638b9da6fe99e4242795a10ea",
+   "name": "es.write",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764641852300000,
+   "duration_us": 39999,
+   "attrs": {
+    "app.es.target": "usage"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  }
+ ],
+ "causes": [],
+ "metrics": []
+}

@@ -1,0 +1,791 @@
+/* 요청 추적기 화면. 의존성 없음.
+   데이터: 같은 출처의 분석 API(/api/*). 주소에 ?fixtures=1 이면 web/fixtures/*.json 을 읽는다.
+   고정 데이터 모드에서 &state=empty|down|offline|error 로 상태 화면을 확인할 수 있다.
+   span 이름·오류 메시지 등 데이터는 모두 esc() 를 거쳐 넣는다. */
+'use strict';
+
+const QS = new URLSearchParams(location.search);
+const FIX = QS.get('fixtures') === '1';
+const FIX_STATE = FIX ? QS.get('state') : null;
+if (QS.get('theme') === 'dark' || QS.get('theme') === 'light') document.documentElement.dataset.theme = QS.get('theme');
+
+const $ = id => document.getElementById(id);
+const ESC = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- 표기 ---------- */
+const RULES = {
+  R1: '생성 속도 저하', R2: '저장 대기', R3: '모델 서버 대기열', R4: '큰 파일 파싱', R5: '답 붙잡기',
+  R6: '답 되돌림', R7: '첫 토큰 없음', R8: '도구 오류 반복', R9: '모델 입력 한도 초과', R10: '에이전트 준비 지연',
+  C1: '느린 DB 쿼리', C2: '외부 호출 대기', C3: '평소보다 느림', C4: '오류 연쇄',
+};
+const SERVICE_LABEL = {'demo-front': '브라우저', 'demo-spring': '웹 서버'};
+const svcLabel = s => SERVICE_LABEL[s] || s;
+// [표시 이름, 막대 색, 글자 칩 배경]
+const KC = {
+  http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['도구', 'var(--green)', '#0a7343'],
+  es: ['ES', 'var(--amber)', '#875c00'], db: ['DB', 'var(--amber)', '#875c00'], parse: ['파싱', 'var(--violet)', '#6438e8'],
+  hold: ['대기', 'var(--red)', '#c0221c'], agent: ['에이전트', 'var(--slate)', '#56606e'],
+};
+function category(s) {
+  const n = s.name || '', a = s.attrs || {};
+  if (n.startsWith('chat ') || n.startsWith('chat.')) return 'llm';
+  if (n.startsWith('execute_tool')) return 'tool';
+  if (n.startsWith('subagent') || n.startsWith('agent.')) return 'agent';
+  if (n.startsWith('parse')) return 'parse';
+  if (n.startsWith('es.')) return 'es';
+  if (n === 'stream.hold') return 'hold';
+  if (a['db.system']) return 'db';
+  return 'http';
+}
+const LAYER = {main: '메인', in_tool: '도구 안'};
+const SEG_LABEL = [
+  [/^agent\.prepare/, '준비'], [/^parse/, '파싱'], [/^chat in_tool/, '도구 안 LLM'], [/^chat main/, '메인 LLM'], [/^chat/, 'LLM'],
+  [/^es\.write/, 'ES 저장'], [/^es\.search/, 'ES 검색'], [/^stream\.hold/, '답 붙잡기'], [/^file\.download/, '파일 받기'], [/^execute_tool/, '도구'],
+];
+const segLabel = k => (SEG_LABEL.find(([re]) => re.test(k)) || [0, k])[1];
+const PII = {api_key: 'API 키 모양', email: '이메일', phone: '전화번호', rrn: '주민등록번호 모양', card: '카드번호 모양'};
+const EGRESS_KIND = {llm: 'LLM', search: '검색어', internal_llm: 'LLM · 사내'};
+const SEV = {high: 0, mid: 1, low: 2};
+
+function fmtMs(ms) {
+  if (ms == null || isNaN(ms)) return '—';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
+  return s ? `${m}m ${s}s` : `${m}m`;
+}
+function fmtK(n) {
+  if (n == null || isNaN(n)) return '—';
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+const fmtInt = n => (n == null ? '—' : Number(n).toLocaleString('ko-KR'));
+const fmtPct = r => (r == null || isNaN(r) ? '—' : `${(r * 100).toFixed(1)}%`);
+const pad2 = n => String(n).padStart(2, '0');
+function fmtTime(us, withDate) {
+  if (!us) return '—';
+  const d = new Date(us / 1000);
+  const t = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const today = new Date().toDateString() === d.toDateString();
+  return withDate || !today ? `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${t}` : t;
+}
+function quantile(arr, q) {
+  if (!arr.length) return null;
+  const s = [...arr].sort((a, b) => a - b), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+const asList = (d, ...keys) => (Array.isArray(d) ? d : keys.map(k => d && d[k]).find(Array.isArray) || []);
+
+/* ---------- API ---------- */
+class ApiError extends Error {
+  constructor(kind, msg) { super(msg); this.kind = kind; } // kind: offline | store | notfound | http
+}
+async function api(path, body) {
+  if (FIX) return fixture(path, body);
+  let res;
+  try {
+    res = await fetch(path, body
+      ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)}
+      : {headers: {Accept: 'application/json'}});
+  } catch (e) {
+    throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
+  }
+  if (res.status === 404) throw new ApiError('notfound', 'HTTP 404');
+  if (res.status === 502 || res.status === 503 || res.status === 504) throw new ApiError('store', `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError('http', `HTTP ${res.status} · ${path.split('?')[0]}`);
+  try { return await res.json(); } catch (e) { throw new ApiError('http', '응답이 JSON 이 아닙니다'); }
+}
+// 분석 API 는 Jaeger 가 꺼져도 빈 결과를 준다. 빈 결과일 때만 /healthz 로 저장소 상태를 본다.
+async function storeDown() {
+  if (FIX) return FIX_STATE === 'down';
+  try {
+    const r = await fetch('/healthz', {headers: {Accept: 'application/json'}});
+    if (!r.ok) return true;
+    const j = await r.json().catch(() => ({}));
+    for (const k of ['jaeger', 'store', 'trace_store']) {
+      if (j && k in j) {
+        const v = j[k];
+        return v === false || (typeof v === 'string' && !/^(ok|up|true)$/i.test(v)) || (v && typeof v === 'object' && v.ok === false);
+      }
+    }
+    return false;
+  } catch (e) { return false; }
+}
+
+const FIX_FILES = [
+  [/^\/api\/traces\/([0-9a-zA-Z]+)$/, m => `trace-${m[1]}.json`],
+  [/^\/api\/traces$/, () => 'traces.json'],
+  [/^\/api\/errors$/, () => 'errors.json'],
+  [/^\/api\/security\/egress$/, () => 'security.json'],
+  [/^\/api\/service-map$/, () => 'service-map.json'],
+  [/^\/api\/compare$/, () => 'compare.json'],
+  [/^\/api\/stats\/spans$/, () => 'stats-spans.json'],
+  [/^\/api\/metrics\/llm$/, () => 'metrics-llm.json'],
+  [/^\/api\/overview$/, () => 'overview.json'],
+];
+const FIX_EMPTY = {
+  'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
+  'service-map.json': {nodes: [], edges: []}, 'overview.json': {},
+};
+async function fixture(path, body) {
+  await sleep(120);
+  const [p, q] = path.split('?');
+  const hit = FIX_FILES.map(([re, f]) => [re.exec(p), f]).find(([m]) => m);
+  if (!hit) throw new ApiError('notfound', 'HTTP 404');
+  const file = hit[1](hit[0]);
+  if (FIX_STATE === 'offline') throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
+  if (FIX_STATE === 'error') throw new ApiError('http', 'HTTP 500 · 고정 데이터 상태 시험');
+  if (FIX_STATE === 'empty' || FIX_STATE === 'down') {
+    if (file.startsWith('trace-')) throw new ApiError('notfound', 'HTTP 404');
+    return file in FIX_EMPTY ? FIX_EMPTY[file] : [];
+  }
+  const res = await fetch(`fixtures/${file}`);
+  if (!res.ok) throw new ApiError('notfound', 'HTTP 404');
+  let data = await res.json();
+  if (file === 'traces.json') {
+    const f = new URLSearchParams(q || '');
+    const needle = (f.get('q') || '').toLowerCase();
+    data = data.filter(t => (!f.get('service') || t.service === f.get('service'))
+      && (!f.get('min_ms') || t.total_ms >= +f.get('min_ms'))
+      && (f.get('error') !== 'true' || t.error)
+      && (!needle || [t.trace_id, t.root_name, t.service].some(v => String(v).toLowerCase().includes(needle))));
+    // 고정 데이터의 시각은 과거라 from/to 는 적용하지 않는다
+  }
+  if (file === 'compare.json' && body && body.trace_ids) {
+    const pick = data.filter(r => body.trace_ids.includes(r.trace_id));
+    if (pick.length) data = pick;
+  }
+  return data;
+}
+
+/* ---------- 상태 화면 ---------- */
+function stateHtml(kind, detail) {
+  const S = {
+    empty: ['', '아직 수집된 요청이 없습니다', '브라우저나 웹 서버에서 요청을 보내면 몇 초 안에 여기에 나타납니다.'],
+    store: ['wait', 'Collector·Jaeger 에 연결할 수 없습니다', '추적 저장소가 꺼져 있거나 아직 수집 중입니다. 저장소를 띄운 뒤 다시 시도하세요.'],
+    offline: ['err', '분석 서버에 연결할 수 없습니다', '분석 API(같은 주소의 /api)가 응답하지 않습니다. 고정 데이터로 보려면 주소에 ?fixtures=1 을 붙이세요.'],
+    notfound: ['', '이 요청을 찾을 수 없습니다', 'trace 가 아직 저장되지 않았거나 보관 기간이 지났습니다. 몇 초 뒤 다시 시도하세요.'],
+    http: ['err', 'API 오류', ''],
+  };
+  const [cls, title, msg] = S[kind] || S.http;
+  return `<div class="state ${cls}" role="status"><b>${esc(title)}</b><p>${esc(detail || msg)}</p><button class="btn" data-act="retry">다시 시도</button></div>`;
+}
+const loadingHtml = (t = '불러오는 중') => `<div class="loading">${esc(t)}</div>`;
+function errorHtml(e) {
+  if (e instanceof ApiError) return stateHtml(e.kind, e.kind === 'http' ? e.message : '');
+  console.error(e);
+  return stateHtml('http', String(e && e.message || e));
+}
+async function emptyHtml(msg) {
+  return (await storeDown()) ? stateHtml('store') : stateHtml('empty', msg);
+}
+
+/* ---------- 라우터 ---------- */
+const view = $('view');
+let gen = 0;
+let timers = [];
+const cache = {list: null, lastTrace: null};
+const crumb = (...parts) => {
+  $('crumb').innerHTML = parts.map((p, i) => (i === parts.length - 1 ? `<b>${esc(p[0])}</b>` : `<a href="${esc(p[1])}">${esc(p[0])}</a> ›`)).join(' ');
+};
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [path, qs] = h.split('?');
+  const parts = path.split('/');
+  return {name: parts[0] || 'traces', arg: parts[1] ? decodeURIComponent(parts[1]) : null, q: new URLSearchParams(qs || '')};
+}
+const ROUTES = {};
+function route() {
+  timers.forEach(clearInterval); timers = [];
+  observers.forEach(o => o.disconnect()); observers = [];
+  const r = parseHash();
+  if (!ROUTES[r.name]) r.name = 'traces';
+  document.querySelectorAll('.nav a.tab').forEach(a => {
+    const on = a.dataset.v === r.name;
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const token = ++gen;
+  window.scrollTo(0, 0);
+  ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
+}
+window.addEventListener('hashchange', route);
+view.addEventListener('click', e => { if (e.target.closest('[data-act=retry]')) route(); });
+let observers = [];
+function onResize(el, fn) { const o = new ResizeObserver(fn); o.observe(el); observers.push(o); }
+
+$('searchForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('searchBox').value.trim();
+  if (/^[0-9a-f]{16,32}$/i.test(v)) { location.hash = `#/trace/${v.toLowerCase()}`; return; }
+  LF.q = v;
+  if (parseHash().name === 'traces') route(); else location.hash = '#/traces';
+});
+
+/* ---------- 요청 목록 ---------- */
+const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
+const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
+const LF = {service: '', range: '24h', min: 0, error: false, causes: false, q: '', bin: null, auto: true};
+const picked = new Set();
+
+ROUTES.traces = async (r, token) => {
+  crumb(['요청 목록']);
+  view.innerHTML = `<div class="pad"><div class="chips" id="lfil"></div><div id="lbody">${loadingHtml()}</div></div>
+    <div class="bar" id="cbar" hidden></div>`;
+  renderFilters();
+  renderCbar();
+  await loadList(token, true);
+  timers.push(setInterval(() => { if (LF.auto && !document.hidden && token === gen) loadList(token, false); }, 5000));
+};
+
+function renderFilters() {
+  const svcs = [...new Set((cache.list || []).map(t => t.service).concat(LF.service ? [LF.service] : []))].sort();
+  const pressed = b => `aria-pressed="${b}"`;
+  $('lfil').innerHTML = `
+    <select id="fSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(s => `<option value="${esc(s)}"${s === LF.service ? ' selected' : ''}>${esc(svcLabel(s))}</option>`).join('')}</select>
+    ${RANGES.map(([k, l]) => `<button data-range="${k}" ${pressed(LF.range === k)}>${l === '전체' ? '전체 기간' : `최근 ${esc(l)}`}</button>`).join('')}
+    ${MINS.map(([v, l]) => `<button data-min="${v}" ${pressed(LF.min === v)}>${esc(l)}</button>`).join('')}
+    <button data-tog="error" ${pressed(LF.error)}>오류만</button>
+    <button data-tog="causes" ${pressed(LF.causes)}>원인 있음</button>
+    ${LF.q ? `<button data-clear="q" aria-pressed="true">검색: ${esc(LF.q)} ✕</button>` : ''}
+    ${LF.bin ? `<button data-clear="bin" aria-pressed="true">${esc(fmtMs(LF.bin[0]))}–${LF.bin[1] === Infinity ? '' : esc(fmtMs(LF.bin[1]))} ✕</button>` : ''}
+    <span class="sp"></span>
+    <button data-tog="auto" ${pressed(LF.auto)} title="5초마다 목록을 다시 불러온다">5초 새로고침</button>`;
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'fSvc') { LF.service = e.target.value; LF.bin = null; reloadList(); }
+  if (e.target.matches('input[data-pick]')) {
+    const id = e.target.dataset.pick;
+    if (e.target.checked) picked.add(id); else picked.delete(id);
+    renderCbar();
+  }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('#lfil button');
+  if (!b) return;
+  if (b.dataset.range) LF.range = b.dataset.range;
+  else if (b.dataset.min) LF.min = +b.dataset.min;
+  else if (b.dataset.tog) LF[b.dataset.tog] = !LF[b.dataset.tog];
+  else if (b.dataset.clear) LF[b.dataset.clear] = b.dataset.clear === 'q' ? '' : null;
+  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
+  LF.bin = null;
+  reloadList();
+});
+function reloadList() { renderFilters(); loadList(gen, true); }
+
+async function loadList(token, showLoading) {
+  const p = new URLSearchParams();
+  if (LF.service) p.set('service', LF.service);
+  const span = RANGES.find(x => x[0] === LF.range)[2];
+  if (span) { const now = Date.now() * 1000; p.set('from', String(now - span * 1e6)); p.set('to', String(now)); }
+  if (LF.min) p.set('min_ms', String(LF.min));
+  if (LF.error) p.set('error', 'true');
+  if (LF.q) p.set('q', LF.q);
+  if (showLoading) $('lbody').innerHTML = loadingHtml();
+  try {
+    const d = await api(`/api/traces?${p}`);
+    if (token !== gen) return;
+    cache.list = asList(d, 'traces', 'items');
+    $('navCount').textContent = cache.list.length ? fmtInt(cache.list.length) : '';
+    renderFilters();
+    await renderList();
+  } catch (e) {
+    if (token !== gen) return;
+    if (showLoading || !cache.list) $('lbody').innerHTML = errorHtml(e);
+    else { const n = $('lstale'); if (n) n.textContent = `새로고침 실패 · ${e.message}`; }
+  }
+}
+
+function histBins(rows) {
+  const vals = rows.map(t => t.total_ms);
+  const q95 = quantile(vals, 0.95) || 1000;
+  const NICE = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800].map(s => s * 1000);
+  const hi = NICE.find(v => v >= q95 * 1.05) || NICE[NICE.length - 1];
+  const n = 24, w = hi / n;
+  const bins = Array.from({length: n + 1}, (_, i) => ({lo: i * w, hi: i === n ? Infinity : (i + 1) * w, all: 0, cz: 0}));
+  rows.forEach(t => { const b = bins[Math.min(Math.floor(t.total_ms / w), n)]; b.all++; if ((t.causes || []).length) b.cz++; });
+  return {bins, hi};
+}
+
+async function renderList() {
+  const el = $('lbody');
+  if (!el) return;
+  const data = cache.list || [];
+  if (!data.length) { el.innerHTML = await emptyHtml(); return; }
+  const {bins, hi} = histBins(data);
+  const mx = Math.max(...bins.map(b => b.all), 1);
+  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
+  const hist = bins.map((b, i) => {
+    const on = LF.bin && LF.bin[0] === b.lo;
+    const label = `${fmtMs(b.lo)}${b.hi === Infinity ? ' 이상' : `–${fmtMs(b.hi)}`} · ${b.all}건${b.cz ? ` (원인 ${b.cz})` : ''}`;
+    const h = (b.all / mx) * 100, czh = b.all ? (b.cz / b.all) * h : 0;
+    return `<button data-bin="${i}" class="${b.cz && b.cz * 2 >= b.all ? 'sl' : ''}${LF.bin && !on ? ' dim' : ''}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${!!on}" style="flex-direction:column;justify-content:flex-end">
+      <i style="height:${(h - czh).toFixed(1)}%;border-radius:${czh ? '0' : '2px 2px 0 0'}"></i>${czh ? `<i style="height:${czh.toFixed(1)}%;background:var(--red);border-radius:${h - czh > 0.5 ? '0' : '2px 2px 0 0'};order:-1"></i>` : ''}</button>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">빨강 = 원인 규칙에 걸린 요청 · 막대를 누르면 그 구간만</span></div>
+    <div class="hist" id="hist">${hist}</div>
+    <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
+    <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
+    ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
+    ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
+      <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
+      <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
+      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${esc(t.root_name)}</td>
+      <td data-l="서비스">${esc(svcLabel(t.service))}</td>
+      <td data-l="전체" class="num">${esc(fmtMs(t.total_ms))}</td>
+      <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
+      <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="${esc(RULES[c] || '')}">${esc(c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
+    </tbody></table></div>` : stateHtml('empty', '조건에 맞는 요청이 없습니다. 필터를 풀어 보세요.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`;
+}
+document.addEventListener('click', e => {
+  const hb = e.target.closest('#hist button');
+  if (hb) {
+    const {bins} = histBins(cache.list || []);
+    const b = bins[+hb.dataset.bin];
+    LF.bin = LF.bin && LF.bin[0] === b.lo ? null : [b.lo, b.hi];
+    renderFilters(); renderList();
+    return;
+  }
+  if (e.target.closest('td.ck')) return;
+  const tr = e.target.closest('tr.row[data-trace]');
+  if (tr) location.hash = `#/trace/${encodeURIComponent(tr.dataset.trace)}`;
+});
+document.addEventListener('keydown', e => {
+  const tr = e.target.closest && e.target.closest('tr.row[data-trace]');
+  if (tr && e.key === 'Enter') location.hash = `#/trace/${encodeURIComponent(tr.dataset.trace)}`;
+});
+function renderCbar() {
+  const bar = $('cbar');
+  if (!bar) return;
+  bar.hidden = picked.size === 0;
+  bar.innerHTML = `<span class="mute">회차 비교에 ${picked.size}건 담음</span>
+    <button class="btn" data-act="unpick">비우기</button>
+    <button class="btn pri" data-act="compare" ${picked.size < 2 ? 'disabled title="2건 이상 고르세요"' : ''}>회차 비교 열기</button>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'unpick') { picked.clear(); renderCbar(); document.querySelectorAll('input[data-pick]').forEach(i => { i.checked = false; }); }
+  if (b.dataset.act === 'compare' && picked.size >= 2) location.hash = `#/compare?ids=${[...picked].map(encodeURIComponent).join(',')}`;
+});
+
+/* ---------- 요청 한 건 ---------- */
+ROUTES.trace = async (r, token) => {
+  const id = r.arg;
+  if (!id) { location.hash = '#/traces'; return; }
+  cache.lastTrace = id;
+  $('navTrace').href = `#/trace/${encodeURIComponent(id)}`;
+  crumb(['요청 목록', '#/traces'], [id.slice(0, 12)]);
+  view.innerHTML = loadingHtml();
+  let d;
+  try { d = await api(`/api/traces/${encodeURIComponent(id)}`); } catch (e) { if (token === gen) view.innerHTML = errorHtml(e); return; }
+  if (token !== gen) return;
+  const tr = d && (d.trace && d.trace.spans ? d.trace : d);
+  const spans = (tr && tr.spans) || [];
+  if (!spans.length) { view.innerHTML = (await storeDown()) ? stateHtml('store') : stateHtml('notfound'); return; }
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)));
+};
+
+function buildTree(spans) {
+  const byId = new Map(spans.map(s => [s.span_id, s]));
+  const kids = new Map();
+  const roots = [];
+  spans.forEach(s => {
+    if (s.parent_id && byId.has(s.parent_id)) {
+      if (!kids.has(s.parent_id)) kids.set(s.parent_id, []);
+      kids.get(s.parent_id).push(s);
+    } else roots.push(s);
+  });
+  const byStart = (a, b) => a.start_us - b.start_us;
+  const out = [];
+  const walk = (s, depth, parent) => {
+    out.push({s, depth, parent});
+    (kids.get(s.span_id) || []).sort(byStart).forEach(c => walk(c, depth + 1, s));
+  };
+  roots.sort(byStart).forEach(s => walk(s, 0, null));
+  return out;
+}
+function firstTokenUs(s) {
+  const ev = (s.events || []).find(e => e.name === 'first_token');
+  if (ev && ev.ts_us) return ev.ts_us;
+  const ttft = s.attrs && +s.attrs['app.llm.ttft_ms'];
+  return ttft ? s.start_us + ttft * 1000 : null;
+}
+const spanTitle = s => {
+  const layer = s.attrs && LAYER[s.attrs['app.agent.layer']];
+  return layer ? `${s.name} · ${layer}` : s.name;
+};
+
+function renderTrace(id, spans, causes, metrics) {
+  const rows = buildTree(spans);
+  const t0 = Math.min(...spans.map(s => s.start_us));
+  const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
+  const T = Math.max(t1 - t0, 1);
+  const pct = us => ((us - t0) / T) * 100;
+  causes = [...causes].sort((a, b) => (SEV[a.severity] ?? 3) - (SEV[b.severity] ?? 3));
+  const causeBy = new Map();
+  causes.forEach(c => { if (!causeBy.has(c.span_id)) causeBy.set(c.span_id, []); causeBy.get(c.span_id).push(c); });
+  const root = (rows.find(x => x.s.kind === 'server') || rows[0]).s;
+  const services = new Set(spans.map(s => s.service));
+  let tin = 0, tout = 0;
+  spans.forEach(s => { tin += +(s.attrs && s.attrs['gen_ai.usage.input_tokens']) || 0; tout += +(s.attrs && s.attrs['gen_ai.usage.output_tokens']) || 0; });
+  const hasErr = spans.some(s => s.error);
+  const st = hasErr ? `<span class="st bad">오류${causes.length ? ` · 원인 ${causes.length}` : ''}</span>`
+    : causes.length ? `<span class="st">느림 · 원인 ${causes.length}</span>` : '<span class="st ok">정상</span>';
+  // "평소": 목록에 같은 이름·서비스의 다른 요청이 3건 이상 있을 때 그 중앙값
+  const peers = (cache.list || []).filter(t => t.trace_id !== id && t.root_name === root.name && t.service === root.service).map(t => t.total_ms);
+  const usual = peers.length >= 3 ? quantile(peers, 0.5) : null;
+  crumb(['요청 목록', '#/traces'], [root.name]);
+
+  const ticks = [0, .25, .5, .75, 1].map(f => `<span>${esc(fmtMs((T * f) / 1000))}</span>`).join('');
+  const mini = rows.map((x, i) => {
+    const s = x.s;
+    return `<i style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .4).toFixed(2)}%;top:${(3 + i * (24 / Math.max(rows.length, 1))).toFixed(1)}px;background:${KC[category(s)][1]}"></i>`;
+  }).join('') + [...causeBy.keys()].map(sid => spans.find(s => s.span_id === sid)).filter(Boolean)
+    .map(s => `<s style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .4).toFixed(2)}%"></s>`).join('');
+
+  view.innerHTML = `
+    <div class="tsum">
+      <span class="t">${esc(root.name)}</span>${st}
+      <span class="kv">전체<b>${esc(fmtMs(T / 1000))}</b></span>
+      ${usual != null ? `<span class="kv" title="목록의 같은 요청 ${peers.length}건 중앙값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
+      <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
+      ${tin || tout ? `<span class="kv">토큰<b>${esc(fmtK(tin))} / ${esc(fmtK(tout))}</b></span>` : ''}
+      <span class="kv">시작<b>${esc(fmtTime(t0))}</b></span>
+      <span class="tid">${esc(id)}</span>
+    </div>
+    <div class="mini" aria-label="전체 타임라인 미니맵">${mini}</div>
+    <div class="ticks">${ticks}</div>
+    <div class="body">
+      <div class="tree">
+        <div class="thead"><span>구간</span><span>타임라인</span><span style="text-align:right">시간</span></div>
+        <div id="rows"></div>
+        <div class="vl">
+          <div class="vlh"><b>같은 시각 모델 서버 ${metricBadge(metrics)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기 &nbsp;음영 = 이 요청</span></div>
+          <div class="fig" id="vfig"></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="tabs" role="tablist"><button role="tab" data-p="causes">원인 ${causes.length}</button><button role="tab" data-p="span">구간 상세</button></div>
+        <div class="pane" id="p-causes" role="tabpanel"></div>
+        <div class="pane" id="p-span" role="tabpanel" hidden></div>
+      </aside>
+    </div>`;
+
+  let sel = causes.length && spans.some(s => s.span_id === causes[0].span_id) ? causes[0].span_id : root.span_id;
+  const drawRows = () => {
+    $('rows').innerHTML = rows.map(({s, depth, parent}) => {
+      const [kl, kc, kbg] = KC[category(s)];
+      const tin = s.attrs && s.attrs['gen_ai.usage.input_tokens'], tout = s.attrs && s.attrs['gen_ai.usage.output_tokens'];
+      const ft = firstTokenUs(s);
+      const cz = causeBy.get(s.span_id);
+      const newSvc = !parent || parent.service !== s.service;
+      return `<button class="r${cz ? ' hot' : ''}${s.error ? ' bad' : ''}${s.span_id === sel ? ' on' : ''}" data-s="${esc(s.span_id)}" aria-pressed="${s.span_id === sel}">
+        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}</span>
+        <span class="lane"><i style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
+        <span class="d">${esc(fmtMs(s.duration_us / 1000))}</span></button>`;
+    }).join('');
+  };
+  const drawSpan = () => {
+    const s = spans.find(x => x.span_id === sel);
+    if (!s) return;
+    const [kl, , kbg] = KC[category(s)];
+    const cz = causeBy.get(s.span_id) || [];
+    const attrs = Object.entries(s.attrs || {}).sort(([a], [b]) => a.localeCompare(b));
+    const evs = s.events || [];
+    $('p-span').innerHTML = `
+      <div><span class="k" style="background:${kbg}">${esc(kl)}</span> <b style="overflow-wrap:anywhere">${esc(spanTitle(s))}</b></div>
+      <div class="mono" style="font-size:13px">${esc(fmtMs((s.start_us - t0) / 1000))} → ${esc(fmtMs((s.start_us + s.duration_us - t0) / 1000))} · ${esc(fmtMs(s.duration_us / 1000))} · ${esc(svcLabel(s.service))}${s.kind ? ` · ${esc(s.kind)}` : ''}</div>
+      ${cz.length ? `<div>${cz.map(c => `<span class="rid" title="${esc(RULES[c.rule_id] || '')}">${esc(c.rule_id)}</span>`).join('')}</div>` : ''}
+      ${s.error ? `<div class="errbox">${esc(s.error_message || '오류')}</div>` : ''}
+      ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : '<p class="mute">속성 없음</p>'}
+      ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`+${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
+      <div class="note">프롬프트·답변·첨부 원문은 저장하지 않는다. 설정으로 켤 때만 앞 200자.</div>`;
+  };
+  $('p-causes').innerHTML = causes.length ? causes.map(c => {
+    const ev = Object.entries(c.evidence || {}).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+    const target = spans.find(s => s.span_id === c.span_id);
+    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${esc(c.message)}</b>
+      ${RULES[c.rule_id] ? `<em style="margin-top:2px">${esc(RULES[c.rule_id])}</em>` : ''}
+      ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
+      <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
+  }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>';
+  const tab = p => {
+    view.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
+    $('p-causes').hidden = p !== 'causes'; $('p-span').hidden = p !== 'span';
+  };
+  const pick = (sid, scroll) => {
+    sel = sid; drawRows(); drawSpan(); tab('span');
+    if (scroll) { const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`); if (b) b.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+  };
+  $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s); });
+  $('p-causes').addEventListener('click', e => { const b = e.target.closest('.cause'); if (b && spans.some(s => s.span_id === b.dataset.s)) pick(b.dataset.s, true); });
+  view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); });
+  drawRows(); drawSpan(); tab(causes.length ? 'causes' : 'span');
+  const fig = $('vfig');
+  const draw = () => drawMetrics(fig, metrics, [t0, t1]);
+  onResize(fig, draw);
+}
+
+function metricBadge(points) {
+  if (!points || !points.length) return '';
+  return points.some(p => p.source === 'trace_estimate') ? '<span class="est" title="모델 서버 지표 대신 trace 안의 동시 LLM 구간 수로 만든 근사치">추정 · trace 기반</span>' : '';
+}
+function drawMetrics(el, points, shade) {
+  const W = el.clientWidth, H = el.clientHeight;
+  if (!W) return;
+  if (!points || !points.length) { el.innerHTML = '<div class="note" style="margin-top:8px">이 시각의 모델 서버 지표가 없습니다.</div>'; return; }
+  const pts = [...points].sort((a, b) => a.ts_us - b.ts_us);
+  let x0 = pts[0].ts_us, x1 = pts[pts.length - 1].ts_us;
+  if (shade) { x0 = Math.min(x0, shade[0]); x1 = Math.max(x1, shade[1]); }
+  if (x1 === x0) x1 = x0 + 1;
+  const m = {l: 26, r: 8, t: 10, b: 18}, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ymax = Math.max(4, Math.ceil(Math.max(...pts.map(p => Math.max(p.running || 0, p.waiting || 0))) / 2) * 2);
+  const x = us => m.l + ((us - x0) / (x1 - x0)) * iw, y = n => m.t + ih - (n / ymax) * ih;
+  const path = k => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.ts_us).toFixed(1)},${y(p[k] || 0).toFixed(1)}`).join('');
+  const grid = [0, ymax / 2, ymax].map(n => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(n)}" y2="${y(n)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(n) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${n}</text>`).join('');
+  const sh = shade ? `<rect x="${x(shade[0]).toFixed(1)}" y="${m.t}" width="${Math.max(x(shade[1]) - x(shade[0]), 1).toFixed(1)}" height="${ih}" fill="var(--red)" opacity=".09"/>` : '';
+  el.innerHTML = `<svg role="img" aria-label="모델 서버 처리 중·대기 요청 수">${sh}${grid}
+    <path d="${path('running')}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="${path('waiting')}" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="${m.l}" y="${H - 3}" font-size="11" fill="var(--mute)" font-family="JetBrains Mono,monospace">${esc(fmtTime(x0))}</text>
+    <text x="${W - m.r}" y="${H - 3}" font-size="11" fill="var(--mute)" text-anchor="end" font-family="JetBrains Mono,monospace">${esc(fmtTime(x1))}</text></svg>`;
+}
+
+/* ---------- 오류 ---------- */
+const EF = {swallowed: false, sel: 0};
+ROUTES.errors = async (r, token) => {
+  crumb(['오류']);
+  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
+  const d = await api('/api/errors');
+  if (token !== gen) return;
+  const all = asList(d, 'groups', 'errors');
+  $('navErr').textContent = all.length ? `${all.length}종 · ${fmtInt(all.reduce((a, g) => a + (g.count || 0), 0))}건` : '';
+  if (!all.length) { view.innerHTML = `<div class="pad">${await emptyHtml('수집된 오류가 없습니다. 오류가 난 요청이 들어오면 같은 종류끼리 묶어 보여 줍니다.')}</div>`; return; }
+  const render = () => {
+    const groups = all.filter(g => !EF.swallowed || g.swallowed);
+    if (EF.sel >= groups.length) EF.sel = 0;
+    const mx = Math.max(1, ...groups.flatMap(g => g.buckets || []));
+    const g = groups[EF.sel];
+    view.innerHTML = `<div class="pad">
+      <div class="chips" id="efil"><button aria-pressed="${!EF.swallowed}" data-sw="0">모든 오류</button><button aria-pressed="${EF.swallowed}" data-sw="1">삼킨 오류만</button></div>
+      ${groups.length ? `<div class="ebody">
+        <div>
+          <div class="vlh" style="margin-bottom:4px"><b>오류 묶음 <span class="mute">· ${groups.length}종</span></b><span class="mute">메시지의 숫자·경로·따옴표 안 값을 지우고 하나로 묶음</span></div>
+          <div id="egs">${groups.map((e, i) => `<button class="eg${i === EF.sel ? ' on' : ''}" data-e="${i}" aria-pressed="${i === EF.sel}">
+            <span><b>${esc(e.fingerprint)}</b><span class="mute">${esc(svcLabel(e.service))} · ${esc(e.span_name)} ${e.swallowed ? '· <span class="swal">삼킨 오류</span>' : ''}</span></span>
+            <span class="spark" aria-hidden="true">${(e.buckets || []).map(n => `<i style="height:${Math.max((n / mx) * 100, 6).toFixed(0)}%"></i>`).join('')}</span>
+            <span class="num">${esc(fmtInt(e.count))}건</span></button>`).join('')}</div>
+        </div>
+        <div class="box" id="edet">${g ? errDetail(g) : ''}</div>
+      </div>` : stateHtml('empty', '삼킨 오류가 없습니다.').replace(/<button[^>]*>다시 시도<\/button>/, '')}</div>`;
+  };
+  render();
+  view.onclick = e => {
+    const b = e.target.closest('.eg');
+    if (b) { EF.sel = +b.dataset.e; render(); return; }
+    const f = e.target.closest('#efil button');
+    if (f) { EF.swallowed = f.dataset.sw === '1'; EF.sel = 0; render(); }
+  };
+};
+function errDetail(e) {
+  return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+      <span>${e.rule_id ? `<span class="rid" title="${esc(RULES[e.rule_id] || '')}">${esc(e.rule_id)}</span><span class="mute">${esc(RULES[e.rule_id] || '')}</span>` : '<span class="mute">걸린 규칙 없음</span>'}</span>
+      <span class="mute">처음 ${esc(fmtTime(e.first_us))} · 마지막 ${esc(fmtTime(e.last_us))}</span></div>
+    <h3 style="margin-top:10px">자동 분석</h3>
+    <p style="font-size:14px">${esc(e.analysis || '분석 결과 없음')}</p>
+    ${(e.chain || []).length ? `<b style="font-size:13px">오류가 이어진 경로</b><div class="chain">${e.chain.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
+    ${(e.trace_ids || []).length ? `<b style="font-size:13px">이 묶음의 요청</b><div class="links" style="margin-top:6px">${e.trace_ids.slice(0, 12).map(t => `<a href="#/trace/${encodeURIComponent(t)}">${esc(String(t).slice(0, 12))}</a>`).join('')}</div>` : ''}
+    <div class="note" style="margin-top:12px">메시지는 숫자·경로·사용자 입력을 지운 형태만 묶는다. 원문은 해당 요청의 구간에서 500자 제한으로만 본다.</div>`;
+}
+
+/* ---------- 데이터 보안 ---------- */
+ROUTES.security = async (r, token) => {
+  crumb(['데이터 보안']);
+  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
+  const d = await api('/api/security/egress');
+  if (token !== gen) return;
+  const eg = asList(d && d.egress);
+  if (!d || (!eg.length && !d.external_calls)) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
+  const ext = eg.filter(x => x.kind !== 'internal_llm');
+  const llmCalls = ext.filter(x => x.kind === 'llm').reduce((a, x) => a + x.calls, 0);
+  const searchCalls = ext.filter(x => x.kind === 'search').reduce((a, x) => a + x.calls, 0);
+  // redacted 는 {total, spans, requests}. 종류별 키가 오면 그대로 막대로 보인다
+  const R0 = d.redacted || {};
+  const kinds = Object.entries(R0).filter(([k]) => !['total', 'spans', 'requests'].includes(k)).sort((a, b) => b[1] - a[1]);
+  const redTotal = R0.total ?? kinds.reduce((a, [, n]) => a + n, 0);
+  const red = kinds.length ? kinds : [['지운 값', R0.total], ['지운 값이 있던 구간', R0.spans], ['지운 값이 있던 요청', R0.requests]].filter(([, n]) => n != null);
+  const rmax = Math.max(1, ...red.map(x => x[1]));
+  view.innerHTML = `<div class="pad">
+    <div class="vlh" style="margin-bottom:10px"><b>데이터가 어디로 나갔나</b><span class="mute">요청 단위로만 집계, 사용자별 열람 기록은 만들지 않음</span></div>
+    <div class="kpis">
+      <div class="kpi"><span>회사 밖으로 나간 호출</span><b>${esc(fmtInt(d.external_calls))}</b><small>외부 모델 ${esc(fmtInt(llmCalls))} · 웹 검색 ${esc(fmtInt(searchCalls))}</small></div>
+      <div class="kpi"><span>사내 모델만 쓴 요청</span><b>${esc(fmtPct(d.internal_only_ratio))}</b></div>
+      <div class="kpi"><span>추적 기록에서 지운 민감 값</span><b>${esc(fmtInt(redTotal))}</b></div>
+      <div class="kpi"><span>원문 저장</span><b>${d.content_enabled ? '켜짐' : '꺼짐'}</b>${d.content_enabled ? '<small>프롬프트 앞 200자 저장 중</small>' : ''}</div>
+    </div>
+    <div class="two">
+      <div class="scroll"><table class="stack"><thead><tr><th>나간 곳</th><th>종류</th><th class="num">호출</th><th class="num">보낸 글자</th></tr></thead><tbody>
+        ${eg.map(x => `<tr><td data-l="나간 곳">${esc(x.target)}</td><td data-l="종류">${esc(EGRESS_KIND[x.kind] || x.kind)}</td><td data-l="호출" class="num">${esc(fmtInt(x.calls))}</td><td data-l="보낸 글자" class="num">${x.kind === 'internal_llm' ? '—' : esc(fmtK(x.chars_sent))}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">외부 호출 없음</td></tr>'}
+      </tbody></table></div>
+      <div>
+        <b style="font-size:14px">Collector 에서 지운 값 (저장 전)</b>
+        <div style="margin-top:8px">${red.length ? red.map(([k, n]) => `<div class="hb"><span>${esc(PII[k] || k)}</span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%;background:var(--amber)"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">지운 값 없음</p>'}</div>
+        <div class="note" style="margin-top:10px">추적 기록에 이메일·전화번호·주민번호·API 키 모양의 값이 들어오면 저장 전에 지우고 개수만 남긴다. 무엇이 지워졌는지는 남기지 않는다.</div>
+      </div>
+    </div></div>`;
+};
+
+/* ---------- 서비스 지도 ---------- */
+ROUTES.map = async (r, token) => {
+  crumb(['서비스 지도']);
+  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
+  const d = await api('/api/service-map');
+  if (token !== gen) return;
+  const nodes = asList(d && d.nodes), edges = asList(d && d.edges);
+  if (!nodes.length) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
+  view.innerHTML = `<div class="pad">
+    <div class="vlh"><b>서비스 지도</b><span class="mute">원 둘레 빨강 = 원인에 걸린 요청 비율 · 선 위 = 평균 지연 · 원을 누르면 그 서비스의 요청 목록</span></div>
+    <div class="map" id="map"></div></div>`;
+  const mp = $('map');
+  // 들어오는 선이 없는 곳에서 시작해 가장 긴 경로 깊이로 열을 나눈다
+  const depth = new Map(nodes.map(n => [n.name, 0]));
+  for (let i = 0; i < nodes.length; i++) edges.forEach(e => { if (depth.has(e.source) && depth.has(e.target) && e.source !== e.target) depth.set(e.target, Math.max(depth.get(e.target), Math.min(depth.get(e.source) + 1, nodes.length))); });
+  const cols = [];
+  nodes.forEach(n => { const k = depth.get(n.name); (cols[k] = cols[k] || []).push(n); });
+  const layers = cols.filter(Boolean);
+  const PAL = ['var(--slate)', 'var(--violet)', 'var(--green)', 'var(--blue)', 'var(--amber)'];
+  const color = new Map();
+  layers.forEach((c, i) => c.forEach((n, j) => color.set(n.name, i < 3 ? PAL[i] : PAL[(3 + j) % PAL.length])));
+  const draw = () => {
+    const W = mp.clientWidth;
+    if (!W) return;
+    const narrow = W < 640;
+    const H = narrow ? Math.max(380, layers.length * 190) : Math.max(380, Math.max(...layers.map(c => c.length)) * 130);
+    mp.style.height = `${H}px`;
+    const pos = new Map();
+    layers.forEach((c, i) => c.forEach((n, j) => {
+      const a = (i + .5) / layers.length, b = (j + .5) / c.length;
+      pos.set(n.name, narrow ? [b * W, a * H - 10] : [a * W, b * H - 14]);
+    }));
+    const R = narrow ? 24 : 30;
+    const arc = (cx, cy, rr, f) => {
+      if (f >= .999) return `M${cx},${cy - rr} A${rr},${rr} 0 1 1 ${cx - .01},${cy - rr}`;
+      const a = f * 2 * Math.PI - Math.PI / 2;
+      return `M${cx},${cy - rr} A${rr},${rr} 0 ${f > .5 ? 1 : 0} 1 ${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+    };
+    const halo = 'style="paint-order:stroke;stroke:var(--bg);stroke-width:4px"';
+    mp.innerHTML = `<svg role="img" aria-label="서비스 지도"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--slate)"/></marker></defs>
+      ${edges.filter(e => pos.has(e.source) && pos.has(e.target)).map(e => {
+        const [x1, y1] = pos.get(e.source), [x2, y2] = pos.get(e.target);
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+        const a = [x1 + ux * (R + 4), y1 + uy * (R + 4)], b = [x2 - ux * (R + 8), y2 - uy * (R + 8)];
+        return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--line)" stroke-width="3" marker-end="url(#ah)"/>
+          ${narrow ? `<text x="${a[0] + (b[0] - a[0]) * .62 + 6}" y="${a[1] + (b[1] - a[1]) * .62}" text-anchor="start" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--mute)" ${halo}>${esc(fmtMs(e.avg_ms))}</text>` : `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--mute)" ${halo}>${esc(fmtMs(e.avg_ms))} · ${esc(fmtInt(e.calls))}회</text>`}`;
+      }).join('')}
+      ${nodes.map(n => {
+        const [x, y] = pos.get(n.name);
+        const f = Math.min(Math.max(n.cause_ratio || 0, 0), 1);
+        return `<g class="node" data-svc="${esc(n.name)}" tabindex="0" role="link" aria-label="${esc(svcLabel(n.name))} 요청 목록" style="cursor:pointer">
+          <circle cx="${x}" cy="${y}" r="${R}" fill="var(--bg)" stroke="${color.get(n.name)}" stroke-width="6"/>
+          ${f > 0 ? `<path d="${arc(x, y, R, Math.max(f, .02))}" fill="none" stroke="var(--red)" stroke-width="6"/>` : ''}
+          <text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--ink)">${esc(fmtK(n.calls))}</text>
+          <text x="${x}" y="${y + R + 18}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)" ${halo}>${esc(svcLabel(n.name))}</text>
+          ${narrow ? `<text x="${x}" y="${y + R + 32}" text-anchor="middle" font-size="11" fill="var(--mute)" ${halo}>원인 ${esc(fmtPct(n.cause_ratio))}</text><text x="${x}" y="${y + R + 46}" text-anchor="middle" font-size="11" fill="var(--mute)" ${halo}>오류 ${esc(fmtPct(n.error_ratio))}</text>` : `<text x="${x}" y="${y + R + 34}" text-anchor="middle" font-size="12" fill="var(--mute)" ${halo}>원인 ${esc(fmtPct(n.cause_ratio))} · 오류 ${esc(fmtPct(n.error_ratio))}</text>`}</g>`;
+      }).join('')}</svg>`;
+  };
+  onResize(mp, draw);
+  const go = el => { LF.service = el.dataset.svc; LF.bin = null; location.hash = '#/traces'; };
+  mp.addEventListener('click', e => { const g = e.target.closest('.node'); if (g) go(g); });
+  mp.addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && e.key === 'Enter') go(g); });
+};
+
+/* ---------- 회차 비교 ---------- */
+ROUTES.compare = async (r, token) => {
+  crumb(['회차 비교']);
+  const ids = (r.q.get('ids') || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (ids.length < 2) {
+    view.innerHTML = `<div class="pad"><div class="state"><b>비교할 요청을 2건 이상 고르세요</b>
+      <p>요청 목록에서 같은 질문을 보낸 요청의 왼쪽 칸을 체크하고 「회차 비교 열기」를 누르면 구간별 시간을 나란히 본다.</p>
+      ${picked.size >= 2 ? `<button class="btn pri" data-act="compare">고른 ${picked.size}건 비교</button>` : '<a class="btn" href="#/traces" style="text-decoration:none">요청 목록으로</a>'}</div></div>`;
+    return;
+  }
+  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
+  const d = await api('/api/compare', {trace_ids: ids});
+  if (token !== gen) return;
+  const rows = asList(d, 'rows').sort((a, b) => a.started_us - b.started_us);
+  if (!rows.length) { view.innerHTML = `<div class="pad">${(await storeDown()) ? stateHtml('store') : stateHtml('notfound', '고른 요청의 구간 정보를 아직 찾을 수 없습니다.')}</div>`; return; }
+  const keys = [];
+  rows.forEach(x => Object.keys(x.segments || {}).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+  const val = (x, k) => (x.segments || {})[k];
+  const mins = keys.map(k => Math.min(...rows.map(x => val(x, k) ?? Infinity)));
+  const maxs = keys.map(k => Math.max(...rows.map(x => val(x, k) ?? -Infinity)));
+  const spr = keys.map((_, j) => (isFinite(maxs[j] - mins[j]) ? maxs[j] - mins[j] : 0));
+  const top = spr.indexOf(Math.max(...spr));
+  const ms = Math.max(...spr) || 1;
+  view.innerHTML = `<div class="pad">
+    <div class="vlh" style="margin-bottom:8px"><b>${rows.length}회 · 구간별 시간</b><span class="mute">칸 색이 진할수록 그 구간의 최솟값보다 오래 걸림</span></div>
+    <div class="scroll"><table><thead><tr><th>회차</th>${keys.map(k => `<th class="num" title="${esc(k)}">${esc(segLabel(k))}</th>`).join('')}<th class="num">전체</th></tr></thead><tbody>
+      ${rows.map((x, i) => `<tr><td><a href="#/trace/${encodeURIComponent(x.trace_id)}">${i + 1}회</a> <span class="mute mono">${esc(fmtTime(x.started_us))}</span></td>
+        ${keys.map((k, j) => { const v = val(x, k); const f = v == null ? 0 : (v - mins[j]) / ms; return `<td class="num">${v == null ? '<span class="mute">—</span>' : `<span class="heat" style="background:color-mix(in srgb,var(--red) ${Math.round(f * 45)}%,transparent)">${esc(fmtMs(v))}</span>`}</td>`; }).join('')}
+        <td class="num"><b>${esc(fmtMs(x.total_ms))}</b></td></tr>`).join('')}
+    </tbody></table></div>
+    ${spr[top] > 0 ? `<p class="mute" style="margin-top:10px">가장 크게 갈린 구간: <b>${esc(segLabel(keys[top]))}</b> (${esc(fmtMs(mins[top]))} ~ ${esc(fmtMs(maxs[top]))})</p>` : ''}</div>`;
+};
+
+/* ---------- 현황 ---------- */
+ROUTES.overview = async (r, token) => {
+  crumb(['현황']);
+  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
+  const [ov, stats, llm, list] = await Promise.allSettled([api('/api/overview'), api('/api/stats/spans'), api('/api/metrics/llm'), api('/api/traces')]);
+  if (token !== gen) return;
+  const failed = [ov, stats, llm, list].filter(x => x.status === 'rejected');
+  if (failed.length === 4) { view.innerHTML = `<div class="pad">${errorHtml(failed[0].reason)}</div>`; return; }
+  const o = (ov.value && typeof ov.value === 'object' && !Array.isArray(ov.value)) ? ov.value : {};
+  const traces = list.status === 'fulfilled' ? asList(list.value, 'traces', 'items') : [];
+  const sp = stats.status === 'fulfilled' ? asList(stats.value, 'spans', 'items') : [];
+  const pts = llm.status === 'fulfilled' ? asList(llm.value, 'points', 'items') : [];
+  // /api/overview 에 값이 없으면 목록에서 계산한다
+  const tot = traces.map(t => t.total_ms);
+  const reqs = o.requests ?? traces.length;
+  const p50 = o.p50_ms ?? quantile(tot, .5), p90 = o.p90_ms ?? quantile(tot, .9);
+  const czr = o.cause_ratio ?? (traces.length ? traces.filter(t => (t.causes || []).length).length / traces.length : null);
+  let rc = o.rule_counts;
+  if (!rc) { rc = {}; traces.forEach(t => (t.causes || []).forEach(c => { rc[c] = (rc[c] || 0) + 1; })); }
+  const rcs = Object.entries(rc).sort((a, b) => b[1] - a[1]);
+  if (!reqs && !sp.length && !pts.length) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
+  const rmax = Math.max(1, ...rcs.map(x => x[1]));
+  const dp90 = o.p90_prev_ms != null && p90 != null ? p90 - o.p90_prev_ms : null;
+  view.innerHTML = `<div class="pad">
+    ${failed.length ? `<div class="note" style="margin-bottom:10px">일부 집계를 불러오지 못했다: ${esc(failed.map(f => f.reason && f.reason.message).join(', '))}</div>` : ''}
+    <div class="kpis">
+      <div class="kpi"><span>요청</span><b>${esc(fmtInt(reqs))}</b></div>
+      <div class="kpi"><span>응답 p50</span><b>${esc(fmtMs(p50))}</b></div>
+      <div class="kpi"><span>응답 p90</span><b>${esc(fmtMs(p90))}</b>${dp90 != null ? `<small>이전보다 ${dp90 >= 0 ? '+' : '−'}${esc(fmtMs(Math.abs(dp90)))}</small>` : ''}</div>
+      <div class="kpi"><span>원인 걸린 요청</span><b>${esc(fmtPct(czr))}</b></div>
+    </div>
+    <div class="two">
+      <div><b style="font-size:14px">원인 규칙별 발생 수</b><div style="margin-top:8px">${rcs.length ? rcs.map(([k, n]) => `<div class="hb"><span><span class="rid">${esc(k)}</span>${esc(RULES[k] || '')}</span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">걸린 원인 없음</p>'}</div></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>구간</th><th class="num">건수</th><th class="num">p50</th><th class="num">p90</th><th class="num">오류율</th></tr></thead><tbody>
+        ${sp.map(s => `<tr><td data-l="구간">${esc(s.name)} <span class="mute">${esc(svcLabel(s.service || ''))}</span></td><td data-l="건수" class="num">${esc(fmtInt(s.count))}</td><td data-l="p50" class="num">${esc(fmtMs(s.p50_ms))}</td><td data-l="p90" class="num">${esc(fmtMs(s.p90_ms))}</td><td data-l="오류율" class="num">${esc(fmtPct(s.error_ratio))}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">구간 통계 없음</td></tr>'}
+      </tbody></table></div>
+    </div>
+    <div class="vl" style="padding-inline:0;margin-top:16px">
+      <div class="vlh"><b>모델 서버 처리 중·대기 ${metricBadge(pts)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기</span></div>
+      <div class="fig" id="ofig"></div>
+    </div></div>`;
+  const fig = $('ofig');
+  onResize(fig, () => drawMetrics(fig, pts, null));
+};
+
+/* ---------- 시작 ---------- */
+$('env').innerHTML = FIX ? '고정 데이터 모드<br><span class="fx">fixtures</span>' : '분석 API · 같은 주소<br>원문 저장은 데이터 보안 화면에서';
+api('/api/errors').then(d => {
+  const all = asList(d, 'groups', 'errors');
+  if (all.length) $('navErr').textContent = `${all.length}종 · ${fmtInt(all.reduce((a, g) => a + (g.count || 0), 0))}건`;
+}).catch(() => {});
+if (!location.hash) history.replaceState(null, '', '#/traces');
+route();

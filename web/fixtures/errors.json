@@ -1,0 +1,197 @@
+[
+ {
+  "fingerprint": "context length exceeded: <N> > 131072 tokens",
+  "service": "ai-server",
+  "span_name": "chat local-model",
+  "count": 12,
+  "first_us": 1764627144000000.0,
+  "last_us": 1764638664000000.0,
+  "buckets": [
+   0,
+   1,
+   0,
+   2,
+   1,
+   0,
+   3,
+   2,
+   1,
+   0,
+   1,
+   1
+  ],
+  "swallowed": false,
+  "rule_id": "R9",
+  "analysis": "모델 입력이 한도를 넘었다. 12건 중 11건이 같은 요청 안에서 read_file 결과가 연달아 쌓인 뒤 발생.",
+  "chain": [
+   "read_file × 10 · 결과 합 25만 자",
+   "chat local-model · 입력 한도 초과",
+   "사용자에게 오류 응답"
+  ],
+  "trace_ids": [
+   "3685708fd594a6861aa73f181e657dc5",
+   "fc439d82332e8b116deb9c61495ceefa"
+  ]
+ },
+ {
+  "fingerprint": "KeyError: <val>",
+  "service": "ai-server",
+  "span_name": "execute_tool analyze_table",
+  "count": 9,
+  "first_us": 1764625344000000,
+  "last_us": 1764639024000000.0,
+  "buckets": [
+   1,
+   0,
+   0,
+   1,
+   2,
+   1,
+   0,
+   0,
+   2,
+   1,
+   1,
+   0
+  ],
+  "swallowed": true,
+  "rule_id": "R8",
+  "analysis": "표 분석 도구 오류를 결과 문자열로 바꿔 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.",
+  "chain": [
+   "analyze_table 1차 KeyError",
+   "도구 오류 삼킴 → 재시도",
+   "3회 실패 후 다른 도구로 답"
+  ],
+  "trace_ids": [
+   "0f826a89cf68c399c5f4cf320c1a5842"
+  ]
+ },
+ {
+  "fingerprint": "LLM stream timeout: no chunk for <N>s",
+  "service": "ai-server",
+  "span_name": "chat local-model",
+  "count": 5,
+  "first_us": 1764630384000000.0,
+  "last_us": 1764638304000000.0,
+  "buckets": [
+   0,
+   0,
+   1,
+   0,
+   0,
+   2,
+   0,
+   0,
+   1,
+   0,
+   1,
+   0
+  ],
+  "swallowed": false,
+  "rule_id": "R7",
+  "analysis": "첫 토큰 없이 120초가 지났다. 5건 모두 입력에 이미지가 있고, 최대 원본 11MB.",
+  "chain": [
+   "read_image 원본 4장 첨부",
+   "chat local-model · 첫 토큰 없음",
+   "120초 타임아웃"
+  ],
+  "trace_ids": [
+   "0b8854ad38f0a6c65807928d28195609"
+  ]
+ },
+ {
+  "fingerprint": "FileServer 404: <path>",
+  "service": "ai-server",
+  "span_name": "file.download",
+  "count": 7,
+  "first_us": 1764617784000000.0,
+  "last_us": 1764636144000000.0,
+  "buckets": [
+   2,
+   1,
+   0,
+   0,
+   0,
+   1,
+   1,
+   0,
+   0,
+   1,
+   1,
+   0
+  ],
+  "swallowed": false,
+  "rule_id": "C4",
+  "analysis": "파일 서버 404 가 도구 오류 → 메인 LLM 의 \"파일을 찾을 수 없음\" 답으로 이어졌다.",
+  "chain": [
+   "file.download 404",
+   "read_file 오류",
+   "메인 LLM 이 안내 문구로 답"
+  ],
+  "trace_ids": [
+   "9128523da3369445833e0dbc0e464a00"
+  ]
+ },
+ {
+  "fingerprint": "ES write timeout after <N>s",
+  "service": "ai-server",
+  "span_name": "es.write",
+  "count": 5,
+  "first_us": 1764635424000000.0,
+  "last_us": 1764636144000000.0,
+  "buckets": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3,
+   2,
+   0,
+   0,
+   0,
+   0
+  ],
+  "swallowed": false,
+  "rule_id": null,
+  "analysis": "7분 사이에 몰려 났다. 같은 시각 사용량 저장 대기(R2)가 함께 걸린 요청 4건.",
+  "chain": [
+   "es.write 15s",
+   "도구 종료 지연",
+   "응답 전체 지연"
+  ],
+  "trace_ids": [
+   "739c1f796625f577fe7a475e025a9197"
+  ]
+ },
+ {
+  "fingerprint": "<script>alert(1)</script> 이름 이스케이프 확인",
+  "service": "demo-spring",
+  "span_name": "GET /files/<path>",
+  "count": 1,
+  "first_us": 1764637944000000.0,
+  "last_us": 1764637944000000.0,
+  "buckets": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1
+  ],
+  "swallowed": false,
+  "rule_id": null,
+  "analysis": "이스케이프 확인용 묶음.",
+  "chain": [
+   "<b>태그</b> 가 글자로 보여야 한다"
+  ],
+  "trace_ids": []
+ }
+]
