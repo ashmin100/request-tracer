@@ -32,6 +32,13 @@
 
 ---
 
+## 공개 범위 (12-02 결정)
+
+- `/src/request-tracer` 는 개인 GitHub 에 올린다. 회사 코드(aichatter)·서버 주소·내부 코드 이름·실제 로그를 넣지 않는다. 회사 쪽 연결 정보는 전부 환경 변수
+- 그래서 AI 서버 계측의 본체(이벤트 → span 변환기, 재현 스위치, tracing 설정)는 request-tracer 의 범용 패키지 `instrumentation/python/reqtrace/` 로 만든다. LangChain `astream_events(v2)` 이벤트를 받는 어떤 에이전트에도 붙는 형태
+- aichatter worktree 에는 그 패키지를 import 하는 연결 코드만 둔다(올리지 않음). 아래 갈래 A 의 파일 경로 중 `services/tracing/*` 는 `instrumentation/python/reqtrace/*` 로 읽고, 테스트도 request-tracer 쪽에 둔다
+- worktree 서버는 ES 구조 변경 호출(인덱스 템플릿·ILM·인덱스 생성·매핑·설정)을 하지 않는다. 문서 쓰기만 허용
+
 ## 갈래 A: AI 서버 계측 (worktree `/src/wt-request-tracer`, 브랜치 `feature/request-tracer-otel`, develop_104 기준)
 
 ### Task A1: 실행 환경과 자동 계측
