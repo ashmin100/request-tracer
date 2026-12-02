@@ -1,0 +1,125 @@
+"""span 종류 판별과 속성 읽기. 속성은 전부 없을 수 있다고 보고 None 을 돌려준다."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from tracer.model import Span, Trace
+
+
+def num(span: Span, key: str) -> float | None:
+    """숫자 속성. 없거나 숫자로 못 읽으면 None."""
+    v: Any = span.attrs.get(key)
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def text(span: Span, key: str) -> str | None:
+    v = span.attrs.get(key)
+    return None if v is None else str(v)
+
+
+def is_llm(s: Span) -> bool:
+    return s.name.startswith("chat ")
+
+
+def is_tool(s: Span) -> bool:
+    return s.name.startswith("execute_tool ")
+
+
+def is_parse(s: Span) -> bool:
+    return s.name.startswith("parse ")
+
+
+def is_es(s: Span) -> bool:
+    return s.name.startswith("es.")
+
+
+def is_db(s: Span) -> bool:
+    return "db.system" in s.attrs and not is_es(s)
+
+
+def is_http_client(s: Span) -> bool:
+    keys = ("http.request.method", "http.method", "url.full", "http.url", "server.address")
+    return s.kind == "client" and any(k in s.attrs for k in keys)
+
+
+def tool_name(s: Span) -> str:
+    return text(s, "gen_ai.tool.name") or s.name.removeprefix("execute_tool ")
+
+
+def model_of(s: Span) -> str:
+    return text(s, "gen_ai.request.model") or s.name.removeprefix("chat ")
+
+
+def ancestors(trace: Trace, s: Span) -> list[Span]:
+    out, seen = [], {s.span_id}
+    cur = trace.span(s.parent_id)
+    while cur is not None and cur.span_id not in seen:
+        out.append(cur)
+        seen.add(cur.span_id)
+        cur = trace.span(cur.parent_id)
+    return out
+
+
+def layer(trace: Trace, s: Span) -> str:
+    """main | in_tool. 속성이 없으면 조상에 도구가 있는지로 판단."""
+    v = text(s, "app.agent.layer")
+    if v in ("main", "in_tool"):
+        return v
+    return "in_tool" if any(is_tool(a) for a in ancestors(trace, s)) else "main"
+
+
+def ttft_ms(s: Span) -> float | None:
+    ev = s.event("first_token")
+    if ev is not None:
+        return (ev.ts_us - s.start_us) / 1000
+    return num(s, "app.llm.ttft_ms")
+
+
+def gen_tps(s: Span) -> float | None:
+    """출력 토큰 ÷ (끝 − 첫 토큰). 첫 토큰이 없으면 app.llm.tokens_per_sec."""
+    out = num(s, "gen_ai.usage.output_tokens")
+    ttft = ttft_ms(s)
+    if out is not None and out > 0 and ttft is not None:
+        gen_s = s.duration_us / 1e6 - ttft / 1000
+        if gen_s > 0:
+            return out / gen_s
+    return num(s, "app.llm.tokens_per_sec")
+
+
+def is_failed_tool(s: Span) -> bool:
+    return s.error or text(s, "app.tool.status") == "error" or s.event("tool.error_swallowed") is not None
+
+
+def fmt_s(seconds: float, digits: int = 1) -> str:
+    if seconds >= 60:
+        m, sec = divmod(int(round(seconds)), 60)
+        return f"{m}분 {sec}초"
+    return f"{seconds:.{digits}f}초"
+
+
+def fmt_chars(n: float) -> str:
+    if n >= 10_000:
+        return f"{n / 10_000:.0f}만 자"
+    return f"{n:,.0f}자"
+
+
+def median(xs: list[float]) -> float:
+    s = sorted(xs)
+    n = len(s)
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+def percentile(xs: list[float], p: float) -> float:
+    s = sorted(xs)
+    k = (len(s) - 1) * p
+    lo, hi = math.floor(k), math.ceil(k)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)

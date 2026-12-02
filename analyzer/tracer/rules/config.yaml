@@ -1,0 +1,29 @@
+# 원인 규칙 임계값. 설계 문서 「원인 규칙」 표 기준.
+
+baseline:
+  min_samples: 5          # 이보다 적으면 아래 defaults 를 "평소"로 쓴다
+  lookback_hours: 168     # 최근 7일
+  max_traces: 300         # baseline 계산에 읽는 최근 trace 수 상한
+
+# 표본이 모자랄 때 쓰는 "평소" 값
+defaults:
+  tps: 80                       # LLM 생성 속도(tok/s)
+  ttft_ms_per_ktok: 60          # 입력 1k 토큰당 첫 토큰 시간(ms)
+  parse_s_per_mb: 0.2           # 파싱 MB 당 초
+  duration:aichatter:agent.prepare: 1000   # 에이전트 준비(ms)
+
+rules:
+  R1: {severity: high, ratio: 0.7, min_output_tokens: 20}
+  R2: {severity: high, min_gap_s: 2.0}
+  R3: {severity: mid, ratio: 3.0, min_expected_ms: 500}
+  R4: {severity: mid, ratio: 3.0, abs_s: 10.0, min_s: 1.0}
+  R5: {severity: mid, min_gap_s: 1.0}
+  R6: {severity: high, min_streak: 2}
+  R7: {severity: high, timeout_words: [timeout, timed out, deadline]}
+  R8: {severity: high, min_failures: 2, min_ratio: 0.3}
+  R9: {severity: high, words: [context length, context_length, maximum context, context window]}
+  R10: {severity: mid, ratio: 5.0}
+  C1: {severity: mid, abs_ms: 500, ratio: 5.0}
+  C2: {severity: low, ratio: 0.5, min_ms: 300}
+  C3: {severity: low, ratio: 3.0, min_ms: 200}
+  C4: {severity: high, min_chain: 2}
