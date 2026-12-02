@@ -89,7 +89,7 @@ button{font:inherit;color:inherit}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn:disabled{opacity:.45;cursor:default}
 .loading{padding:40px 16px;text-align:center;color:var(--mute);font-size:14px}
-.loading::before{content:"";display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;margin-right:8px;vertical-align:-1px;animation:spin .8s linear infinite}
+/* 원형 로딩은 쓰지 않는다(스켈레톤으로 대신) */
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* 요청 한 건 */
@@ -481,10 +481,16 @@ tr.in td{color:var(--mute)}
 .toprow .tb{height:8px;background:color-mix(in srgb,var(--slate) 14%,transparent);border-radius:3px;overflow:hidden}
 .toprow .tb i{display:block;height:100%;background:var(--blue)}
 
+/* 스킬 점검 예시 버튼 */
+.skex{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
 .sec th.num{font-family:inherit;font-size:12px;white-space:normal;vertical-align:bottom}
 .sec th{vertical-align:bottom}
 .sec td.kind{white-space:nowrap}
 .kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 스킬 점검 결과: 찾은 항목이 많으면 칸 안에서 스크롤 */
+.skscroll{max-height:min(60vh,640px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.skauto{max-height:320px;overflow-y:auto}
+#skList{max-height:min(70vh,760px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
 .seclist td .mute{font-family:"Noto Sans KR","Figtree",system-ui,sans-serif}
 
 /* 스켈레톤 로딩: 연한 회색 판 위로 밝은 띠가 왼쪽에서 오른쪽으로 지나간다 */

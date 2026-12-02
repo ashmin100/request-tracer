@@ -287,7 +287,11 @@ function stateHtml(kind, detail) {
   const [cls, title, msg] = S[kind] || S.http;
   return `<div class="state ${cls}" role="status"><b>${esc(title)}</b><p>${esc(detail || msg)}</p><button class="btn" data-act="retry">다시 시도</button></div>`;
 }
-const loadingHtml = (t = '불러오는 중') => `<div class="loading">${esc(t)}</div>`;
+// 불러오는 동안 내용이 들어올 자리를 연한 회색 판으로 미리 그리고, 그 위로 밝은 띠가 지나가게 한다(스켈레톤 로딩)
+const SKEL_W = [92, 78, 85, 64, 88, 71];
+const loadingHtml = (t = '불러오는 중') => `<div class="loading skel" role="status" aria-live="polite"><span class="cap">${esc(t)}</span>
+  <div class="srow"><i class="blk"></i><i class="blk"></i><i class="blk"></i></div>
+  ${SKEL_W.map(w => `<i style="width:${w}%"></i>`).join('')}</div>`;
 function errorHtml(e) {
   if (e instanceof ApiError) return stateHtml(e.kind, e.kind === 'http' ? e.message : '');
   console.error(e);
@@ -1879,12 +1883,22 @@ async function skillsCheck(payload) {
   }
   return res.json();
 }
+// 처음 쓰는 사람이 바로 결과를 볼 수 있게 위험 정도가 다른 공개 스킬 셋을 예시로 둔다(정적 데모에 미리 점검해 둔 것과 같은 저장소)
+// 위험 분류 이름(rules.yaml 의 kind)을 처음 보는 사람이 읽을 말로
+const SKILL_KIND_KO = {auto_exec: '확인 없이 실행', exec: '명령 실행', network: '외부와 주고받음', secret: '비밀 값 읽기', destructive: '삭제',
+  remote_write: '원격에 쓰기', privilege: '권한 올리기', obfuscation: '숨긴 내용', prompt_injection: '모델에게 위험한 지시', broad_permission: '넓은 권한'};
+const SKILL_EXAMPLES = [
+  {label: 'PDF 다루기 스킬 (위험 거의 없음)', url: 'https://github.com/anthropics/skills/tree/main/skills/pdf'},
+  {label: '브라우저 자동화 도구 (주의 몇 건)', url: 'https://github.com/microsoft/playwright-cli'},
+  {label: '브라우저 에이전트 (위험 많음)', url: 'https://github.com/vercel-labs/agent-browser'},
+];
 ROUTES.skills = async (r, token) => {
   crumb(['스킬 점검']);
   view.innerHTML = `<div class="pad skl2">
     <section class="skc">
       <div class="vlh"><b>스킬·플러그인 점검</b><span class="mute">위험 요소만 보여 준다 · 고치는 것은 사용하는 사람이 한다</span></div>
       <form class="skform" id="skUrlForm"><input id="skUrl" type="url" placeholder="https://github.com/소유자/저장소" aria-label="GitHub 주소" value="${esc(SK.url)}"><button class="btn pri" type="submit">점검</button></form>
+      <div class="skex"><span class="mute">처음이면 예시로 눌러 보세요</span>${SKILL_EXAMPLES.map(x => `<button type="button" class="btn" data-ex="${esc(x.url)}" title="${esc(x.url)}">${esc(x.label)}</button>`).join('')}</div>
       <form class="skform" id="skZipForm"><label class="mute" for="skZip">또는 zip 파일</label><input id="skZip" type="file" accept=".zip,application/zip"><button class="btn" type="submit">올려서 점검</button></form>
       <div id="skResult">${SK.result ? '' : '<div class="note">GitHub 주소를 넣거나 zip 을 올리면 파일을 읽어 위험 요소를 찾는다. 실행하지는 않는다.</div>'}</div>
     </section>
@@ -1895,6 +1909,7 @@ ROUTES.skills = async (r, token) => {
       <div id="skList">${loadingHtml()}</div>
     </aside></div>`;
   if (SK.result) renderSkillResult(SK.result);
+  view.querySelectorAll('[data-ex]').forEach(b => { b.onclick = () => { $('skUrl').value = b.dataset.ex; runCheck({url: b.dataset.ex}, b.dataset.ex); }; });
   $('skUrlForm').onsubmit = e => { e.preventDefault(); const u = $('skUrl').value.trim(); if (u) runCheck({url: u}, u); };
   $('skZipForm').onsubmit = e => {
     e.preventDefault();
@@ -1951,10 +1966,10 @@ function renderSkillResult(d) {
       <button class="btn" data-copy="${ci}">결과 요약 복사</button></div>
     <div class="skcnt">${['high', 'mid', 'low'].map(k => `<div class="sv ${k}"><b>${esc(fmtInt(sm[k] || 0))}</b><span>위험 ${SEV_KO[k]}</span></div>`).join('')}</div>
     ${auto.length ? `<div class="skauto"><b>확인 없이 실행되는 것 ${auto.length}개</b><p class="mute">설치하면 사람이 승인하지 않아도 실행된다. 먼저 살펴본다.</p>
-      ${auto.map(x => typeof x === 'string' ? `<div class="ska"><pre>${esc(x)}</pre></div>` : `<div class="ska"><div><span class="chip">${esc(x.kind || '')}</span> ${esc(x.title_ko || '')} <span class="mute mono">${esc(x.file || '')}${x.line ? `:${esc(x.line)}` : ''}</span></div>${x.value ? `<pre>${esc(x.value)}</pre>` : ''}</div>`).join('')}</div>` : '<div class="note">확인 없이 실행되는 설정(allowed-tools·훅)은 찾지 못했다.</div>'}
-    ${files.length ? files.map(([f, xs]) => `<div class="skfile"><div class="skfh"><b class="mono">${esc(f)}</b><span class="mute">${xs.length}건</span></div>
-      ${xs.map(x => `<div class="skf ${esc(x.severity)}"><div class="skft"><span class="svb ${esc(x.severity)}">${esc(SEV_KO[x.severity] || x.severity)}</span>${x.line ? `<span class="mono mute">${esc(x.line)}번째 줄</span>` : ''}<b>${esc(x.title_ko)}</b>${x.kind ? `<span class="chip">${esc(x.kind)}</span>` : ''}</div>
-        ${x.why_ko ? `<p>${esc(x.why_ko)}</p>` : ''}${x.snippet ? `<pre>${esc(x.snippet)}</pre>` : ''}</div>`).join('')}</div>`).join('') : '<div class="note">찾은 위험 요소가 없다.</div>'}
+      ${auto.map(x => typeof x === 'string' ? `<div class="ska"><pre>${esc(x)}</pre></div>` : `<div class="ska"><div><span class="chip" title="${esc(x.kind || '')}">${esc(SKILL_KIND_KO[x.kind] || x.kind || '')}</span> ${esc(x.title_ko || '')} <span class="mute mono">${esc(x.file || '')}${x.line ? `:${esc(x.line)}` : ''}</span></div>${x.value ? `<pre>${esc(x.value)}</pre>` : ''}</div>`).join('')}</div>` : '<div class="note">확인 없이 실행되는 설정(allowed-tools·훅)은 찾지 못했다.</div>'}
+    ${files.length ? `<div class="skscroll" title="목록 안에서 위아래로 스크롤">${files.map(([f, xs]) => `<div class="skfile"><div class="skfh"><b class="mono">${esc(f)}</b><span class="mute">${xs.length}건</span></div>
+      ${xs.map(x => `<div class="skf ${esc(x.severity)}"><div class="skft"><span class="svb ${esc(x.severity)}">${esc(SEV_KO[x.severity] || x.severity)}</span>${x.line ? `<span class="mono mute">${esc(x.line)}번째 줄</span>` : ''}<b>${esc(x.title_ko)}</b>${x.kind ? `<span class="chip" title="${esc(x.kind)}">${esc(SKILL_KIND_KO[x.kind] || x.kind)}</span>` : ''}</div>
+        ${x.why_ko ? `<p>${esc(x.why_ko)}</p>` : ''}${x.snippet ? `<pre>${esc(x.snippet)}</pre>` : ''}</div>`).join('')}</div>`).join('')}</div>` : '<div class="note">찾은 위험 요소가 없다.</div>'}
     ${notes.length ? `<div class="sknotes"><b>검사 한계</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`;
 }
 async function loadRecommend(token) {
