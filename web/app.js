@@ -1146,7 +1146,7 @@ ROUTES.thread = async (r, token) => {
   view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
   const d = await api(`/api/threads/${encodeURIComponent(id)}`);
   if (token !== gen) return;
-  const reqs = asList(d && d.requests).slice().sort((a, b) => a.started_us - b.started_us);
+  const reqs = asList(d, 'requests').slice().sort((a, b) => a.started_us - b.started_us); // 배열 그대로 또는 {requests}
   if (!reqs.length) { view.innerHTML = `<div class="pad">${stateHtml('notfound', '이 대화의 요청을 찾을 수 없습니다.')}</div>`; return; }
   const tok = x => (x.tokens && typeof x.tokens === 'object' ? [x.tokens.input, x.tokens.output] : x.tokens != null ? [x.tokens, null] : [x.tokens_in, x.tokens_out]);
   const sumMs = reqs.reduce((a, x) => a + (x.total_ms || 0), 0);
@@ -1155,12 +1155,13 @@ ROUTES.thread = async (r, token) => {
     <div class="thc">${reqs.map((x, i) => {
       const [ti, to] = tok(x);
       const cz = asList(x.causes);
+      const ans = x.answer ?? x.answer_preview ? String(x.answer ?? x.answer_preview) : '';
       return `<a class="tcard${x.error ? ' bad' : ''}" href="#/trace/${encodeURIComponent(x.trace_id)}">
         <div class="tch"><span class="mono">${i + 1}. ${esc(fmtTime(x.started_us))}</span>${x.error ? '<span class="rid">오류</span>' : ''}${x.in_progress ? '<span class="ip"><i></i>진행 중</span>' : ''}
           ${cz.map(c => `<span class="rid" title="${esc(RULES[c] || '')}">${esc(c)}</span>`).join('')}
           <span class="tcm">${esc(fmtMs(x.total_ms))}${ti != null ? ` · 토큰 ${esc(fmtK(ti))}${to != null ? ` / ${esc(fmtK(to))}` : ''}` : ''}</span></div>
         <div class="tcq"><span class="qal">질문</span><span>${esc(x.query || '(질문 기록 없음)')}</span></div>
-        <div class="tca"><span class="qal">답</span><span>${x.answer ? esc(String(x.answer).slice(0, 240)) + (String(x.answer).length > 240 ? '…' : '') : `<span class="mute">${x.in_progress ? '생성 중' : '(답 기록 없음)'}</span>`}</span></div></a>`;
+        <div class="tca"><span class="qal">답</span><span>${ans ? esc(ans.slice(0, 240)) + (ans.length > 240 ? '…' : '') : `<span class="mute">${x.in_progress ? '생성 중' : '(답 기록 없음)'}</span>`}</span></div></a>`;
     }).join('')}</div></div>`;
 };
 
