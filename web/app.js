@@ -431,9 +431,9 @@ async function renderList() {
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
       <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
-      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}</td>
+      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.in_progress ? '<span class="ip"><i></i>진행 중</span>' : ''}${t.incomplete ? '<span class="cn inc" title="끝 구간이 들어오지 않은 기록">끊김</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}</td>
       <td data-l="서비스">${esc(svcLabel(t.service))}</td>
-      <td data-l="전체" class="num">${esc(fmtMs(t.total_ms))}</td>
+      <td data-l="전체" class="num">${t.in_progress ? `경과 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}</td>
       <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
       <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="${esc(RULES[c] || '')}">${esc(c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
     </tbody></table></div>` : stateHtml('empty', '조건에 맞는 요청이 없습니다. 필터를 풀어 보세요.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`;
@@ -484,8 +484,32 @@ ROUTES.trace = async (r, token) => {
   const tr = d && (d.trace && d.trace.spans ? d.trace : d);
   const spans = (tr && tr.spans) || [];
   if (!spans.length) { view.innerHTML = (await storeDown()) ? stateHtml('store') : stateHtml('notfound'); return; }
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks));
+  TV = {id, sel: null, tab: null, spans: [], logs: null};
+  if (!drawTraceData(id, d, false)) return;
+  // 진행 중인 요청은 3초마다 다시 조회한다. 고른 구간·탭·스크롤은 유지하고, 끝나면 멈춘다
+  const tm = setInterval(async () => {
+    if (document.hidden || token !== gen) return;
+    let nd;
+    try { nd = await api(`/api/traces/${encodeURIComponent(id)}`); } catch (e) { return; }
+    if (token !== gen || !nd) return;
+    const y = window.scrollY;
+    const live = drawTraceData(id, nd, true);
+    window.scrollTo(0, y);
+    if (!live) clearInterval(tm);
+  }, 3000);
+  timers.push(tm);
 };
+// 상세 화면의 보는 사람 상태. 다시 그려도 유지한다
+let TV = {id: null, sel: null, tab: null, spans: [], logs: null};
+function drawTraceData(id, d, refresh) {
+  const tr = d && (d.trace && d.trace.spans ? d.trace : d);
+  const spans = (tr && tr.spans) || [];
+  if (!spans.length) return false;
+  const live = d.in_progress != null ? !!d.in_progress : spans.some(s => s.in_progress);
+  const oldLogs = refresh ? $('p-logs') : null;
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks), live, oldLogs, asList(d.skills_used));
+  return live;
+}
 
 function buildTree(spans) {
   const byId = new Map(spans.map(s => [s.span_id, s]));
@@ -517,7 +541,7 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
-function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks) {
+function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks, live, oldLogs, skills = []) {
   const rows = buildTree(spans);
   const t0 = Math.min(...spans.map(s => s.start_us));
   const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
@@ -545,11 +569,12 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
 
   view.innerHTML = `
     <div class="tsum">
-      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}${prechecks.some(p => p.blocked) ? '<span class="st pcb">검사 차단</span>' : ''}
-      <span class="kv">전체<b>${esc(fmtMs(T / 1000))}</b></span>
+      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}${prechecks.some(p => p.blocked) ? '<span class="st pcb">검사 차단</span>' : ''}${live ? '<span class="st ip"><i></i>진행 중</span>' : ''}
+      <span class="kv">${live ? '경과' : '전체'}<b>${esc(fmtMs(T / 1000))}</b></span>
       ${usual != null ? `<span class="kv" title="고른 평소 기준으로 분석 API 가 계산한 값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
       <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
       ${tin || tout ? `<span class="kv">토큰<b>${esc(fmtK(tin))} / ${esc(fmtK(tout))}</b></span>` : ''}
+      ${skills.length ? `<span class="kv skl">스킬 ${skills.map(k => `<span class="chip sk">${esc(k)}</span>`).join(' ')}</span>` : ''}
       <span class="kv">시작<b>${esc(fmtTime(t0))}</b></span>
       <span class="tid">${esc(id)}</span>
     </div>
@@ -572,7 +597,12 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       </aside>
     </div>`;
 
-  let sel = causes.length && spans.some(s => s.span_id === causes[0].span_id) ? causes[0].span_id : root.span_id;
+  TV.spans = spans;
+  let sel = TV.sel && spans.some(s => s.span_id === TV.sel) ? TV.sel
+    : causes.length && spans.some(s => s.span_id === causes[0].span_id) ? causes[0].span_id : root.span_id;
+  TV.sel = sel;
+  // 다시 그릴 때 로그 칸은 받아 둔 내용 그대로 옮겨 붙인다(다시 조회하지 않음)
+  if (oldLogs) $('p-logs').replaceWith(oldLogs);
   const drawRows = () => {
     $('rows').innerHTML = rows.map(({s, depth, parent}) => {
       const [kl, kc, kbg] = KC[category(s)];
@@ -581,9 +611,9 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       const cz = causeBy.get(s.span_id);
       const newSvc = !parent || parent.service !== s.service;
       return `<button class="r${cz ? ' hot' : ''}${s.error ? ' bad' : ''}${s.span_id === sel ? ' on' : ''}" data-s="${esc(s.span_id)}" aria-pressed="${s.span_id === sel}">
-        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}</span>
-        <span class="lane"><i style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
-        <span class="d">${esc(fmtMs(s.duration_us / 1000))}</span></button>`;
+        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${s.skill ? `<span class="chip sk">스킬 ${esc(s.skill)}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}</span>
+        <span class="lane"><i class="${s.in_progress ? 'open' : ''}" style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background-color:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
+        <span class="d">${esc(fmtMs(s.duration_us / 1000))}${s.in_progress ? '째' : ''}</span></button>`;
     }).join('');
   };
   const drawSpan = () => {
@@ -596,6 +626,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     $('p-span').innerHTML = `
       <div><span class="k" style="background:${kbg}">${esc(kl)}</span> <b style="overflow-wrap:anywhere">${esc(spanTitle(s))}</b></div>
       <div class="mono" style="font-size:13px">${esc(fmtMs((s.start_us - t0) / 1000))} → ${esc(fmtMs((s.start_us + s.duration_us - t0) / 1000))} · ${esc(fmtMs(s.duration_us / 1000))} · ${esc(svcLabel(s.service))}${s.kind ? ` · ${esc(s.kind)}` : ''}</div>
+      ${s.skill ? `<div>스킬 <span class="chip sk">${esc(s.skill)}</span></div>` : ''}
       ${cz.length ? `<div>${cz.map(c => `<span class="rid" title="${esc(RULES[c.rule_id] || '')}">${esc(c.rule_id)}</span>`).join('')}</div>` : ''}
       ${s.error ? `<div class="errbox">${esc(s.error_message || '오류')}</div>` : ''}
       ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : '<p class="mute">속성 없음</p>'}
@@ -615,30 +646,30 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
   $('p-causes').innerHTML = pcHtml + (causes.length ? causes.map(c => {
     const ev = Object.entries(c.evidence || {}).filter(([k]) => !BL_KEYS.includes(k)).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
     const target = spans.find(s => s.span_id === c.span_id);
-    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${esc(c.message)}</b>
+    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${c.provisional ? '<span class="prov" title="요청이 아직 진행 중이라 끝나면 바뀔 수 있다">진행 중 판정</span>' : ''}${esc(c.message)}</b>
       ${RULES[c.rule_id] ? `<em style="margin-top:2px">${esc(RULES[c.rule_id])}</em>` : ''}
       ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
       ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
   }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>');
   let cur = null;
-  const logs = traceLogs(id, t0, () => spans.find(x => x.span_id === sel));
+  const logs = TV.logs || (TV.logs = traceLogs(id, t0, () => TV.spans.find(x => x.span_id === TV.sel)));
   const tab = p => {
-    cur = p;
+    cur = p; TV.tab = p;
     view.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
     $('p-causes').hidden = p !== 'causes'; $('p-span').hidden = p !== 'span'; $('p-logs').hidden = p !== 'logs';
     if (p === 'logs') logs.open();
   };
   // 로그 탭을 보는 중에 구간을 고르면 탭은 그대로 두고 그 구간 시간의 줄만 강조한다
   const pick = (sid, scroll, keepTab) => {
-    sel = sid; drawRows(); drawSpan();
+    sel = sid; TV.sel = sid; drawRows(); drawSpan();
     if (keepTab && cur === 'logs') logs.highlight(); else tab('span');
     if (scroll) { const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`); if (b) b.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
   };
   $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true); });
   $('p-causes').addEventListener('click', e => { const b = e.target.closest('.cause'); if (b && spans.some(s => s.span_id === b.dataset.s)) pick(b.dataset.s, true); });
   view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); });
-  drawRows(); drawSpan(); tab(causes.length || prechecks.length ? 'causes' : 'span');
+  drawRows(); drawSpan(); tab(TV.tab || (causes.length || prechecks.length ? 'causes' : 'span'));
   const fig = $('vfig');
   const draw = () => drawMetrics(fig, metrics, [t0, t1]);
   onResize(fig, draw);

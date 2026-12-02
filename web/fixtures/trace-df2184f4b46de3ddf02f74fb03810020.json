@@ -1,0 +1,143 @@
+{
+ "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+ "spans": [
+  {
+   "span_id": "cb934cbf219c752f",
+   "parent_id": null,
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "POST /chat",
+   "service": "ai-server",
+   "kind": "server",
+   "start_us": 1764643284000000,
+   "duration_us": 21400000,
+   "attrs": {
+    "http.route": "/chat"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null,
+   "in_progress": true
+  },
+  {
+   "span_id": "2bc0e21ba3c958cc",
+   "parent_id": "cb934cbf219c752f",
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "agent.prepare",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764643284000000,
+   "duration_us": 700000,
+   "attrs": {},
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "5911ffd1bc99c40a",
+   "parent_id": "cb934cbf219c752f",
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764643284700000,
+   "duration_us": 3300000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 6400,
+    "gen_ai.usage.output_tokens": 120
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764643285000000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "34a2ed7d50839b2c",
+   "parent_id": "cb934cbf219c752f",
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "execute_tool run_skill",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764643288000000,
+   "duration_us": 17400000,
+   "attrs": {
+    "gen_ai.tool.name": "run_skill"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null,
+   "in_progress": true,
+   "skill": "pptx-generator"
+  },
+  {
+   "span_id": "13b1024ea662daf2",
+   "parent_id": "34a2ed7d50839b2c",
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "chat local-model",
+   "service": "ai-server",
+   "kind": "client",
+   "start_us": 1764643288300000,
+   "duration_us": 8600000,
+   "attrs": {
+    "gen_ai.provider.name": "internal",
+    "gen_ai.request.model": "local-model",
+    "app.agent.layer": "in_tool",
+    "gen_ai.usage.input_tokens": 3100,
+    "gen_ai.usage.output_tokens": 820
+   },
+   "events": [
+    {
+     "name": "first_token",
+     "ts_us": 1764643289100000,
+     "attrs": {}
+    }
+   ],
+   "error": false,
+   "error_message": null,
+   "skill": "pptx-generator"
+  },
+  {
+   "span_id": "b245dc4840fc7c8a",
+   "parent_id": "34a2ed7d50839b2c",
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "name": "parse pptx",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764643297000000,
+   "duration_us": 8399999,
+   "attrs": {
+    "app.file.ext": "pptx"
+   },
+   "events": [],
+   "error": false,
+   "error_message": null,
+   "in_progress": true,
+   "skill": "pptx-generator"
+  }
+ ],
+ "causes": [
+  {
+   "span_id": "b245dc4840fc7c8a",
+   "rule_id": "R4",
+   "severity": "mid",
+   "message": "파싱 8.4초째 (아직 진행 중)",
+   "evidence": {
+    "parse": "8.4s"
+   },
+   "provisional": true
+  }
+ ],
+ "metrics": [],
+ "in_progress": true,
+ "skills_used": [
+  "pptx-generator",
+  "<b>docx</b>"
+ ]
+}
