@@ -94,16 +94,16 @@ async def test_callback_no_first_token_raises_timeout(sleeps):
     faults.bind_fault(None)
 
 
-async def test_callback_slow_llm_doubles_token_gap(sleeps, monkeypatch):
-    clock = iter([10.0, 10.5])
+async def test_callback_slow_llm_delays_chunks_to_double_measured_interval(sleeps, monkeypatch):
+    # 조각 0-5 가 0.1초 간격으로 오면 간격 0.1 을 재고, 조각 6 은 0.6초에 와도 1.2초까지 늦춘다
+    clock = iter([0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
     monkeypatch.setattr(faults, "_now", lambda: next(clock))
     faults.bind_fault("slow_llm")
-    h = faults.FaultCallbackHandler()
-    rid = uuid.uuid4()
-    await h.on_llm_new_token("a", run_id=rid)
-    await h.on_llm_new_token("b", run_id=rid)
+    h, rid = faults.FaultCallbackHandler(), uuid.uuid4()
+    for _ in range(7):
+        await h.on_llm_new_token("x", run_id=rid)
     faults.bind_fault(None)
-    assert sleeps == [0.5]
+    assert [round(s, 3) for s in sleeps] == [0.5, 0.6]
 
 
 async def test_callback_does_nothing_without_fault(sleeps):
@@ -112,3 +112,31 @@ async def test_callback_does_nothing_without_fault(sleeps):
     await h.on_chat_model_start({}, [[]], run_id=uuid.uuid4())
     await h.on_llm_new_token("a", run_id=uuid.uuid4())
     assert sleeps == []
+
+
+async def _consume_rate(fault, tokens=60, interval=0.01):
+    """모델 서버처럼 소비와 무관하게 조각을 쌓아 두는 생산자에서 콜백을 거친 소비 속도(tok/s)."""
+    q = asyncio.Queue()
+
+    async def producer():
+        for i in range(tokens):
+            await asyncio.sleep(interval)
+            q.put_nowait(i)
+
+    task = asyncio.create_task(producer())
+    faults.bind_fault(fault)
+    h, rid = faults.FaultCallbackHandler(), uuid.uuid4()
+    t0 = asyncio.get_running_loop().time()
+    for _ in range(tokens):
+        await q.get()
+        await h.on_llm_new_token("x", run_id=rid)
+    elapsed = asyncio.get_running_loop().time() - t0
+    faults.bind_fault(None)
+    await task
+    return tokens / elapsed
+
+
+async def test_slow_llm_halves_rate_even_when_chunks_are_buffered():
+    base = await _consume_rate(None)
+    slow = await _consume_rate("slow_llm")
+    assert slow <= base * 0.6, (base, slow)

@@ -20,6 +20,7 @@ HEADER = "x-fault"
 
 QUEUE_WAIT_SECONDS = 7
 NO_FIRST_TOKEN_SECONDS = 130
+SLOW_LLM_WARMUP_CHUNKS = 5  # slow_llm 이 생성 간격을 재는 조각 수(이 동안은 늦추지 않는다)
 
 _now = time.monotonic
 
@@ -93,14 +94,15 @@ class FaultCallbackHandler(AsyncCallbackHandler):  # type: ignore[misc,valid-typ
 
     - queue: 모든 모델 호출 전 7초 대기, 그 LLM span 에 app.llm.queue_wait_ms
     - no_first_token: 첫 모델 호출이 130초 동안 조각 없이 기다리다 TimeoutError
-    - slow_llm: 조각 사이 간격만큼 더 쉬어 생성 속도를 절반으로
+    - slow_llm: 첫 몇 조각으로 생성 간격을 재고, 그 뒤 조각 i 를 "시작 + 2 × 간격 × i" 까지 늦춰 속도를 절반으로
     """
 
     raise_error = True
 
     def __init__(self) -> None:
         self._blocked_first = False
-        self._last_token: dict[Any, float] = {}
+        # run_id → [첫 조각 시각, 받은 조각 수, 잰 생성 간격(재기 전 None)]
+        self._pace: dict[Any, list] = {}
 
     async def on_chat_model_start(self, serialized: dict, messages: list, *, run_id, **kwargs: Any) -> None:
         fault = current_fault()
@@ -118,11 +120,16 @@ class FaultCallbackHandler(AsyncCallbackHandler):  # type: ignore[misc,valid-typ
     async def on_llm_new_token(self, token: str, *, run_id, **kwargs: Any) -> None:
         if current_fault() != "slow_llm":
             return
+        # 모델 서버는 소비와 상관없이 조각을 쌓아 두므로, 쉬기 시작하면 다음 조각은 이미 와 있어
+        # 간격이 0 으로 재진다. 그래서 쉬기 전 첫 조각들로 생성 간격을 재고, 그 뒤로는 일정에 맞춰 늦춘다.
         now = _now()
-        last = self._last_token.get(run_id)
-        if last is None:
-            self._last_token[run_id] = now
-            return
-        gap = max(now - last, 0.0)
-        await asyncio.sleep(gap)
-        self._last_token[run_id] = now + gap
+        pace = self._pace.setdefault(run_id, [now, 0, None])
+        pace[1] += 1
+        index = pace[1] - 1
+        if pace[2] is None:
+            if index < SLOW_LLM_WARMUP_CHUNKS:
+                return
+            pace[2] = (now - pace[0]) / index
+        delay = pace[0] + 2 * pace[2] * index - now
+        if delay > 0:
+            await asyncio.sleep(delay)
