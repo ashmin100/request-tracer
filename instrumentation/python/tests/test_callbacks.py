@@ -88,18 +88,21 @@ async def test_same_llm_seen_by_two_handlers_makes_one_span(helper_tracer, expor
 
 
 async def test_trace_route_plain_result(helper_tracer, exporter):
-    @trace_route("chat.title", attributes=lambda: {"app.request.id": "r1"})
+    @trace_route("chat.title", attributes=lambda args, kwargs: {"app.request.id": f"r{args[0]}"},
+                 builder_kwargs=lambda args, kwargs: {"provider_override": "vllm"})
     async def route(a: int, b: str = "x") -> dict:
         assert current_builder() is not None
         await Fake().ainvoke("q", config={"callbacks": callback_handlers()})
         return {"ok": a}
 
     assert list(inspect.signature(route).parameters) == ["a", "b"]
+    assert route.__reqtrace_root__ == "chat.title"
     assert await route(1) == {"ok": 1}
     assert current_builder() is None
     spans = exporter.get_finished_spans()
     root = by_name(spans, "chat.title")[0]
     assert root.attributes["app.request.id"] == "r1"
+    assert [s for s in spans if s.name.startswith("chat ")][0].attributes["gen_ai.provider.name"] == "vllm"
     assert [s for s in spans if s.name.startswith("chat ")][0].parent.span_id == root.context.span_id
 
 

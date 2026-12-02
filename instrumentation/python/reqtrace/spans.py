@@ -138,11 +138,12 @@ def callback_handlers() -> list:
     return [builder.callback()] if builder is not None and builder.callback_mode else []
 
 
-def trace_route(root_name: str, attributes=None, **builder_kwargs):
+def trace_route(root_name: str, attributes=None, builder_kwargs=None):
     """경로(또는 백그라운드 작업) 함수 하나를 SpanBuilder 하나로 감싼다. 추적이 꺼져 있으면 그대로 부른다.
 
     결과가 스트리밍 응답(body_iterator 가 있는 것)이면 본문을 다 보낸 뒤(끊기면 그때) 닫는다.
-    attributes: dict, 또는 인자 없는 callable(요청 번호처럼 호출 시점 값).
+    attributes: dict, 또는 (args, kwargs) -> dict(요청 번호처럼 호출 시점 값).
+    builder_kwargs: (args, kwargs) -> SpanBuilder 추가 인자(provider_override 등).
     """
     from reqtrace.otel_setup import tracing_enabled
 
@@ -151,8 +152,9 @@ def trace_route(root_name: str, attributes=None, **builder_kwargs):
         async def wrapper(*args, **kwargs):
             if not tracing_enabled():
                 return await fn(*args, **kwargs)
-            attrs = attributes() if callable(attributes) else attributes
-            builder = SpanBuilder(root_name=root_name, attributes=attrs, callback_mode=True, **builder_kwargs)
+            attrs = attributes(args, kwargs) if callable(attributes) else attributes
+            extra = builder_kwargs(args, kwargs) if builder_kwargs is not None else {}
+            builder = SpanBuilder(root_name=root_name, attributes=attrs, callback_mode=True, **extra)
             builder.start_run()
             try:
                 result = await fn(*args, **kwargs)
@@ -173,6 +175,7 @@ def trace_route(root_name: str, attributes=None, **builder_kwargs):
 
             result.body_iterator = closing_body()
             return result
+        wrapper.__reqtrace_root__ = root_name
         return wrapper
     return decorate
 
