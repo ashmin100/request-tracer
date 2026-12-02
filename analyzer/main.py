@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from tracer.api import Analyzer, build_router
 from tracer.metrics import MetricsCollector
 from tracer.redact import redact_obj
+from tracer.skills.api import build_router as build_skills_router
 from tracer.store import JaegerTraceStore, TraceStore
 
 DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -48,6 +49,7 @@ def create_app(store: TraceStore | None = None, web_dir: Path | None = None) -> 
     app = FastAPI(title="요청 추적기 분석 API", lifespan=lifespan, default_response_class=RedactingJSONResponse)
     app.state.analyzer = Analyzer(store, collector)
     app.include_router(build_router())
+    app.include_router(build_skills_router())  # 스킬 점검(요청 추적과 별개)
     web = web_dir or Path(os.getenv("TRACER_WEB_DIR", DEFAULT_WEB_DIR))
     if web.is_dir():  # web/ 은 다른 갈래가 만든다. 있으면 / 에 붙인다
         app.mount("/", StaticFiles(directory=web, html=True), name="web")

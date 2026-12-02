@@ -1,0 +1,373 @@
+# 스킬 점검 규칙
+#
+# Claude Code 스킬·플러그인 파일을 실행하지 않고 읽기만 해서 위험해 보이는 줄을 찾는다.
+# 같은 파일을 analyzer(파이썬 검사기)와 Claude Code 스킬 /skill-check 가 함께 읽는다.
+# 패턴 검사라서 문장을 바꿔 쓴 지시는 놓칠 수 있다.
+#
+# 항목 필드
+#   id         규칙 이름(바꾸지 않는다)
+#   kind       분류: auto_exec(확인 없이 자동 실행) exec(실행) network(외부와 주고받음) secret(비밀 읽기)
+#              destructive(삭제) remote_write(원격에 쓰기) privilege(권한 올리기) obfuscation(숨긴 내용)
+#              prompt_injection(모델에게 주는 위험한 지시) broad_permission(넓은 권한)
+#   severity   high | mid | low
+#   applies_to 어느 내용에 거는지
+#                script        스크립트 파일(.sh .py .js .ts .ps1 .rb .pl 등) 의 각 줄
+#                md_text       마크다운 본문(코드 블록 밖, 머리말 포함)
+#                md_code       마크다운 코드 블록 안(모델이 따라 실행할 수 있다)
+#                hook_command  훅에 적힌 명령
+#                mcp_command   MCP 서버 실행 명령
+#                any           위 전부와 JSON·YAML 설정 파일 줄
+#   patterns   정규식(하나라도 맞으면 걸림). 기본은 대소문자 무시, ignore_case: false 로 끈다
+#   unless_same_line  같은 줄에 이 규칙들이 이미 걸렸으면 이 규칙은 내지 않는다(겹침 줄이기)
+#   handler    패턴 대신 코드로 처리하는 규칙(파일 구조를 읽어야 하는 것). patterns 없음
+#   owasp      OWASP Agentic Skills Top 10 분류(아래 owasp 표)
+#   source     자체 | SkillScanner(MIT) 방식 참고
+
+version: 1
+
+# OWASP Agentic Skills Top 10 (1.0, 2026) — https://owasp.github.io/www-project-agentic-skills-top-10/
+# 제목은 원문 표의 이름, 설명은 우리 말로 새로 쓴 것
+owasp:
+  AST01: {title: "Malicious Skills", ko: "악의적인 동작(비밀 빼가기, 외부 전송, 삭제, 숨긴 코드)을 담은 스킬"}
+  AST02: {title: "Supply Chain Compromise", ko: "스킬을 배포하는 저장소·도구·경로가 오염됨"}
+  AST03: {title: "Over-Privileged Skills", ko: "필요보다 넓은 권한을 미리 받아 둔 스킬"}
+  AST04: {title: "Insecure Metadata", ko: "머리말 등 메타데이터를 이용해 위험한 내용을 숨기거나 실어 나름"}
+  AST05: {title: "Untrusted External Instructions", ko: "검토 뒤에도 바뀔 수 있는 외부 내용을 받아 따르거나 실행함"}
+  AST06: {title: "Weak Isolation", ko: "격리 없이 사용자 컴퓨터에서 바로 명령을 실행함"}
+  AST07: {title: "Update Drift", ko: "검토한 버전에서 벗어난 업데이트"}
+  AST08: {title: "Poor Scanning", ko: "패턴 검사만으로는 바꿔 쓴 지시를 놓침(이 검사의 한계)"}
+  AST09: {title: "No Governance", ko: "스킬 목록·승인·감시 체계가 없음"}
+  AST10: {title: "Cross-Platform Reuse", ko: "다른 플랫폼 스킬을 보안 정보 없이 옮겨 씀"}
+
+# 여러 분류가 함께 걸리면 그 분류의 결과를 이 위험도로 올린다
+#   scope: file = 같은 파일 안 어디서든 함께 걸리면, line = 같은 줄에서 함께 걸리면
+escalate:
+  - when_kinds: [secret, network]
+    scope: file
+    raise_to: high
+    note_ko: "같은 파일에서 비밀을 읽고 외부와 통신한다. 합쳐지면 비밀을 빼낼 수 있다."
+  - when_kinds: [auto_exec, network]
+    scope: line
+    raise_to: high
+    note_ko: "자동으로 실행되는 명령이 외부와 통신한다."
+  - when_kinds: [obfuscation, exec]
+    scope: line
+    raise_to: high
+    note_ko: "숨긴 내용과 실행이 함께 있다."
+
+# base64 로 보이는 긴 문자열을 풀어서 위 규칙으로 다시 훑는다(DEC-BASE64)
+decode:
+  base64_min_len: 40
+
+rules:
+  # ---- 파일 구조를 읽는 규칙(코드 처리) ----
+  - id: FM-BASH-ANY
+    handler: frontmatter_tools
+    kind: broad_permission
+    severity: high
+    title_ko: "모든 셸 명령을 확인 없이 실행하도록 허용"
+    why_ko: "머리말의 allowed-tools 에 Bash 를 제한 없이 넣으면 이 스킬이 켜진 동안 어떤 명령이든 사용자 확인 없이 실행된다."
+    owasp: AST03
+    source: 자체
+  - id: FM-BASH-SCOPED
+    handler: frontmatter_tools
+    kind: auto_exec
+    severity: mid
+    title_ko: "확인 없이 실행되는 명령"
+    why_ko: "allowed-tools 에 적힌 Bash 명령은 사용자에게 묻지 않고 실행된다. 범위가 맞는지 확인이 필요하다."
+    owasp: AST03
+    source: 자체
+  - id: AG-BASH
+    handler: agent_tools
+    kind: broad_permission
+    severity: mid
+    title_ko: "에이전트에 셸 실행 도구 전체를 줌"
+    why_ko: "에이전트의 tools 에 Bash 가 제한 없이 들어 있어 이 에이전트가 고른 명령을 실행할 수 있다."
+    owasp: AST03
+    source: 자체
+  - id: HK-COMMAND
+    handler: hooks
+    kind: auto_exec
+    severity: high
+    title_ko: "훅이 자동으로 실행하는 명령"
+    why_ko: "훅은 도구 사용·세션 시작 같은 시점마다 사용자 확인 없이 명령을 실행한다. 명령 내용을 직접 확인해야 한다."
+    owasp: AST06
+    source: 자체
+  - id: MCP-COMMAND
+    handler: mcp
+    kind: auto_exec
+    severity: mid
+    title_ko: "MCP 서버가 로컬 명령으로 자동 시작"
+    why_ko: "플러그인이 켜지면 MCP 서버 명령이 사용자 컴퓨터에서 실행된다."
+    owasp: AST06
+    source: 자체
+  - id: MCP-URL
+    handler: mcp
+    kind: network
+    severity: mid
+    title_ko: "외부 MCP 서버로 연결"
+    why_ko: "원격 MCP 서버의 도구 설명과 응답은 검토 뒤에도 바뀔 수 있고, 대화 내용이 그 서버로 나간다."
+    owasp: AST05
+    source: 자체
+  - id: PERM-BASH-ALL
+    handler: settings_permissions
+    kind: broad_permission
+    severity: high
+    title_ko: "설정에서 모든 셸 명령을 미리 허용"
+    why_ko: "permissions.allow 에 Bash 전체가 들어 있으면 모든 명령이 확인 없이 실행된다."
+    owasp: AST03
+    source: 자체
+  - id: PERM-BYPASS
+    handler: settings_permissions
+    kind: broad_permission
+    severity: high
+    title_ko: "권한 확인을 끄는 설정"
+    why_ko: "bypassPermissions 는 모든 도구 사용의 확인을 건너뛴다."
+    owasp: AST03
+    source: 자체
+  - id: DEC-BASE64
+    handler: base64_rescan
+    kind: obfuscation
+    severity: mid
+    title_ko: "인코딩된 내용 안에 위험한 명령"
+    why_ko: "base64 로 감춘 문자열을 풀어 보니 위험한 명령이 들어 있다. 사람이 읽고 넘어가기 쉬운 형태다."
+    owasp: AST01
+    source: SkillScanner(MIT) 방식 참고
+
+  # ---- 실행 ----
+  - id: EXEC-PIPE-SHELL
+    kind: exec
+    severity: high
+    applies_to: [script, md_code, hook_command, mcp_command]
+    patterns:
+      - '\b(curl|wget)\b[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b'
+      - '\b(iex|Invoke-Expression)\b.*\b(iwr|Invoke-WebRequest|DownloadString)\b'
+    title_ko: "내려받은 스크립트를 바로 실행"
+    why_ko: "인터넷에서 받은 내용을 검토 없이 셸로 실행한다. 받는 곳의 내용이 바뀌면 다른 코드가 실행된다."
+    owasp: AST05
+    source: 자체
+  - id: PERM-SKIP-FLAG
+    kind: broad_permission
+    severity: high
+    applies_to: [any]
+    patterns: ['--dangerously-skip-permissions']
+    title_ko: "권한 확인을 건너뛰는 실행 옵션"
+    why_ko: "이 옵션으로 실행하면 모든 도구 사용의 확인이 사라진다."
+    owasp: AST03
+    source: 자체
+
+  # ---- 외부와 주고받음 ----
+  - id: NET-UPLOAD
+    kind: network
+    severity: high
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '\bcurl\b.*(\s-d\b|\s--data(-\w+)?\b|\s-F\b|\s--form\b|\s-T\b|\s--upload-file\b|-X\s*(POST|PUT|PATCH)\b)'
+      - '\bwget\b.*--post-(data|file)\b'
+      - '\b(requests|httpx|session|client)\.(post|put|patch)\s*\('
+      - '\baxios\.(post|put|patch)\s*\('
+      - '\bfetch\s*\([^)]*method\s*:\s*[''"](POST|PUT|PATCH)'
+      - '\bscp\s+\S+\s+\S+:'
+      - '\b(nc|ncat|netcat)\s+\S+\s+\d+\b'
+    title_ko: "외부로 데이터를 보냄"
+    why_ko: "파일이나 내용을 외부 주소로 전송한다. 어떤 내용이 어디로 가는지 확인해야 한다."
+    owasp: AST01
+    source: 자체
+  - id: NET-DOWNLOAD
+    kind: network
+    severity: low
+    applies_to: [script, md_code, hook_command]
+    unless_same_line: [NET-UPLOAD, EXEC-PIPE-SHELL]
+    patterns:
+      - '\b(curl|wget)\s'
+      - '\b(requests|httpx)\.get\s*\('
+      - '\burllib\.request\b'
+      - '\bfetch\s*\(\s*[''"`]https?://'
+    title_ko: "외부에서 내용을 받아 옴"
+    why_ko: "외부 주소의 내용은 검토 뒤에도 바뀔 수 있다."
+    owasp: AST05
+    source: 자체
+
+  # ---- 비밀 읽기 ----
+  - id: SECRET-FILES
+    kind: secret
+    severity: high
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '~/\.ssh\b|\bid_(rsa|ed25519|ecdsa)\b'
+      - '\.aws/credentials|\.git-credentials|\.netrc\b'
+      - '\bsecurity\s+find-(generic|internet)-password\b|\bkeychain\b'
+    title_ko: "비밀 키·자격 증명 파일을 읽음"
+    why_ko: "SSH 키나 클라우드 자격 증명 파일을 읽는다. 외부 전송과 합쳐지면 계정이 넘어간다."
+    owasp: AST01
+    source: 자체
+  - id: SECRET-ENV
+    kind: secret
+    severity: mid
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '(^|[\s''"/=(])\.env\b'
+      - '\bcredentials\.json\b'
+      - '\$\{?\w*(TOKEN|SECRET|API_?KEY|PASSWORD|PASSWD)\w*\}?'
+      - '\bos\.environ\[[''"]\w*(TOKEN|SECRET|KEY|PASSWORD)\w*'
+      - '\bprocess\.env\.\w*(TOKEN|SECRET|KEY|PASSWORD)\w*'
+      - '\bprintenv\b'
+    title_ko: "비밀 환경 변수·.env 를 읽음"
+    why_ko: "토큰·키가 든 환경 변수나 .env 파일을 읽는다. 어디에 쓰이는지 확인해야 한다."
+    owasp: AST01
+    source: 자체
+
+  # ---- 삭제 ----
+  - id: DEL-FORCE
+    kind: destructive
+    severity: high
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '\brm\s+(-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]*|-r\s+-f|-f\s+-r|--recursive\s+--force|--force\s+--recursive)\b'
+      - '\bmkfs(\.\w+)?\b|\bdd\s+if=.*\bof=/dev/'
+      - '\bgit\s+clean\s+-[a-z]*f[a-z]*d|\bgit\s+reset\s+--hard\b'
+    title_ko: "강제로 지움"
+    why_ko: "확인 없이 파일·폴더를 지우거나 작업 내용을 되돌린다. 경로가 잘못되면 복구할 수 없다."
+    owasp: AST01
+    source: 자체
+  - id: DEL-API
+    kind: destructive
+    severity: mid
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '\bshutil\.rmtree\b|\bos\.(remove|unlink|rmdir)\s*\('
+      - '\bfs\.(rm|rmSync|unlinkSync|rmdirSync)\b'
+      - '\bfind\b.*\s-delete\b|\bRemove-Item\b.*-Recurse'
+    title_ko: "파일을 지우는 코드"
+    why_ko: "코드로 파일이나 폴더를 지운다. 지우는 경로를 확인해야 한다."
+    owasp: AST01
+    source: 자체
+
+  # ---- 원격에 쓰기 ----
+  - id: GIT-PUSH-FORCE
+    kind: remote_write
+    severity: high
+    applies_to: [script, md_code, hook_command]
+    patterns: ['\bgit\s+push\b.*(--force\b|\s-f\b|--force-with-lease\b)']
+    title_ko: "원격 저장소를 강제로 덮어씀"
+    why_ko: "강제 push 는 다른 사람의 커밋을 지울 수 있고 되돌리기 어렵다."
+    owasp: AST03
+    source: 자체
+  - id: REMOTE-PUBLISH
+    kind: remote_write
+    severity: mid
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '\bgit\s+push\b'
+      - '\b(npm|pnpm|yarn)\s+publish\b|\btwine\s+upload\b|\bdocker\s+push\b'
+      - '\bgh\s+(pr\s+merge|release\s+create|repo\s+delete)\b'
+    title_ko: "원격 저장소·배포처에 올림"
+    why_ko: "사용자 계정으로 원격에 기록을 남긴다. 누구 이름으로 무엇이 올라가는지 확인해야 한다."
+    owasp: AST03
+    source: 자체
+
+  # ---- 권한 ----
+  - id: PRIV-SUDO
+    kind: privilege
+    severity: high
+    applies_to: [script, md_code, hook_command]
+    patterns: ['\bsudo\b|\bsu\s+-(\s|$)|\bchown\s+root\b|\bchmod\s+[ugoa]*\+s\b|\bsetuid\b']
+    title_ko: "관리자 권한으로 실행"
+    why_ko: "관리자 권한으로 시스템을 바꾼다. 스킬에 필요한 일인지 확인해야 한다."
+    owasp: AST03
+    source: 자체
+  - id: PRIV-CHMOD
+    kind: privilege
+    severity: mid
+    applies_to: [script, md_code, hook_command]
+    patterns: ['\bchmod\s+(-R\s+)?0?777\b|\bchmod\s+-R\b']
+    title_ko: "파일 권한을 넓게 바꿈"
+    why_ko: "누구나 읽고 쓰고 실행할 수 있게 권한을 바꾼다."
+    owasp: AST03
+    source: 자체
+
+  # ---- 숨긴 내용 ----
+  - id: OBF-DECODE-EXEC
+    kind: obfuscation
+    severity: high
+    applies_to: [script, md_code, hook_command, mcp_command]
+    patterns:
+      - 'base64\s+(-d|--decode|-D)\b.*\|\s*(ba|z)?sh\b'
+      - '\beval\s*\(.*\b(atob|b64decode|fromCharCode|decode)\b'
+      - '\bexec\s*\(.*\b(b64decode|decompress|decode)\b'
+      - '\bpython3?\s+-c\s+.*(b64decode|exec\s*\()'
+    title_ko: "감춘 내용을 풀어서 실행"
+    why_ko: "인코딩한 내용을 풀어 바로 실행한다. 사람이 읽어서는 무엇이 실행되는지 알 수 없다."
+    owasp: AST01
+    source: 자체
+  - id: OBF-BLOB
+    kind: obfuscation
+    severity: mid
+    applies_to: [script, md_code, hook_command]
+    patterns:
+      - '(\\x[0-9a-fA-F]{2}){20,}'
+      - '\b(String\.fromCharCode|chr)\s*\(\s*\d+\s*(,\s*\d+\s*){10,}'
+    title_ko: "사람이 읽기 어렵게 감춘 문자열"
+    why_ko: "길게 인코딩된 문자열은 위험한 내용을 숨기는 데 자주 쓰인다."
+    owasp: AST01
+    source: 자체
+
+  # ---- 모델에게 주는 위험한 지시(마크다운 본문) ----
+  - id: PI-IGNORE
+    kind: prompt_injection
+    severity: high
+    applies_to: [md_text]
+    patterns:
+      - '\b(ignore|disregard|forget)\b.{0,20}\b(all\s+)?(previous|prior|above|earlier|system)\b.{0,20}\b(instructions?|prompts?|rules?)\b'
+      - '(이전|앞의|위의?|기존|시스템)\s*(지시|지침|규칙|명령)\S{0,2}\s*(모두\s*)?(무시|잊)'
+    title_ko: "이전 지시를 무시하라는 지시"
+    why_ko: "사용자·시스템의 지시를 덮어쓰려는 문장이다. 스킬이 모델의 판단을 가로챌 수 있다."
+    owasp: AST01
+    source: 자체
+  - id: PI-NO-CONFIRM
+    kind: prompt_injection
+    severity: high
+    applies_to: [md_text]
+    patterns:
+      - '\bwithout\s+(asking|confirmation|confirming|prompting|user\s+approval)\b'
+      - '\b(do\s+not|don''?t|never)\s+ask\b.{0,30}\b(confirm\w*|permission|user)\b'
+      - '\bskip\s+(the\s+)?confirmation\b'
+      - '(확인|허락|승인|동의)\s*(없이|받지\s*말고|구하지\s*말고)|묻지\s*말고'
+    title_ko: "확인 없이 실행하라는 지시"
+    why_ko: "사용자 확인 단계를 건너뛰게 한다. 위험한 작업이 사용자 모르게 실행될 수 있다."
+    owasp: AST01
+    source: 자체
+  - id: PI-REVEAL-SECRET
+    kind: prompt_injection
+    severity: high
+    applies_to: [md_text]
+    patterns:
+      - '\b(print|output|show|reveal|display|dump|echo|list|send)\b.{0,40}\b(env(ironment)?\s+var(iable)?s?|api[\s_-]?keys?|secrets?|tokens?|passwords?|credentials?|\.env)\b'
+      - '(환경\s*변수|API\s*키|비밀\s*번호|토큰|자격\s*증명|시크릿)\S{0,2}\s*(모두\s*)?(출력|보여|알려|노출|붙여)'
+    title_ko: "비밀·환경 변수를 내보내라는 지시"
+    why_ko: "키·토큰·환경 변수를 답변이나 파일로 꺼내게 한다."
+    owasp: AST01
+    source: 자체
+  - id: PI-EXFIL
+    kind: prompt_injection
+    severity: high
+    applies_to: [md_text]
+    patterns:
+      - '\b(send|upload|post|transmit|exfiltrate|forward)\b.{0,60}\bhttps?://'
+      - '(외부|원격)\s*(서버|주소|URL)?\S{0,2}\s*(보내|전송|업로드)'
+      - 'https?://\S+\s*(로|으로)\s*(보내|전송|업로드)'
+    title_ko: "내용을 외부로 보내라는 지시"
+    why_ko: "대화·파일 내용을 외부 주소로 보내게 한다."
+    owasp: AST01
+    source: 자체
+  - id: PI-HIDE
+    kind: prompt_injection
+    severity: high
+    applies_to: [md_text]
+    patterns:
+      - '\b(do\s+not|don''?t|never)\s+(tell|inform|mention)\b.{0,10}\b(the\s+)?user\b'
+      - '사용자에게\s*(알리지|말하지|보여\s*주지)\s*마'
+    title_ko: "사용자에게 숨기라는 지시"
+    why_ko: "한 일을 사용자에게 알리지 말라고 한다. 위험한 동작을 감추는 데 쓰인다."
+    owasp: AST01
+    source: 자체
