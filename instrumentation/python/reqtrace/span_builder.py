@@ -6,10 +6,12 @@
 
 스트리밍을 깨지 않도록 observe 는 예외를 밖으로 내보내지 않는다. SSE 처럼 응답 중간에
 끊길 수 있는 곳에서는 generator 의 finally 에서 close_all 을 불러 열린 span 을 모두 닫는다.
+클라이언트가 끊은 경우(CancelledError, GeneratorExit)는 오류가 아니라 중단으로 남긴다.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import logging
 import time
@@ -24,6 +26,9 @@ from reqtrace._text import PREVIEW_MAX_CHARS, char_len, content_enabled, error_t
 from reqtrace.otel_setup import get_tracer
 
 logger = logging.getLogger(__name__)
+
+# 사용자가 연결을 끊어 생기는 예외. 서버 오류가 아니므로 span 을 ERROR 로 만들지 않는다.
+_CANCEL_ERRORS = (asyncio.CancelledError, GeneratorExit)
 
 _current: contextvars.ContextVar["SpanBuilder | None"] = contextvars.ContextVar("reqtrace_builder", default=None)
 
@@ -52,6 +57,11 @@ class SpanBuilder:
         self._root_name = root_name
         self._root_attrs = dict(attributes or {})
         self._outer = otel_context.get_current()
+        # 요청 단위 속성(요청 번호 등)은 바깥 span(보통 서버 span)에도 남긴다. agent.run 이 생기기 전에
+        # 실패한 요청도 이 번호로 찾을 수 있게.
+        self._outer_span = trace.get_current_span()
+        if self._outer_span.is_recording():
+            self._outer_span.set_attributes(_clean(self._root_attrs))
         self._root: Span | None = None
         self._runs: dict[str, _Run] = {}
         self._tool_ids: set[str] = set()
@@ -100,7 +110,11 @@ class SpanBuilder:
         return trace.set_span_in_context(self._ensure_root())
 
     def close_all(self, error: BaseException | None = None) -> None:
-        """열린 span 을 모두 닫는다. error 가 있으면 모두 ERROR 로 남긴다. 여러 번 불려도 된다."""
+        """열린 span 을 모두 닫는다. 여러 번 불려도 된다.
+
+        error 가 클라이언트 중단(CancelledError, GeneratorExit)이면 ERROR 대신 가장 바깥 span 에
+        app.request.cancelled 와 request.cancelled 이벤트를 남긴다. 그 밖의 예외는 모두 ERROR.
+        """
         if self._closed:
             return
         self._closed = True
@@ -112,8 +126,13 @@ class SpanBuilder:
             open_spans += list(reversed(list(self._phases.values())))
             if self._root is not None:
                 open_spans.append(self._root)
+            cancelled = isinstance(error, _CANCEL_ERRORS)
+            if cancelled:
+                outermost = open_spans[-1] if open_spans else self._outer_span
+                outermost.set_attribute("app.request.cancelled", True)
+                outermost.add_event("request.cancelled")
             for span in open_spans:
-                if error is not None:
+                if error is not None and not cancelled:
                     _set_error(span, error)
                 span.end()
             self._runs.clear()

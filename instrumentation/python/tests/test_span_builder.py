@@ -62,19 +62,51 @@ def test_main_llm_tool_and_in_tool_llm_make_three_layers(tracer, exporter):
     assert tool.attributes["app.tool.output_chars"] == len(SECRET)
 
 
-def test_close_all_on_cancel_ends_every_open_span_with_error(tracer, exporter):
+@pytest.mark.parametrize("cancel", [asyncio.CancelledError(), GeneratorExit()])
+def test_close_all_on_client_cancel_ends_spans_without_error(tracer, exporter, cancel):
     sb = SpanBuilder(tracer=tracer)
     run(sb, [ev("on_tool_start", "t1", ["g"], "load_file_content")])
     run(sb, llm_events("m2", ["g", "t1"])[:2])  # 끝 이벤트 없이 끊김
     sb.begin("stream.hold")
-    sb.close_all(asyncio.CancelledError())
-    sb.close_all(asyncio.CancelledError())  # 두 번 불려도 안전
+    sb.close_all(cancel)
+    sb.close_all(cancel)  # 두 번 불려도 안전
 
     spans = exporter.get_finished_spans()
     assert {s.name for s in spans} == {"agent.run", "execute_tool load_file_content", "chat qwen", "stream.hold"}
     assert len(spans) == 4
+    assert all(s.status.status_code != StatusCode.ERROR for s in spans)
+    root = by_name(spans, "agent.run")[0]
+    assert root.attributes["app.request.cancelled"] is True
+    assert [e.name for e in root.events] == ["request.cancelled"]
+
+
+def test_cancel_before_run_marks_outermost_open_span(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    sb.begin("agent.prepare")
+    sb.close_all(asyncio.CancelledError())
+    prep = by_name(exporter.get_finished_spans(), "agent.prepare")[0]
+    assert prep.status.status_code != StatusCode.ERROR
+    assert prep.attributes["app.request.cancelled"] is True
+    assert [e.name for e in prep.events] == ["request.cancelled"]
+
+
+def test_real_exception_still_closes_with_error(tracer, exporter):
+    sb = SpanBuilder(tracer=tracer)
+    run(sb, [ev("on_tool_start", "t1", [], "x")])
+    sb.close_all(TimeoutError("t"))
+    spans = exporter.get_finished_spans()
     assert all(s.status.status_code == StatusCode.ERROR for s in spans)
-    assert all("CancelledError" in s.status.description for s in spans)
+    assert "app.request.cancelled" not in by_name(spans, "agent.run")[0].attributes
+
+
+def test_request_attributes_also_go_to_outer_span(tracer, exporter):
+    with tracer.start_as_current_span("POST /chat"):
+        sb = SpanBuilder(tracer=tracer, attributes={"app.request.id": "req-1"})
+        sb.begin("agent.prepare")
+        sb.close_all(RuntimeError("준비 실패"))
+    spans = exporter.get_finished_spans()
+    assert by_name(spans, "POST /chat")[0].attributes["app.request.id"] == "req-1"
+    assert "agent.run" not in {s.name for s in spans}
 
 
 def test_concurrent_tools_share_the_same_parent(tracer, exporter):
