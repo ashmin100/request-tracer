@@ -31,6 +31,15 @@ class RedactingJSONResponse(JSONResponse):
         return super().render(redact_obj(content))
 
 
+class RevalidatingStaticFiles(StaticFiles):
+    """화면 파일은 매번 바뀌었는지 묻게 한다(ETag 가 같으면 304). 고친 화면이 새로고침에 바로 보이도록."""
+
+    def file_response(self, *args: Any, **kwargs: Any):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app(store: TraceStore | None = None, web_dir: Path | None = None) -> FastAPI:
     metrics_url = os.getenv("VLLM_METRICS_URL", "").strip()
     collector = MetricsCollector(metrics_url) if metrics_url else None
@@ -52,7 +61,7 @@ def create_app(store: TraceStore | None = None, web_dir: Path | None = None) -> 
     app.include_router(build_skills_router())  # 스킬 점검(요청 추적과 별개)
     web = web_dir or Path(os.getenv("TRACER_WEB_DIR", DEFAULT_WEB_DIR))
     if web.is_dir():  # web/ 은 다른 갈래가 만든다. 있으면 / 에 붙인다
-        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+        app.mount("/", RevalidatingStaticFiles(directory=web, html=True), name="web")
     return app
 
 
