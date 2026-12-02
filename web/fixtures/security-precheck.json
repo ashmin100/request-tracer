@@ -1,0 +1,49 @@
+{
+ "checks": 418,
+ "blocked": 7,
+ "with_hits": 46,
+ "block_words": [
+  {
+   "word": "대외비",
+   "count": 9
+  },
+  {
+   "word": "<기밀>",
+   "count": 5
+  },
+  {
+   "word": "내부 전용",
+   "count": 3
+  }
+ ],
+ "pii": [
+  {
+   "type": "email",
+   "count": 31
+  },
+  {
+   "type": "phone",
+   "count": 12
+  },
+  {
+   "type": "rrn",
+   "count": 4
+  },
+  {
+   "type": "card",
+   "count": 1
+  }
+ ],
+ "by_source": [
+  {
+   "source": "질문",
+   "checks": 212,
+   "blocked": 2
+  },
+  {
+   "source": "첨부",
+   "checks": 206,
+   "blocked": 5
+  }
+ ]
+}

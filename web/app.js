@@ -27,11 +27,13 @@ const KC = {
   http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['도구', 'var(--green)', '#0a7343'],
   es: ['ES', 'var(--amber)', '#875c00'], db: ['DB', 'var(--amber)', '#875c00'], parse: ['파싱', 'var(--violet)', '#6438e8'],
   hold: ['대기', 'var(--red)', '#c0221c'], agent: ['에이전트', 'var(--slate)', '#56606e'], image: ['이미지', 'var(--teal)', '#0b7285'],
+  precheck: ['검사', 'var(--slate)', '#4a5568'],
 };
 function category(s) {
   const n = s.name || '', a = s.attrs || {};
   if (n.startsWith('chat ')) return 'llm'; // LLM 은 "chat {모델}" 형태만. chat.submit 같은 브라우저 구간은 아님
   if (n.startsWith('image.')) return 'image';
+  if (n === 'content.precheck') return 'precheck';
   if (n.startsWith('execute_tool')) return 'tool';
   if (n.startsWith('subagent') || n.startsWith('agent.')) return 'agent';
   if (n.startsWith('parse')) return 'parse';
@@ -204,6 +206,7 @@ const FIX_FILES = [
   [/^\/api\/traces$/, () => 'traces.json'],
   [/^\/api\/errors$/, () => 'errors.json'],
   [/^\/api\/security\/egress$/, () => 'security.json'],
+  [/^\/api\/security\/precheck$/, () => 'security-precheck.json'],
   [/^\/api\/service-map$/, () => 'service-map.json'],
   [/^\/api\/compare$/, () => 'compare.json'],
   [/^\/api\/stats\/spans$/, () => 'stats-spans.json'],
@@ -212,7 +215,7 @@ const FIX_FILES = [
 ];
 const FIX_EMPTY = {
   'security.json': {external_calls: 0, internal_only_ratio: 0, redacted: {}, content_enabled: false, egress: []},
-  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []},
+  'service-map.json': {nodes: [], edges: []}, 'overview.json': {}, 'logs-sources.json': {enabled: false, services: []}, 'security-precheck.json': {checks: 0, blocked: 0, with_hits: 0, block_words: [], pii: [], by_source: []},
 };
 async function fixture(path, body) {
   await sleep(120);
@@ -321,7 +324,7 @@ $('searchForm').addEventListener('submit', e => {
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
-const LF = {service: '', range: '24h', min: 0, error: false, causes: false, q: '', bin: null, auto: true};
+const LF = {service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, q: '', bin: null, auto: true};
 const picked = new Set();
 
 ROUTES.traces = async (r, token) => {
@@ -343,6 +346,7 @@ function renderFilters() {
     ${MINS.map(([v, l]) => `<button data-min="${v}" ${pressed(LF.min === v)}>${esc(l)}</button>`).join('')}
     <button data-tog="error" ${pressed(LF.error)}>오류만</button>
     <button data-tog="causes" ${pressed(LF.causes)}>원인 있음</button>
+    <button data-tog="precheck" ${pressed(LF.precheck)}>검사에 걸림</button>
     ${LF.q ? `<button data-clear="q" aria-pressed="true">검색: ${esc(LF.q)} ✕</button>` : ''}
     ${LF.bin ? `<button data-clear="bin" aria-pressed="true">${esc(fmtMs(LF.bin[0]))}–${LF.bin[1] === Infinity ? '' : esc(fmtMs(LF.bin[1]))} ✕</button>` : ''}
     <span class="sp"></span>
@@ -363,7 +367,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.min) LF.min = +b.dataset.min;
   else if (b.dataset.tog) LF[b.dataset.tog] = !LF[b.dataset.tog];
   else if (b.dataset.clear) LF[b.dataset.clear] = b.dataset.clear === 'q' ? '' : null;
-  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
+  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.tog === 'precheck' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
   LF.bin = null;
   reloadList();
 });
@@ -410,7 +414,7 @@ async function renderList() {
   if (!data.length) { el.innerHTML = await emptyHtml(); return; }
   const {bins, hi} = histBins(data);
   const mx = Math.max(...bins.map(b => b.all), 1);
-  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
+  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.precheck || t.precheck_blocked || t.precheck_hits > 0) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
   const hist = bins.map((b, i) => {
     const on = LF.bin && LF.bin[0] === b.lo;
     const label = `${fmtMs(b.lo)}${b.hi === Infinity ? ' 이상' : `–${fmtMs(b.hi)}`} · ${b.all}건${b.cz ? ` (원인 ${b.cz})` : ''}`;
@@ -427,7 +431,7 @@ async function renderList() {
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
       <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
-      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${esc(t.root_name)}</td>
+      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}</td>
       <td data-l="서비스">${esc(svcLabel(t.service))}</td>
       <td data-l="전체" class="num">${esc(fmtMs(t.total_ms))}</td>
       <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
@@ -480,7 +484,7 @@ ROUTES.trace = async (r, token) => {
   const tr = d && (d.trace && d.trace.spans ? d.trace : d);
   const spans = (tr && tr.spans) || [];
   if (!spans.length) { view.innerHTML = (await storeDown()) ? stateHtml('store') : stateHtml('notfound'); return; }
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled);
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks));
 };
 
 function buildTree(spans) {
@@ -513,7 +517,7 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
-function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
+function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks) {
   const rows = buildTree(spans);
   const t0 = Math.min(...spans.map(s => s.start_us));
   const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
@@ -541,7 +545,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
 
   view.innerHTML = `
     <div class="tsum">
-      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}
+      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}${prechecks.some(p => p.blocked) ? '<span class="st pcb">검사 차단</span>' : ''}
       <span class="kv">전체<b>${esc(fmtMs(T / 1000))}</b></span>
       ${usual != null ? `<span class="kv" title="고른 평소 기준으로 분석 API 가 계산한 값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
       <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
@@ -598,7 +602,17 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
       ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`+${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
       <div class="note">프롬프트·답변·첨부 원문은 저장하지 않는다. 설정으로 켤 때만 앞 200자.</div>`;
   };
-  $('p-causes').innerHTML = causes.length ? causes.map(c => {
+  // 사전 검사(금지어·개인정보) 카드는 원인 탭 맨 위. 누르면 그 검사 구간을 고른다
+  const pcHtml = prechecks.map(p => {
+    const pii = Object.entries(p.pii || {}).filter(([, n]) => n > 0);
+    const words = asList(p.block_words);
+    return `<button class="cause pc${p.blocked ? '' : ' pass'}" data-s="${esc(p.span_id)}">
+      <b><span class="${p.blocked ? 'pcb' : 'pcok'}">${p.blocked ? '차단됨' : '통과'}</span>사전 검사${p.source ? ` · ${esc(p.source)}` : ''}</b>
+      ${words.length ? `<span class="pcw">금지어 ${esc(fmtInt(p.block_word_count ?? words.length))}건 ${words.map(w => `<span class="chip">${esc(w)}</span>`).join(' ')}</span>` : '<span class="ex blx">금지어 없음</span>'}
+      ${pii.length ? `<span class="ex blx">개인정보 ${esc(fmtInt(p.pii_total ?? pii.reduce((a, [, n]) => a + n, 0)))}건 · ${pii.map(([k, n]) => `${esc(PII[k] || k)} ${esc(fmtInt(n))}`).join(' · ')}</span>` : '<span class="ex blx">개인정보 없음</span>'}
+      <em>검사한 글자 ${esc(fmtInt(p.text_chars))}자 · 구간으로 이동 →</em></button>`;
+  }).join('');
+  $('p-causes').innerHTML = pcHtml + (causes.length ? causes.map(c => {
     const ev = Object.entries(c.evidence || {}).filter(([k]) => !BL_KEYS.includes(k)).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
     const target = spans.find(s => s.span_id === c.span_id);
     return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${esc(c.message)}</b>
@@ -606,7 +620,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
       ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
       ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
-  }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>';
+  }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>');
   let cur = null;
   const logs = traceLogs(id, t0, () => spans.find(x => x.span_id === sel));
   const tab = p => {
@@ -624,7 +638,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled) {
   $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true); });
   $('p-causes').addEventListener('click', e => { const b = e.target.closest('.cause'); if (b && spans.some(s => s.span_id === b.dataset.s)) pick(b.dataset.s, true); });
   view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); });
-  drawRows(); drawSpan(); tab(causes.length ? 'causes' : 'span');
+  drawRows(); drawSpan(); tab(causes.length || prechecks.length ? 'causes' : 'span');
   const fig = $('vfig');
   const draw = () => drawMetrics(fig, metrics, [t0, t1]);
   onResize(fig, draw);
@@ -805,8 +819,10 @@ function errDetail(e) {
 ROUTES.security = async (r, token) => {
   crumb(['데이터 보안']);
   view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
-  const d = await api('/api/security/egress');
+  const [egr, pcr] = await Promise.allSettled([api('/api/security/egress'), api('/api/security/precheck')]);
   if (token !== gen) return;
+  if (egr.status === 'rejected') throw egr.reason;
+  const d = egr.value;
   const eg = asList(d && d.egress);
   if (!d || (!eg.length && !d.external_calls)) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
   const ext = eg.filter(x => x.kind !== 'internal_llm');
@@ -835,8 +851,30 @@ ROUTES.security = async (r, token) => {
         <div style="margin-top:8px">${red.length ? red.map(([k, n]) => `<div class="hb"><span>${esc(PII[k] || k)}</span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%;background:var(--amber)"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">지운 값 없음</p>'}</div>
         <div class="note" style="margin-top:10px">추적 기록에 이메일·전화번호·주민번호·API 키 모양의 값이 들어오면 저장 전에 지우고 개수만 남긴다. 무엇이 지워졌는지는 남기지 않는다.</div>
       </div>
-    </div></div>`;
+    </div>${precheckSection(pcr)}</div>`;
 };
+function precheckSection(r) {
+  const head = '<div class="vlh" style="margin:22px 0 10px"><b>사전 검사 · 금지어·개인정보</b><span class="mute">검출된 개인정보 값은 저장하지 않고 종류별 건수만 남긴다</span></div>';
+  if (r.status === 'rejected') return head + `<div class="note">사전 검사 집계를 불러오지 못했다: ${esc(r.reason && r.reason.message)}</div>`;
+  const p = r.value || {};
+  if (!p.checks) return head + '<div class="note">아직 사전 검사 기록이 없습니다.</div>';
+  const bars = (rows, label, color) => {
+    const mx = Math.max(1, ...rows.map(x => x[1]));
+    return rows.length ? rows.map(([k, n]) => `<div class="hb"><span title="${esc(k)}">${esc(label(k))}</span><span><i style="width:${((n / mx) * 100).toFixed(1)}%;background:${color}"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">없음</p>';
+  };
+  const words = asList(p.block_words).map(x => [x.word, x.count]).sort((a, b) => b[1] - a[1]);
+  const pii = asList(p.pii).map(x => [x.type, x.count]).sort((a, b) => b[1] - a[1]);
+  const src = asList(p.by_source);
+  return head + `<div class="kpis">
+      <div class="kpi"><span>검사</span><b>${esc(fmtInt(p.checks))}</b>${src.length ? `<small style="color:var(--mute)">${src.map(x => `${esc(x.source)} ${esc(fmtInt(x.checks))}`).join(' · ')}</small>` : ''}</div>
+      <div class="kpi"><span>차단</span><b>${esc(fmtInt(p.blocked))}</b>${src.some(x => x.blocked) ? `<small>${src.filter(x => x.blocked).map(x => `${esc(x.source)} ${esc(fmtInt(x.blocked))}`).join(' · ')}</small>` : ''}</div>
+      <div class="kpi"><span>무언가 걸린 검사</span><b>${esc(fmtInt(p.with_hits))}</b>${p.checks ? `<small style="color:var(--mute)">검사의 ${esc(fmtPct(p.with_hits / p.checks))}</small>` : ''}</div>
+    </div>
+    <div class="two">
+      <div><b style="font-size:14px">금지어별 건수</b><div style="margin-top:8px">${bars(words, k => k, 'var(--red)')}</div></div>
+      <div><b style="font-size:14px">개인정보 종류별 건수</b><div style="margin-top:8px">${bars(pii, k => PII[k] || k, 'var(--amber)')}</div></div>
+    </div>`;
+}
 
 /* ---------- 서비스 지도 ---------- */
 ROUTES.map = async (r, token) => {

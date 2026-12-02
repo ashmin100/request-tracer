@@ -14,10 +14,14 @@
    "R4",
    "R5"
   ],
-  "cancelled": false
+  "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 1
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
   "started_us": 1764642769000000,
   "root_name": "POST /chat",
@@ -30,6 +34,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "a77cca9bd375665b36f4239eeda0c996",
   "started_us": 1764642714000000,
   "root_name": "POST /chat",
@@ -55,10 +61,14 @@
    "C4",
    "R8"
   ],
-  "cancelled": false
+  "cancelled": false,
+  "precheck_blocked": true,
+  "precheck_hits": 9
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "3685708fd594a6861aa73f181e657dc5",
   "started_us": 1764642659000000,
   "root_name": "POST /chat",
@@ -71,6 +81,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "531a93a176df5bde70902adaeeeb8eb2",
   "started_us": 1764642604000000,
   "root_name": "POST /chat",
@@ -83,6 +95,8 @@
  },
  {
   "cancelled": true,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "82f696175c08fe04cd4bf22182d109f6",
   "started_us": 1764642549000000,
   "root_name": "POST /chat",
@@ -95,6 +109,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "af7da95e0ba5ff3c49b5c11d3645db85",
   "started_us": 1764642494000000,
   "root_name": "POST /chat",
@@ -107,6 +123,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "4787fe8ae24c12988db6b8dbaf686b20",
   "started_us": 1764642439000000,
   "root_name": "POST /api/chat",
@@ -119,6 +137,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 2,
   "trace_id": "a461d688d013e47c4010387e7922940d",
   "started_us": 1764642384000000,
   "root_name": "POST /chat",
@@ -131,6 +151,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "991924d4ac643fac373b673449ae1057",
   "started_us": 1764642329000000,
   "root_name": "POST /api/chat",
@@ -143,6 +165,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "01993059f0f2eb1fef51f0bf3749f2e0",
   "started_us": 1764642274000000,
   "root_name": "POST /api/chat",
@@ -155,6 +179,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "3f0f862b0c65d1b8910b3c9260e089ca",
   "started_us": 1764642219000000,
   "root_name": "POST /api/chat",
@@ -177,10 +203,14 @@
   "causes": [
    "R7"
   ],
-  "cancelled": false
+  "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "8916879d1cfb675cfea1a9885c23175e",
   "started_us": 1764642164000000,
   "root_name": "POST /chat",
@@ -193,6 +223,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": true,
+  "precheck_hits": 3,
   "trace_id": "7376df083061151bf9b26edb94860667",
   "started_us": 1764642109000000,
   "root_name": "POST /api/chat",
@@ -205,6 +237,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "7e78bcf4ef7a89f5f2c8ac73af9efc35",
   "started_us": 1764642054000000,
   "root_name": "POST /chat",
@@ -217,6 +251,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "fc439d82332e8b116deb9c61495ceefa",
   "started_us": 1764641999000000,
   "root_name": "POST /chat",
@@ -229,6 +265,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "5d6424c9b6b70862a5f8f2e01a50651b",
   "started_us": 1764641944000000,
   "root_name": "POST /api/chat",
@@ -241,6 +279,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "9c1b6f896457f01432dd4e3f3f48851d",
   "started_us": 1764641889000000,
   "root_name": "POST /chat",
@@ -261,10 +301,14 @@
   "tokens_out": 480,
   "error": false,
   "causes": [],
-  "cancelled": true
+  "cancelled": true,
+  "precheck_blocked": false,
+  "precheck_hits": 0
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "20d768d19213b8c2ee28b2bddfc41468",
   "started_us": 1764641834000000,
   "root_name": "POST /chat",
@@ -277,6 +321,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "9128523da3369445833e0dbc0e464a00",
   "started_us": 1764641779000000,
   "root_name": "POST /chat",
@@ -289,6 +335,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "81398f3b940bf8de44c8f8313d223a71",
   "started_us": 1764641724000000,
   "root_name": "POST /api/chat",
@@ -301,6 +349,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "afd857e0e3dcd1e0dc927b0171e501fb",
   "started_us": 1764641669000000,
   "root_name": "POST /chat",
@@ -313,6 +363,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 1,
   "trace_id": "9328824f3ea657ee8cb78417be5c7a26",
   "started_us": 1764641614000000,
   "root_name": "POST /api/chat",
@@ -325,6 +377,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "2f93fac7cbdf7b79d4dadcd8c097c593",
   "started_us": 1764641559000000,
   "root_name": "POST /api/chat",
@@ -337,6 +391,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "037441d7b3ac819ec6692d6a66a203b1",
   "started_us": 1764641504000000,
   "root_name": "POST /chat",
@@ -349,6 +405,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "c1cb2e58088de9cde872dcaa78ef226f",
   "started_us": 1764641449000000,
   "root_name": "POST /chat",
@@ -363,6 +421,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "18d3e6e01d0ef91db64a356a36522b7c",
   "started_us": 1764641394000000,
   "root_name": "POST /api/chat",
@@ -375,6 +435,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "739c1f796625f577fe7a475e025a9197",
   "started_us": 1764641339000000,
   "root_name": "POST /api/chat",
@@ -390,6 +452,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "c4d6c95d9b1e3e2057d02e0e0c926b02",
   "started_us": 1764641284000000,
   "root_name": "POST /api/chat",
@@ -402,6 +466,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "bca7a63e81593ec40ca1c23fe7f01098",
   "started_us": 1764641229000000,
   "root_name": "POST /chat",
@@ -414,6 +480,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "c13503da405d92c0875c3955dd2d8a21",
   "started_us": 1764641174000000,
   "root_name": "POST /api/chat",
@@ -437,6 +505,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "fc4352a5c7041e8ac541b06fbf775f25",
   "started_us": 1764641119000000,
   "root_name": "POST /chat",
@@ -449,6 +519,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "38fc8883c21b426efe4bc83ef27e3a40",
   "started_us": 1764641064000000,
   "root_name": "POST /chat",
@@ -474,6 +546,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "9dbac8ee44a4060a4f8bb32f5af230c5",
   "started_us": 1764641009000000,
   "root_name": "POST /api/chat",
@@ -497,6 +571,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "8514497c588f231d07ccc380afb376ba",
   "started_us": 1764640954000000,
   "root_name": "POST /chat",
@@ -511,6 +587,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "9e76e2cab1e3acdc01f013242333e4dc",
   "started_us": 1764640899000000,
   "root_name": "POST /api/chat",
@@ -523,6 +601,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "bd7db2b42ad358867d043d284526983b",
   "started_us": 1764640844000000,
   "root_name": "POST /chat",
@@ -537,6 +617,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "686602507775dd3cf3506beb4bb6d213",
   "started_us": 1764640789000000,
   "root_name": "POST /chat",
@@ -549,6 +631,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "6f700379d78b358cd6a9ed3ea21966ca",
   "started_us": 1764640734000000,
   "root_name": "POST /chat",
@@ -561,6 +645,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "64f70f4b18e58c162fe90dacd33eee31",
   "started_us": 1764640679000000,
   "root_name": "POST /chat",
@@ -573,6 +659,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "0faec2273f68206f0ee3dcb84832c0a6",
   "started_us": 1764640624000000,
   "root_name": "POST /api/chat",
@@ -585,6 +673,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "33597b692b34d6f033e625f2dab83a03",
   "started_us": 1764640569000000,
   "root_name": "POST /chat",
@@ -597,6 +687,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "a85994ca4bb329d4dbfb81c14877e8e1",
   "started_us": 1764640514000000,
   "root_name": "POST /chat",
@@ -609,6 +701,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "94500e58e0501327d159b77878de3ac5",
   "started_us": 1764640459000000,
   "root_name": "POST /chat",
@@ -621,6 +715,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "4fb0680b846fb0361664069b0b608e51",
   "started_us": 1764640404000000,
   "root_name": "POST /chat",
@@ -633,6 +729,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "28a03acdbc0d95fb34e37f816c912e72",
   "started_us": 1764640349000000,
   "root_name": "POST /api/chat",
@@ -645,6 +743,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "de05066ae2f33fbd14752c663ee0d043",
   "started_us": 1764640294000000,
   "root_name": "POST /api/chat",
@@ -659,6 +759,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "60fb553995a8e1684fdc795daf9af02f",
   "started_us": 1764640239000000,
   "root_name": "POST /chat",
@@ -671,6 +773,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "2c8539315206d4bc4da95f671a55a8bc",
   "started_us": 1764640184000000,
   "root_name": "POST /chat",
@@ -683,6 +787,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "1ee2b83df338bfa8956a9866173fb2c6",
   "started_us": 1764640129000000,
   "root_name": "POST /api/chat",
@@ -695,6 +801,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "3b14a23da081f74d1d7819aa368cb246",
   "started_us": 1764640074000000,
   "root_name": "POST /chat",
@@ -707,6 +815,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "7c9e037b89bc180825efa8382aea03dc",
   "started_us": 1764640019000000,
   "root_name": "POST /chat",
@@ -721,6 +831,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "b6bb79f26d7026d1ef3e84a283195128",
   "started_us": 1764639964000000,
   "root_name": "POST /api/chat",
@@ -733,6 +845,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "d5c5ad289c6ceef5b02c99daea8e7280",
   "started_us": 1764639909000000,
   "root_name": "POST /api/chat",
@@ -745,6 +859,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "d330d870347f810482ff5f92aca9b97b",
   "started_us": 1764639854000000,
   "root_name": "POST /chat",
@@ -757,6 +873,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "dc6c9e89ae92c7cbbf704176e073c8b3",
   "started_us": 1764639799000000,
   "root_name": "POST /api/chat",
@@ -769,6 +887,8 @@
  },
  {
   "cancelled": false,
+  "precheck_blocked": false,
+  "precheck_hits": 0,
   "trace_id": "940969ec6a01d76fdc88749c57a0fb6a",
   "started_us": 1764639744000000,
   "root_name": "POST /api/chat",

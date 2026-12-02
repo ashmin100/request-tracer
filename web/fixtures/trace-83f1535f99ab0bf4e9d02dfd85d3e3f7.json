@@ -75,6 +75,25 @@
    "span_id": "0a34bfd17c23233a",
    "parent_id": "82e80fa9bd9213bf",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "name": "content.precheck",
+   "service": "ai-server",
+   "kind": "internal",
+   "start_us": 1764642864310000,
+   "duration_us": 30000,
+   "attrs": {
+    "app.precheck.source": "질문",
+    "app.precheck.blocked": false,
+    "app.precheck.pii_total": 1,
+    "app.precheck.text_chars": 1840
+   },
+   "events": [],
+   "error": false,
+   "error_message": null
+  },
+  {
+   "span_id": "7e9f9d6a6d49e2d7",
+   "parent_id": "82e80fa9bd9213bf",
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "chat local-model",
    "service": "ai-server",
    "kind": "client",
@@ -100,7 +119,7 @@
    "error_message": null
   },
   {
-   "span_id": "7e9f9d6a6d49e2d7",
+   "span_id": "59a4f60552df7543",
    "parent_id": "82e80fa9bd9213bf",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "execute_tool read_file",
@@ -120,7 +139,7 @@
    "error_message": null
   },
   {
-   "span_id": "59a4f60552df7543",
+   "span_id": "eb90ceeb256adafe",
    "parent_id": "7e9f9d6a6d49e2d7",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "file.download",
@@ -137,7 +156,7 @@
    "error_message": null
   },
   {
-   "span_id": "eb90ceeb256adafe",
+   "span_id": "484fab1a3456c5fd",
    "parent_id": "7e9f9d6a6d49e2d7",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "parse pptx",
@@ -155,7 +174,7 @@
    "error_message": null
   },
   {
-   "span_id": "484fab1a3456c5fd",
+   "span_id": "3522a8a83ffb21b5",
    "parent_id": "7e9f9d6a6d49e2d7",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "chat local-model",
@@ -182,7 +201,7 @@
    "error_message": null
   },
   {
-   "span_id": "3522a8a83ffb21b5",
+   "span_id": "7d2c5d68ea3047a2",
    "parent_id": "7e9f9d6a6d49e2d7",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "es.write",
@@ -199,7 +218,7 @@
    "error_message": null
   },
   {
-   "span_id": "7d2c5d68ea3047a2",
+   "span_id": "fd7719e85ee990f9",
    "parent_id": "82e80fa9bd9213bf",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "chat local-model",
@@ -228,7 +247,7 @@
    "error_message": null
   },
   {
-   "span_id": "fd7719e85ee990f9",
+   "span_id": "441bb97a30daf622",
    "parent_id": "82e80fa9bd9213bf",
    "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
    "name": "stream.hold",
@@ -253,7 +272,7 @@
  ],
  "causes": [
   {
-   "span_id": "3522a8a83ffb21b5",
+   "span_id": "7d2c5d68ea3047a2",
    "rule_id": "R2",
    "severity": "high",
    "message": "도구 결과 반환 전 저장 대기 15.2초",
@@ -271,7 +290,7 @@
    }
   },
   {
-   "span_id": "eb90ceeb256adafe",
+   "span_id": "484fab1a3456c5fd",
    "rule_id": "R4",
    "severity": "mid",
    "message": "파싱 13.1초 (24.9MB pptx)",
@@ -291,7 +310,7 @@
    }
   },
   {
-   "span_id": "7d2c5d68ea3047a2",
+   "span_id": "fd7719e85ee990f9",
    "rule_id": "R1",
    "severity": "high",
    "message": "LLM 생성 속도 49 tok/s (평소 83의 59%)",
@@ -314,7 +333,7 @@
    }
   },
   {
-   "span_id": "fd7719e85ee990f9",
+   "span_id": "441bb97a30daf622",
    "rule_id": "R5",
    "severity": "low",
    "message": "답 검증으로 2.3초 붙잡음",
@@ -449,6 +468,21 @@
    "running": 2,
    "waiting": 0,
    "source": "trace_estimate"
+  }
+ ],
+ "prechecks": [
+  {
+   "span_id": "0a34bfd17c23233a",
+   "source": "질문",
+   "blocked": false,
+   "block_words": [],
+   "block_word_count": 0,
+   "pii": {
+    "email": 1,
+    "phone": 0
+   },
+   "pii_total": 1,
+   "text_chars": 1840
   }
  ],
  "baseline": {
