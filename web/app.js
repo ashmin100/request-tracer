@@ -24,10 +24,10 @@ const SERVICE_LABEL = {'demo-front': '브라우저', 'demo-spring': '웹 서버'
 const svcLabel = s => SERVICE_LABEL[s] || s;
 // [표시 이름, 막대 색, 글자 칩 배경]
 const KC = {
-  http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['도구', 'var(--green)', '#0a7343'],
-  es: ['ES', 'var(--amber)', '#875c00'], db: ['DB', 'var(--amber)', '#875c00'], parse: ['파싱', 'var(--violet)', '#6438e8'],
-  hold: ['대기', 'var(--red)', '#c0221c'], agent: ['에이전트', 'var(--slate)', '#56606e'], image: ['이미지', 'var(--teal)', '#0b7285'],
-  precheck: ['검사', 'var(--slate)', '#4a5568'],
+  http: ['HTTP', 'var(--slate)', '#56606e'], llm: ['LLM', 'var(--blue)', '#1f5ae0'], tool: ['Tool', 'var(--green)', '#0a7343'],
+  es: ['ES', 'var(--amber)', '#875c00'], db: ['DB', 'var(--amber)', '#875c00'], parse: ['Parse', 'var(--violet)', '#6438e8'],
+  hold: ['Hold', 'var(--red)', '#c0221c'], agent: ['Agent', 'var(--slate)', '#56606e'], image: ['Image', 'var(--teal)', '#0b7285'],
+  precheck: ['Precheck', 'var(--slate)', '#4a5568'],
 };
 function category(s) {
   const n = s.name || '', a = s.attrs || {};
