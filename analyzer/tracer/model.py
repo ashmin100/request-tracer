@@ -26,6 +26,7 @@ class Span(BaseModel):
     events: list[Event] = Field(default_factory=list)
     error: bool = False
     error_message: str | None = None
+    in_progress: bool = False  # 아직 끝나지 않아 표시(span.started)로 합성한 구간
 
     @property
     def end_us(self) -> int:
@@ -42,6 +43,8 @@ class Span(BaseModel):
 class Trace(BaseModel):
     trace_id: str
     spans: list[Span]
+    in_progress: bool = False  # 열린 구간이 있거나, 루트 없이 최근까지 구간이 도착하는 중
+    incomplete: bool = False  # 루트 없이 grace 가 지났다(끊긴 요청)
 
     def span(self, span_id: str | None) -> Span | None:
         return next((s for s in self.spans if s.span_id == span_id), None)

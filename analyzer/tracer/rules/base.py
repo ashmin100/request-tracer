@@ -19,6 +19,7 @@ class Cause(BaseModel):
     severity: Severity
     message: str
     evidence: dict[str, Any]
+    provisional: bool = False  # 진행 중 요청의 결과(끝나면 바뀔 수 있음)
 
 
 @dataclass(frozen=True)

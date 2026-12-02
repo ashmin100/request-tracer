@@ -26,6 +26,7 @@ from tracer.errors import ErrorGroup, group_errors
 from tracer.logs import LogSources, TraceLogs
 from tracer.precheck import Precheck, PrecheckSummary, is_precheck, prechecks
 from tracer.precheck import summarize as summarize_prechecks
+from tracer.inflight import materialize
 from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
@@ -103,6 +104,8 @@ class TraceSummary(BaseModel):
     tokens_out: int
     error: bool
     cancelled: bool  # 사용자가 중단한 요청(오류율·오류 묶음에서 뺀다)
+    in_progress: bool  # 아직 끝나지 않은 요청
+    incomplete: bool  # 루트 없이 끊긴 요청
     precheck_blocked: bool  # 사전 검사에서 막힌 요청
     precheck_hits: int  # 금지어 수 + 개인정보 건수
     causes: list[str]
@@ -130,6 +133,8 @@ class TraceDetail(BaseModel):
     services: list[str]
     usual_total_ms: float | None  # 같은 루트 이름 요청의 평소 값
     cancelled: bool
+    in_progress: bool
+    incomplete: bool
     prechecks: list[Precheck]
     baseline: BaselineInfo
     spans: list[SpanView]
@@ -181,6 +186,8 @@ class CompareRequest(BaseModel):
 
 
 def kind_group(s: Span) -> str:
+    if s.in_progress:  # 합성한 진행 중 구간은 AI 서버가 알려 준 종류
+        return str(s.attrs.get("app.inflight.kind") or "other")
     if is_llm(s):
         return "llm"
     if is_tool(s) or s.name.startswith("subagent "):
@@ -239,6 +246,25 @@ class Analyzer:
         self.internal = internal_providers_from_env()
         self.config = load_config()
         self._baselines: dict[tuple, tuple[float, Baseline]] = {}
+        self.clock = time.time  # 테스트에서 바꿔 끼운다
+
+    def total_ms(self, t: Trace) -> float:
+        """진행 중이면 지금까지 걸린 시간."""
+        return (self.now_us() - t.start_us) / 1000 if t.in_progress else t.total_ms
+
+    def now_us(self) -> int:
+        return int(self.clock() * 1e6)
+
+    def _materialize(self, t: Trace) -> Trace:
+        return materialize(t, self.now_us(), int(self.config["in_progress_grace_s"] * 1e6))
+
+    async def search(self, **kw: Any) -> list[Trace]:
+        """저장소 조회 + 진행 중 구간 합성(표시 span 은 여기서 걷어낸다)."""
+        return [self._materialize(t) for t in await self.store.search(**kw)]
+
+    async def get(self, trace_id: str) -> Trace | None:
+        t = await self.store.get(trace_id)
+        return self._materialize(t) if t is not None else None
 
     @property
     def jaeger_ok(self) -> bool:
@@ -265,11 +291,12 @@ class Analyzer:
         if p.from_us is not None:
             start, end = p.from_us, p.to_us
         else:
-            end = int(time.time() * 1e6)
+            end = self.now_us()
             start = end - (p.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
         max_traces = p.max_traces
-        traces = await self.store.search(start_us=start, end_us=end, limit=max_traces)
-        traces = [t for t in traces if start <= t.start_us <= end]
+        traces = await self.search(start_us=start, end_us=end, limit=max_traces)
+        # 진행 중 요청은 평소 값 표본에서 뺀다
+        traces = [t for t in traces if start <= t.start_us <= end and not t.in_progress]
         b = Baseline.from_traces(traces, self.config, from_us=start, to_us=end, max_traces=max_traces)
         self._baselines = {k: v for k, v in self._baselines.items() if now - v[0] < BASELINE_TTL_S}
         if self.jaeger == "ok":  # 부분 결과·장애 중 결과로 만든 평소 값은 캐시하지 않는다
@@ -291,8 +318,13 @@ class Analyzer:
                 pts = self.collector.query(t.start_us, t.end_us)
             else:
                 pts = intervals.estimate(t.start_us, t.end_us, max((t.end_us - t.start_us) // 120, 1_000_000))
-            out[t.trace_id] = run_rules(t, b, pts)
+            out[t.trace_id] = provisional(t, run_rules(t, b, pts))
         return out
+
+
+def provisional(t: Trace, causes: list[Cause]) -> list[Cause]:
+    """진행 중 요청의 원인은 끝나면 바뀔 수 있다고 표시한다."""
+    return [c.model_copy(update={"provisional": True}) for c in causes] if t.in_progress else causes
 
 
 def window(from_: int | None, to: int | None, default_us: int) -> tuple[int, int]:
@@ -324,7 +356,7 @@ def build_router() -> APIRouter:
                           bp: BaselineQ = DEFAULT_BASELINE) -> list[TraceSummary]:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
-        traces = await a.store.search(service=service, start_us=start, end_us=end,
+        traces = await a.search(service=service, start_us=start, end_us=end,
                                       min_duration_us=int(min_ms * 1000) if min_ms else None,
                                       error_only=error, limit=limit)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
@@ -334,6 +366,8 @@ def build_router() -> APIRouter:
                       or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
         causes = await a.causes_for(traces, bp)
         response.headers["X-Jaeger-Status"] = status
+        if any(t.in_progress for t in traces):
+            response.headers["Cache-Control"] = "no-store"
         rows = []
         for t in traces:
             root = t.root()
@@ -341,7 +375,8 @@ def build_router() -> APIRouter:
             pcs = prechecks(t)
             rows.append(TraceSummary(
                 trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
-                service=root.service if root else "", total_ms=t.total_ms,
+                service=root.service if root else "", total_ms=a.total_ms(t),
+                in_progress=t.in_progress, incomplete=t.incomplete,
                 tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
                 error=any(s.error for s in t.spans), cancelled=is_cancelled(t),
                 precheck_blocked=any(p.blocked for p in pcs), precheck_hits=sum(p.hits for p in pcs),
@@ -353,14 +388,14 @@ def build_router() -> APIRouter:
     async def _get(a: Analyzer, trace_id: str) -> Trace:
         if not TRACE_ID.fullmatch(trace_id):  # 저장소 경로에 그대로 넣지 않는다
             raise HTTPException(404, {"status": "not_found", "message": "trace id 형식이 아니다(32자리 16진수)"})
-        t = await a.store.get(trace_id)
+        t = await a.get(trace_id)
         if t is None:
             status = "jaeger_down" if a.jaeger == "down" else "not_found"
             raise HTTPException(404, {"status": status, "message": "아직 수집 중이거나 없는 trace"})
         return t
 
     @r.get("/api/traces/{trace_id}", response_model=TraceDetail)
-    async def get_trace(request: Request, trace_id: str,
+    async def get_trace(request: Request, trace_id: str, response: Response = None,
                         raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False,
                         bp: BaselineQ = DEFAULT_BASELINE) -> TraceDetail:
         a = an(request)
@@ -369,11 +404,11 @@ def build_router() -> APIRouter:
         if a.collector:
             pts = a.collector.query(t.start_us - pad, t.end_us + pad)
         else:
-            nearby = await a.store.search(start_us=t.start_us - pad, end_us=t.end_us + pad, limit=200)
+            nearby = await a.search(start_us=t.start_us - pad, end_us=t.end_us + pad, limit=200)
             nearby = [x for x in nearby if x.trace_id != t.trace_id] + [t]
             pts = a.metrics_for(nearby, t.start_us - pad, t.end_us + pad)
         b = await a.baseline(bp)
-        causes = run_rules(t, b, pts)
+        causes = provisional(t, run_rules(t, b, pts))
         root = t.root()
         usual = b.value(duration_key(root), target=span_group_values(root, route_of(t)))[0] if root else None
         hidden = set() if raw else {s.span_id for s in t.spans if is_asgi_internal(s)}
@@ -389,14 +424,17 @@ def build_router() -> APIRouter:
                 tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,
                 tokens_per_sec=round(v, 1) if is_llm(s) and (v := gen_tps(s)) is not None else None,
             ))
-        return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
+        if t.in_progress and response is not None:
+            response.headers["Cache-Control"] = "no-store"
+        return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
+                           in_progress=t.in_progress, incomplete=t.incomplete,
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
 
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
     async def get_causes(request: Request, trace_id: str, bp: BaselineQ = DEFAULT_BASELINE) -> list[Cause]:
-        return (await get_trace(request, trace_id, raw=False, bp=bp)).causes
+        return (await get_trace(request, trace_id, None, raw=False, bp=bp)).causes
 
     @r.get("/api/logs/sources", response_model=LogSources)
     async def log_sources() -> LogSources:
@@ -426,7 +464,7 @@ def build_router() -> APIRouter:
                      bp: BaselineQ = DEFAULT_BASELINE) -> list[ErrorGroup]:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
-        traces = await a.store.search(service=service, start_us=start, end_us=end, limit=500)
+        traces = await a.search(service=service, start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
         groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end)
         return [g for g in groups if not service or g.service == service]
@@ -435,7 +473,7 @@ def build_router() -> APIRouter:
     async def egress(request: Request, response: Response, from_: FromQ = None, to: ToQ = None) -> SecuritySummary:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
-        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize(traces, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
 
@@ -444,7 +482,7 @@ def build_router() -> APIRouter:
                                to: ToQ = None) -> PrecheckSummary:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
-        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize_prechecks(traces)
 
@@ -453,7 +491,7 @@ def build_router() -> APIRouter:
                           bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
-        traces = await a.store.search(start_us=start, end_us=end, limit=500)
+        traces = await a.search(start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return build_service_map(traces, await a.causes_for(traces, bp), a.internal)
 
@@ -461,7 +499,7 @@ def build_router() -> APIRouter:
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
         a = an(request)
         ids = [tid for tid in dict.fromkeys(body.trace_ids[:50]) if TRACE_ID.fullmatch(tid)]
-        traces = [t for tid in ids if (t := await a.store.get(tid)) is not None]
+        traces = [t for tid in ids if (t := await a.get(tid)) is not None]
         return compare(traces)
 
     @r.get("/api/stats/spans", response_model=list[SpanStat])
@@ -474,14 +512,15 @@ def build_router() -> APIRouter:
         if bp.from_us is not None:
             start, end = bp.from_us, bp.to_us
         elif bp.window_hours is not None or (from_ is None and to is None):
-            end = int(time.time() * 1e6)
+            end = a.now_us()
             start = end - (bp.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
         else:
             start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
-        traces = await a.store.search(service=service, start_us=start, end_us=end,
+        traces = await a.search(service=service, start_us=start, end_us=end,
                                       limit=bp.max_traces)
         groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
         cancelled_spans: set[str] = set()
+        traces = [t for t in traces if not t.in_progress]  # 진행 중 요청은 집계에서 뺀다
         for t in traces:
             if is_cancelled(t):
                 cancelled_spans.update(s.span_id for s in t.spans)
@@ -510,7 +549,7 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, HOUR_US)
         if a.collector:
             return a.collector.query(start, end)
-        traces = await a.store.search(start_us=start, end_us=end, limit=500)
+        traces = await a.search(start_us=start, end_us=end, limit=500)
         if not traces:
             return []
         return a.metrics_for(traces, start, end)
@@ -520,7 +559,7 @@ def build_router() -> APIRouter:
                        bp: BaselineQ = DEFAULT_BASELINE) -> Overview:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
-        traces = await a.store.search(start_us=start, end_us=end, limit=1000)
+        traces = [t for t in await a.search(start_us=start, end_us=end, limit=1000) if not t.in_progress]
         causes = await a.causes_for(traces, bp)
         rule_counts: Counter[str] = Counter()
         for cs in causes.values():
@@ -551,7 +590,8 @@ def build_router() -> APIRouter:
         n_req = len(traces)
         n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
         totals = [t.total_ms for t in traces]
-        prev = await a.store.search(start_us=start - (end - start), end_us=start, limit=1000)
+        prev = [t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000)
+                if not t.in_progress]
         prev_totals = [t.total_ms for t in prev]
         return Overview(
             requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,

@@ -1,5 +1,8 @@
 # 원인 규칙 임계값. 설계 문서 「원인 규칙」 표 기준.
 
+# 루트 없는 trace 를 진행 중으로 보는 시간. 넘기면 끊긴 요청(incomplete)
+in_progress_grace_s: 600
+
 baseline:
   min_samples: 5          # 이보다 적으면 비교 조건을 풀고, 그래도 적으면 아래 defaults 를 "평소"로 쓴다
   # 기간은 API 의 baseline_window(기본 168시간) 또는 baseline_from_us/to_us, 읽는 추적 수 상한은

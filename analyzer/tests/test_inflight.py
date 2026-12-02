@@ -1,0 +1,106 @@
+"""진행 중인 요청·구간: span.started 표시로 아직 안 끝난 구간을 합성하고, 루트 없는 trace 를 진행 중/끊김으로 본다."""
+
+from fastapi.testclient import TestClient
+
+from main import create_app
+from tests.factory import llm, sp, tr, us
+from tests.test_api import FakeStore
+from tracer.inflight import materialize
+
+GRACE_US = 600 * 1_000_000
+RUN = "1" * 32
+ORPHAN = "2" * 32
+DONE = "3" * 32
+
+
+def marker(open_id, name, kind, start_s, parent="run", at=None):
+    return sp("span.started", at if at is not None else start_s, at if at is not None else start_s,
+              parent=parent, attrs={"app.inflight.span_id": open_id, "app.inflight.name": name,
+                                    "app.inflight.kind": kind, "app.inflight.start_us": us(start_s)})
+
+
+def running_trace():
+    # 루트가 아직 안 끝나 도착하지 않았다. 끝난 준비 구간과, 열려 있는 LLM 구간의 표시만 있다
+    return tr(
+        sp("agent.prepare", 1, 2, parent="run"),
+        marker("open-llm", "chat qwen", "llm", 2.5),
+        trace_id=RUN,
+    )
+
+
+def test_marker_only_synthesizes_in_progress_span():
+    t = materialize(running_trace(), now_us=us(12.5), grace_us=GRACE_US)
+    names = [s.name for s in t.spans]
+    assert "span.started" not in names
+    [open_span] = [s for s in t.spans if s.span_id == "open-llm"]
+    assert open_span.in_progress is True and open_span.name == "chat qwen"
+    assert open_span.duration_us == 10_000_000 and open_span.start_us == us(2.5)
+    assert open_span.parent_id == "run" and open_span.attrs["app.inflight.kind"] == "llm"
+    assert t.in_progress is True and t.incomplete is False
+
+
+def test_real_span_arrived_drops_marker():
+    t = tr(sp("POST /chat", 0, 10, id="run", kind="server"), marker("l", "chat qwen", "llm", 2.5),
+           llm(2.5, 9, id="l"), trace_id=DONE)
+    m = materialize(t, now_us=us(11), grace_us=GRACE_US)
+    assert [s.name for s in m.spans].count("span.started") == 0
+    assert [s.span_id for s in m.spans if s.in_progress] == []
+    assert m.in_progress is False and m.incomplete is False
+
+
+def test_rootless_trace_is_in_progress_within_grace_then_incomplete():
+    t = tr(sp("agent.prepare", 1, 2, parent="missing-root"), trace_id=ORPHAN)
+    m = materialize(t, now_us=us(2 + 599), grace_us=GRACE_US)
+    assert (m.in_progress, m.incomplete) == (True, False)
+    m = materialize(t, now_us=us(2 + 601), grace_us=GRACE_US)
+    assert (m.in_progress, m.incomplete) == (False, True)
+
+
+def test_marker_still_open_after_grace_stays_in_progress():
+    m = materialize(running_trace(), now_us=us(2.5 + 3600), grace_us=GRACE_US)
+    assert m.in_progress is True
+
+
+def app_with(traces, now_s):
+    app = create_app(store=FakeStore(traces), web_dir=None)
+    app.state.analyzer.clock = lambda: us(now_s) / 1e6
+    return app
+
+
+def finished():
+    return tr(sp("POST /chat", 0, 4, id="r", kind="server"), sp("agent.prepare", 0.5, 1.5, parent="r"),
+              trace_id=DONE)
+
+
+def test_api_list_and_detail_show_progress():
+    with TestClient(app_with([running_trace(), finished()], now_s=12.5)) as c:
+        rows = {r["trace_id"]: r for r in c.get("/api/traces").json()}
+        row = rows[RUN]
+        assert row["in_progress"] is True and row["incomplete"] is False
+        assert row["root_name"] == "agent.prepare"  # 도착한 것 중 가장 바깥
+        assert row["total_ms"] == 11500.0  # 지금 − 가장 이른 시작
+        assert rows[DONE]["in_progress"] is False
+        r = c.get(f"/api/traces/{RUN}")
+        assert r.headers["cache-control"] == "no-store"
+        d = r.json()
+        assert d["in_progress"] is True
+        open_span = next(s for s in d["spans"] if s["span_id"] == "open-llm")
+        assert open_span["in_progress"] is True and open_span["kind_group"] == "llm"
+        assert all(s["name"] != "span.started" for s in d["spans"])
+        assert all(c_["provisional"] is True for c_ in d["causes"])
+        assert c.get(f"/api/traces/{DONE}").json()["causes"] == [] or all(
+            not x["provisional"] for x in c.get(f"/api/traces/{DONE}").json()["causes"])
+
+
+def test_in_progress_excluded_from_overview_stats_and_baseline():
+    with TestClient(app_with([running_trace(), finished()], now_s=12.5)) as c:
+        o = c.get("/api/overview").json()
+        assert o["requests"] == 1
+        stats = {(s["name"], s["count"]) for s in c.get("/api/stats/spans").json()}
+        assert ("agent.prepare", 1) in stats and all(n != "span.started" for n, _ in stats)
+        assert all(n != "chat qwen" for n, _ in stats)
+        b = c.app.state.analyzer
+        import asyncio
+        base = asyncio.run(b.baseline())
+        assert base.traces_scanned == 1
+        assert "duration:ai-server:span.started" not in base.records
