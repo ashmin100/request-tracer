@@ -39,9 +39,12 @@ start_collector() {
 
 start_spring() {
   local jar="$ROOT/demo-spring/build/libs/demo-spring.jar"
-  if [ ! -f "$jar" ]; then
-    (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" ./gradlew --quiet bootJar)
+  if running spring; then
+    echo "spring: 이미 실행 중 (pid $(cat "$LOG/spring.pid"))"
+    return
   fi
+  # 바뀐 소스가 있으면 다시 빌드한다(그대로면 Gradle 이 건너뛴다).
+  (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" ./gradlew --quiet bootJar)
   OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME:-demo-spring}" \
   OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}" \
   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \

@@ -1,0 +1,66 @@
+:root {
+  --bg: #f7f7f5;
+  --panel: #ffffff;
+  --text: #1f2328;
+  --muted: #6a737d;
+  --line: #d8dadd;
+  --accent: #2f6feb;
+  --error: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181b;
+    --panel: #1e2124;
+    --text: #e6e6e6;
+    --muted: #9aa0a6;
+    --line: #33373b;
+    --accent: #6ea0ff;
+    --error: #ff7a7a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.hint { color: var(--muted); margin: 0 0 20px; }
+form, section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+textarea, select {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+@media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+.actions { display: flex; gap: 8px; margin-top: 16px; }
+button {
+  font: inherit;
+  padding: 6px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: inherit;
+  cursor: pointer;
+}
+button[type="submit"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+.meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.meta a { color: var(--accent); }
+#status.error { color: var(--error); }
+#tools { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+#answer { white-space: pre-wrap; word-break: break-word; font: inherit; margin: 12px 0 0; min-height: 3em; }

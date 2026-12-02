@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>시연 채팅</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="otel.bundle.js"></script>
+</head>
+<body>
+  <main>
+    <h1>시연 채팅</h1>
+    <p class="hint">질문 한 건이 브라우저 → Spring → AI 서버로 이어지는 한 trace 로 남는다.</p>
+
+    <form id="chat-form">
+      <label for="question">질문</label>
+      <textarea id="question" rows="3" required>첨부한 파일 내용을 세 줄로 요약해 줘</textarea>
+
+      <div class="row">
+        <div>
+          <label for="attachment">첨부</label>
+          <select id="attachment">
+            <option value="">없음</option>
+          </select>
+        </div>
+        <div>
+          <label for="fault">원인 재현</label>
+          <select id="fault">
+            <option value="">없음</option>
+            <option value="slow_llm">slow_llm — 생성 속도 절반</option>
+            <option value="usage_wait">usage_wait — 사용량 저장 15초 대기</option>
+            <option value="queue">queue — 모델 대기열 7초</option>
+            <option value="big_parse">big_parse — 파싱 12초</option>
+            <option value="hold">hold — 최종 답 2초 붙잡기</option>
+            <option value="guard_retry">guard_retry — 답 되돌림 2번</option>
+            <option value="no_first_token">no_first_token — 첫 토큰 없음(타임아웃)</option>
+            <option value="tool_fail">tool_fail — 표 분석 3번 실패</option>
+            <option value="slow_db">slow_db — Spring DB 조회 1초</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="send">보내기</button>
+        <button type="button" id="stop" disabled>중단</button>
+      </div>
+    </form>
+
+    <section>
+      <div class="meta">
+        <span id="status">대기</span>
+        <span id="trace"></span>
+      </div>
+      <ul id="tools"></ul>
+      <pre id="answer"></pre>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

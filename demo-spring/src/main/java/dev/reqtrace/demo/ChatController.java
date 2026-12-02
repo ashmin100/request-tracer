@@ -73,6 +73,9 @@ public class ChatController {
         if (fault != null && !fault.isBlank()) {
             upstream.header("X-Fault", fault);
         }
+        if (settings.aiAuthorization() != null) {
+            upstream.header("Authorization", settings.aiAuthorization());
+        }
 
         HttpResponse<InputStream> response;
         try {

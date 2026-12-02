@@ -22,6 +22,11 @@ public class DemoSettings {
         return env("AI_CHAT_PATH", "/api/chat/text-stream");
     }
 
+    /** AI 서버로 보내는 Authorization 헤더 값 그대로(예: "Bearer ..."). 비면 붙이지 않는다. */
+    public String aiAuthorization() {
+        return env("AI_AUTHORIZATION", null);
+    }
+
     public String model() {
         return env("AI_MODEL", "default");
     }
