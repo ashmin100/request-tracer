@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사내 요청 추적기 둘러보기</title>
+<meta name="description" content="요청 하나가 어디서 시간을 쓰고 왜 실패했는지 한 화면에서 보는 사내 설치형 요청 추적기의 단계별 소개">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* 제품 화면과 같은 구간 색. 바탕은 흰색, 글자는 짙은 남색 계열 */
+:root{
+  --bg:#ffffff; --ink:#151a22; --sub:#545e6c; --line:#e3e7ec; --panel:#f4f6f9;
+  --llm:#1f63f0; --tool:#0f9a5a; --store:#d99a00; --parse:#7a4dff; --http:#8b95a3; --cause:#e2302a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f1319;--ink:#e8ecf1;--sub:#a3adba;--line:#262d37;--panel:#161c24}
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "IBM Plex Sans KR",system-ui,sans-serif}
+a{color:inherit}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(5vw,20px)}
+
+/* 첫 화면: 실제 요청 한 건의 타임라인 */
+.hero{padding:72px 0 56px;border-bottom:1px solid var(--line)}
+.hero h1{font-size:clamp(34px,4.6vw,56px);line-height:1.15;letter-spacing:-.02em;margin:0 0 18px;max-width:17em}
+.hero p{font-size:19px;color:var(--sub);max-width:40em;margin:0 0 40px}
+.trace{border:1px solid var(--line);border-radius:14px;padding:22px 24px 16px;background:var(--panel)}
+.trace-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;margin-bottom:14px;font-size:15px;color:var(--sub)}
+.trace-head b{color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(150px,26%) minmax(0,1fr) 72px;gap:14px;align-items:center;padding:5px 0;font-size:15px}
+.row .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .lane{position:relative;height:14px}
+.row .lane i{position:absolute;top:0;height:14px;border-radius:3px;transform-origin:left;animation:grow .9s cubic-bezier(.2,.7,.2,1) both}
+.row .t{text-align:right;color:var(--sub)}
+.row.hot .t{color:var(--cause);font-weight:500}
+.row.hot .name::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cause);margin-left:8px;vertical-align:1px}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.row .lane i{animation:none}}
+.verdict{margin-top:14px;padding:12px 16px;border-left:4px solid var(--cause);background:var(--bg);border-radius:0 8px 8px 0;font-size:16px}
+.verdict b{display:block}
+
+/* 단계: 왼쪽 단계 목록 + 오른쪽 내용 */
+.tour{display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px;padding:64px 0}
+.rail{position:sticky;top:24px;align-self:start;margin:0;padding:0;list-style:none;counter-reset:s}
+.rail li{counter-increment:s}
+.rail a{display:flex;gap:12px;padding:9px 12px;border-radius:8px;text-decoration:none;color:var(--sub);font-size:15px;line-height:1.4}
+.rail a::before{content:counter(s);font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--sub);padding-top:1px;min-width:1.2em}
+.rail a:hover{background:var(--panel);color:var(--ink)}
+.rail a.on{background:var(--panel);color:var(--ink);font-weight:500}
+.rail a.on::before{color:var(--llm)}
+.rail a:focus-visible,.btn:focus-visible{outline:2px solid var(--llm);outline-offset:2px}
+.step{padding-bottom:72px;margin-bottom:72px;border-bottom:1px solid var(--line);scroll-margin-top:24px}
+.step:last-child{border-bottom:0;margin-bottom:0}
+.step h2{font-size:clamp(26px,3vw,34px);line-height:1.25;letter-spacing:-.01em;margin:0 0 12px}
+.step .lead{color:var(--sub);margin:0 0 24px;max-width:40em}
+.video{margin:0;position:relative;aspect-ratio:16/10;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.video video{display:block;width:100%;height:100%;object-fit:contain;background:#0b0e13}
+.video .empty{position:absolute;inset:0;display:none;place-content:center;text-align:center;color:var(--sub);font-size:15px;padding:20px}
+.video.missing video{display:none}
+.video.missing .empty{display:grid}
+.look{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:8px;max-width:44em}
+.look li{padding-left:22px;position:relative}
+.look li::before{content:"";position:absolute;left:0;top:.72em;width:10px;height:10px;border-radius:2px;background:var(--c,var(--llm))}
+
+/* 마지막: 구조와 지키는 것 */
+.closing{border-top:1px solid var(--line);padding:64px 0 80px}
+.closing h2{font-size:clamp(26px,3vw,34px);margin:0 0 20px}
+.closing img{display:block;width:100%;border:1px solid var(--line);border-radius:12px;background:#fff}
+.keep{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px 32px;margin:36px 0 0;padding:0;list-style:none}
+.keep b{display:block;margin-bottom:4px}
+.keep span{color:var(--sub);font-size:15px}
+footer{color:var(--sub);font-size:14px;padding:0 0 48px}
+
+@media (max-width:880px){
+  .tour{grid-template-columns:1fr;gap:28px}
+  .rail{position:static;display:flex;flex-wrap:wrap;gap:4px}
+  .row{grid-template-columns:minmax(0,40%) minmax(0,1fr) 56px;font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>요청 하나가 어디서 시간을 쓰고, 왜 실패했는지 한 화면에서 봅니다</h1>
+    <p>브라우저에서 웹 서버, AI 서버, 사내 언어 모델까지 하나의 추적 번호로 잇고, 실제로 겪은 지연과 실패 14가지를 규칙으로 만들어 원인을 자동으로 붙입니다. 기록은 회사 밖으로 나가지 않습니다.</p>
+
+    <div class="trace" aria-label="실제 요청 한 건의 구간 타임라인">
+      <div class="trace-head"><span><b>첨부 요약 요청</b> · 개발 서버의 실제 AI 서버로 보낸 요청(저장 대기는 재현 스위치로 넣음)</span><span>전체 <b class="num">22.0s</b></span></div>
+      <div id="rows"></div>
+      <div class="verdict"><b>원인: 도구 결과 반환 전 저장 대기 15.09초</b>요약 도구 안에서 모델 호출은 1.3초 만에 끝났지만, 사용량 저장이 끝날 때까지 도구가 15초 동안 멈춰 있었습니다.</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap tour">
+  <ol class="rail" id="rail">
+    <li><a href="#s1">요청이 느렸다</a></li>
+    <li><a href="#s2">어디서 느렸나</a></li>
+    <li><a href="#s3">무엇과 비교해 느린가</a></li>
+    <li><a href="#s4">왜 실패했나</a></li>
+    <li><a href="#s5">지금 어디서 멈춰 있나</a></li>
+    <li><a href="#s6">무엇이 밖으로 나갔나</a></li>
+    <li><a href="#s7">여러 요청을 함께 보기</a></li>
+  </ol>
+
+  <div>
+    <section class="step" id="s1">
+      <h2>같은 질문인데 한 번은 7초, 한 번은 22초가 걸립니다</h2>
+      <p class="lead">지금은 왜 느렸는지 알려면 서버마다 로그를 뒤져야 합니다. 요청 목록에서 걸린 시간의 분포를 보고, 원인이 붙은 요청을 바로 고릅니다.</p>
+      <figure class="video" data-src="videos/01-problem.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 시연 화면에서 같은 질문을 두 번 보내고, 요청 목록에서 느린 요청을 고르는 장면</figcaption></figure>
+      <ul class="look">
+        <li style="--c:var(--cause)">응답 시간 분포에서 빨간 막대는 원인 규칙에 걸린 요청입니다</li>
+        <li>행마다 걸린 시간, 토큰, 원인 배지가 붙습니다</li>
+      </ul>
+    </section>
+
+    <section class="step" id="s2">
+      <h2>브라우저부터 모델까지 한 줄로 이어 봅니다</h2>
+      <p class="lead">웹 서버와 AI 서버, 모델 호출과 도구 실행이 하나의 타임라인에 들어갑니다. 원인 카드를 누르면 그 구간으로 바로 이동합니다.</p>
+      <figure class="video" data-src="videos/02-trace.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 느린 요청을 열어 원인 카드를 누르는 장면</figcaption></figure>
+      <ul class="look">
+        <li style="--c:var(--llm)">모델 호출마다 토큰 수, 첫 글자까지 걸린 시간, 생성 속도</li>
+        <li style="--c:var(--tool)">도구 안에서 다시 부른 모델 호출까지 들여쓰기로 이어집니다</li>
+        <li style="--c:var(--cause)">원인 카드: "도구 결과 반환 전 저장 대기 15.09초"처럼 이름과 근거 수치</li>
+      </ul>
+    </section>
+
+    <section class="step" id="s3">
+      <h2>"평소"를 무엇으로 볼지 보는 사람이 고릅니다</h2>
+      <p class="lead">느리다는 판정은 평소 값과의 비교입니다. 기간과 비교 대상을 바꾸면 원인 판정이 다시 계산되고, 실제로 쓴 기준이 카드에 적힙니다.</p>
+      <figure class="video" data-src="videos/03-baseline.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 평소 기준의 기간과 비교 묶음을 바꾸는 장면</figcaption></figure>
+      <ul class="look">
+        <li>기간: 1시간부터 30일, 또는 시작과 끝을 직접 입력</li>
+        <li>비교 묶음: 같은 요청 경로, 같은 모델, 같은 첨부 형식을 겹쳐 고르기</li>
+        <li>비교할 기록이 모자라면 조건을 하나씩 풀고, 그 사실을 카드에 표시</li>
+      </ul>
+    </section>
+
+    <section class="step" id="s4">
+      <h2>화면에 안 보인 실패까지 찾아냅니다</h2>
+      <p class="lead">같은 종류의 오류를 묶고, 어느 구간의 오류가 요청 실패로 번졌는지 보여 줍니다. 도구가 실패를 숨기고 정상인 척 답한 경우도 따로 잡습니다. 요청을 열면 그 요청 동안 서버가 남긴 로그를 바로 옆에서 봅니다.</p>
+      <figure class="video" data-src="videos/04-failure.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 오류 묶음과 "도구가 실패를 숨김" 카드, 로그 탭을 여는 장면</figcaption></figure>
+      <ul class="look">
+        <li style="--c:var(--cause)">파일 저장이 실패했는데 "만들었습니다"라고 답한 요청을 원인으로 표시</li>
+        <li>로그는 따로 모아 두지 않고, 서버 로그 파일에서 그 요청의 줄만 찾습니다</li>
+      </ul>
+    </section>
+
+    <section class="step" id="s5">
+      <h2>아직 끝나지 않은 요청도 지금 어디에 있는지 보입니다</h2>
+      <p class="lead">오래 걸리는 요청을 열면 끝난 구간은 채워지고, 진행 중인 구간은 "모델 호출 중, 42초째"처럼 보입니다. 끝나면 원인 판정이 확정됩니다.</p>
+      <figure class="video" data-src="videos/05-live.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 진행 중인 요청이 3초마다 채워지는 장면</figcaption></figure>
+    </section>
+
+    <section class="step" id="s6">
+      <h2>무엇이 회사 밖으로 나갔고, 업로드 전에 무엇이 걸렸는지</h2>
+      <p class="lead">외부 모델과 웹 검색으로 나간 호출을 셉니다. 기록을 저장하기 전에 이메일, 전화번호, 주민등록번호, API 키 모양의 값은 지우고 개수만 남깁니다. 업로드 전 금지어·개인정보 검사에서 걸린 내용도 남기되, 개인정보는 값 없이 종류별 건수만 남깁니다.</p>
+      <figure class="video" data-src="videos/06-security.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 업로드 전 검사를 보내고 데이터 보안 화면을 여는 장면</figcaption></figure>
+      <ul class="look">
+        <li>사람 단위 기록은 만들지 않고 요청 단위로만 집계합니다</li>
+      </ul>
+    </section>
+
+    <section class="step" id="s7">
+      <h2>여러 요청을 나란히, 대화 단위로, 서버 단위로</h2>
+      <p class="lead">같은 질문 여러 번을 구간별로 비교하면 차이 난 구간이 바로 보입니다. 같은 채팅방의 요청을 대화로 이어 보고, 서버 사이 호출 관계와 평균 지연을 지도로 봅니다.</p>
+      <figure class="video" data-src="videos/07-compare.mp4"><video muted loop playsinline autoplay preload="metadata"></video><figcaption class="empty">녹화 준비 중: 회차 비교, 대화, 서비스 지도를 차례로 여는 장면</figcaption></figure>
+    </section>
+  </div>
+</main>
+
+<section class="closing">
+  <div class="wrap">
+    <h2>어떻게 이어져 있나</h2>
+    <img src="flow.png" alt="브라우저, 웹 서버, AI 서버가 추적 번호로 이어지고, 구간 기록이 Collector 와 Jaeger 를 거쳐 분석 화면으로 가는 흐름도">
+    <ul class="keep">
+      <li><b>기록은 사내에만</b><span>수집, 저장, 분석이 모두 사내 서버에서 일어납니다</span></li>
+      <li><b>기존 서비스는 그대로</b><span>추적을 끄면 계측은 아무 일도 하지 않고, 기록 전송은 응답을 기다리게 하지 않습니다</span></li>
+      <li><b>코드 수정 없이 붙는 곳</b><span>웹 서버와 브라우저는 표준 계측 도구로 붙습니다</span></li>
+      <li><b>다른 서비스에도</b><span>AI 서버 계측 모듈은 회사 코드와 분리돼 있어 같은 방식의 에이전트 서버에 붙일 수 있습니다</span></li>
+    </ul>
+  </div>
+</section>
+
+<footer class="wrap">AI 바이브 코딩 컨테스트 출품작 · 사내 요청 추적기</footer>
+
+<script>
+{
+  // 첫 화면 타임라인: 실제 요청 한 건의 구간(초)
+  const T = 22.0;
+  const spans = [
+    ["웹 서버 요청", 0.0, 22.0, "http"],
+    ["AI 서버 요청", 0.06, 21.96, "http"],
+    ["메인 모델 호출", 0.7, 1.5, "llm"],
+    ["요약 도구", 1.6, 18.1, "tool"],
+    ["도구 안 모델 호출", 1.7, 3.0, "llm"],
+    ["사용량 저장 대기", 3.0, 18.1, "store", true],
+    ["메인 모델 호출", 18.2, 20.0, "llm"],
+  ];
+  const rows = document.getElementById("rows");
+  spans.forEach(([name, a, b, k, hot], i) => {
+    const row = document.createElement("div");
+    row.className = "row" + (hot ? " hot" : "");
+    const n = document.createElement("span"); n.className = "name"; n.textContent = name;
+    const lane = document.createElement("span"); lane.className = "lane";
+    const bar = document.createElement("i");
+    bar.style.left = (a / T * 100) + "%";
+    bar.style.width = Math.max((b - a) / T * 100, 0.6) + "%";
+    bar.style.background = `var(--${k})`;
+    bar.style.animationDelay = (i * 0.08) + "s";
+    lane.appendChild(bar);
+    const t = document.createElement("span"); t.className = "t num"; t.textContent = (b - a).toFixed(1) + "s";
+    row.append(n, lane, t);
+    rows.appendChild(row);
+  });
+
+  // 영상: 파일이 있으면 반복 재생, 없으면 준비 중 표시
+  document.querySelectorAll(".video").forEach(fig => {
+    const v = fig.querySelector("video");
+    v.addEventListener("error", () => fig.classList.add("missing"), true);
+    const src = document.createElement("source");
+    src.src = fig.dataset.src; src.type = "video/mp4";
+    src.addEventListener("error", () => fig.classList.add("missing"));
+    v.appendChild(src);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { v.removeAttribute("autoplay"); v.controls = true; }
+  });
+
+  // 왼쪽 단계 목록: 보고 있는 단계 표시
+  const links = [...document.querySelectorAll("#rail a")];
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => {
+      if (!e.isIntersecting) return;
+      links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+    });
+  }, { rootMargin: "-30% 0px -60% 0px" });
+  document.querySelectorAll(".step").forEach(s => io.observe(s));
+}
+</script>
+</body>
+</html>
