@@ -40,7 +40,7 @@ start_collector() {
 start_spring() {
   local jar="$ROOT/demo-spring/build/libs/demo-spring.jar"
   if [ ! -f "$jar" ]; then
-    (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" ./gradlew --quiet bootJar)
+    (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" ./gradlew --quiet bootJar)
   fi
   OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME:-demo-spring}" \
   OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}" \
@@ -54,7 +54,7 @@ start_spring() {
 }
 
 start_front() {
-  launch front python3 -m http.server 8103 --bind 127.0.0.1 --directory "$ROOT/demo-front"
+  launch front "${PYTHON:-python3}" -m http.server 8103 --bind 127.0.0.1 --directory "$ROOT/demo-front"
 }
 
 targets=("$@")
