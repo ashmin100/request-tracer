@@ -169,7 +169,8 @@ button{font:inherit;color:inherit}
 .tcq,.tca{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px}
 .tca span:last-child{color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere}
 td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.navsep{height:1px;background:rgba(255,255,255,.12);margin:8px 10px}
+.navh{font-size:12px;font-weight:600;color:var(--sideink);opacity:.55;padding:12px 10px 3px}
+.logo+.navh{padding-top:2px}
 .skl2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:24px;align-items:start}
 .skc,.skr{display:flex;flex-direction:column;gap:10px}
 #skResult,#skList{display:flex;flex-direction:column;gap:10px}
