@@ -24,7 +24,8 @@ from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 
 from reqtrace._inflight import emit_marker
-from reqtrace._text import PREVIEW_MAX_CHARS, char_len, content_enabled, error_text
+from reqtrace._text import char_len, clipped_json, clipped_text, content_enabled, error_text, messages_json, \
+    output_json
 from reqtrace.otel_setup import get_tracer
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ class SpanBuilder:
         self._provider_override = provider_override
         self._skill_resolver = skill_resolver
         self._skills_used: list[str] = []
+        self._content = content_enabled()  # 입력·출력 원문 기록(요청마다 한 번 읽는다)
         self._root_name = root_name
         self._root_attrs = dict(attributes or {})
         self._outer = otel_context.get_current()
@@ -93,6 +95,11 @@ class SpanBuilder:
         """실행 전체(agent.run)에 시각 표시를 남긴다. 예: guard.retry, stream.first_chunk_to_user."""
         if not self._closed:
             self._ensure_root().add_event(event_name, attributes=_clean(attrs))
+
+    def set_content(self, key: str, text: Any) -> None:
+        """agent.run 에 원문(질문·최종 답 등)을 남긴다. TRACE_CONTENT_ENABLED=true 일 때만, 길이 상한 적용."""
+        if self._content and not self._closed and text is not None:
+            self._ensure_root().set_attribute(key, clipped_text(text))
 
     def annotate(self, run_id: Any, **attrs: Any) -> None:
         """진행 중인 실행(run_id)의 span 에 속성을 더한다. 키에 점이 있으면 dict 로 풀어 넘긴다."""
@@ -216,8 +223,8 @@ class SpanBuilder:
             "app.llm.parent_tool": self._nearest_tool_name(event),
             "app.input.images": sum(_image_count(m) for m in messages),
         }
-        if content_enabled() and messages:
-            attrs["app.prompt.preview"] = _text_of(messages[-1])[:PREVIEW_MAX_CHARS]
+        if self._content:
+            attrs["gen_ai.input.messages"] = messages_json(messages)
         self._start(event, f"chat {model}", "llm", SpanKind.CLIENT, attrs, attrs["app.agent.name"])
 
     def _on_chat_stream(self, event: dict) -> None:
@@ -249,6 +256,8 @@ class SpanBuilder:
         finish = resp.get("finish_reason") or resp.get("stop_reason")
         if finish:
             attrs["gen_ai.response.finish_reasons"] = [str(finish)]
+        if self._content and out is not None:
+            attrs["gen_ai.output.messages"] = output_json(out, str(finish) if finish else None)
         out_tokens = usage.get("output_tokens")
         # 캐시·추론 토큰은 제공자가 알려 줄 때만 남긴다(없으면 속성을 만들지 않음)
         in_details = usage.get("input_token_details") or {}
@@ -273,6 +282,8 @@ class SpanBuilder:
             "app.agent.name": self._agent_of(event),
             "app.tool.args_chars": char_len(args),
         }
+        if self._content and args is not None:
+            attrs["gen_ai.tool.call.arguments"] = clipped_json(args)
         run = self._start(event, f"execute_tool {name}", "tool", SpanKind.INTERNAL, attrs, attrs["app.agent.name"])
         run.tool_name = name
         self._tool_ids.add(str(event["run_id"]))
@@ -305,6 +316,8 @@ class SpanBuilder:
         failed = getattr(out, "status", None) == "error"
         run.span.set_attributes({"app.tool.output_chars": char_len(out),
                                  "app.tool.status": "error" if failed else "success"})
+        if self._content and out is not None:
+            run.span.set_attribute("gen_ai.tool.call.result", clipped_json(getattr(out, "content", out)))
         if failed:
             run.span.set_status(Status(StatusCode.ERROR))
         run.span.end()
@@ -365,15 +378,6 @@ def _flatten_messages(messages: Any) -> list:
     return list(messages) if isinstance(messages, list) else [messages]
 
 
-def _text_of(message: Any) -> str:
-    content = getattr(message, "content", message)
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
-    return ""
-
-
 def _image_count(message: Any) -> int:
     content = getattr(message, "content", None)
     if not isinstance(content, list):
@@ -391,6 +395,9 @@ class NoopBuilder:
         pass
 
     def annotate(self, run_id: Any, **attrs: Any) -> None:
+        pass
+
+    def set_content(self, key: str, text: Any) -> None:
         pass
 
     def begin(self, name: str, **attrs: Any) -> None:

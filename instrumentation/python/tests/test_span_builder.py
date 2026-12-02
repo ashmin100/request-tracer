@@ -142,17 +142,6 @@ def test_no_message_text_in_attributes_or_events(tracer, exporter, monkeypatch):
         assert not any(SECRET in v for v in values), s.name
 
 
-def test_prompt_preview_only_when_content_enabled(tracer, exporter, monkeypatch):
-    monkeypatch.setenv("TRACE_CONTENT_ENABLED", "true")
-    sb = SpanBuilder(tracer=tracer)
-    long_q = "가" * 500
-    run(sb, [ev("on_chat_model_start", "m1", [], "qwen", {"input": {"messages": [[HumanMessage(long_q)]]}},
-                {"ls_model_name": "qwen"})])
-    sb.close_all()
-    llm = by_name(exporter.get_finished_spans(), "chat qwen")[0]
-    assert llm.attributes["app.prompt.preview"] == "가" * 200
-
-
 def test_tool_error_sets_error_status_with_truncated_message(tracer, exporter):
     sb = SpanBuilder(tracer=tracer)
     run(sb, [
