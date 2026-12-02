@@ -40,7 +40,8 @@ Write every user-facing message and report in Korean. These instructions are in 
    (local via Glob, GitHub via WebFetch, public only, about 200 files), the order of checks,
    the decoded pass, the instruction-level review, severity bump, and the report format.
 2. Read `references/rules.yaml` for the rule set: `rules` (id, kind, severity, applies_to,
-   patterns or handler, unless_same_line, title_ko, why_ko, owasp, source), `escalate`,
+   patterns or handler, paths, unless_same_line, rescan_as, title_ko, why_ko, owasp,
+   source), `escalate`,
    `decode`, `owasp`. Use its titles and explanations as-is. Do not invent rule ids; a risk
    found only by reading is reported as the method's step 5 says.
 3. Produce the Korean report in the order the method defines:

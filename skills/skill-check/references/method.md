@@ -88,26 +88,32 @@ use the rule's `kind`, `severity`, `title_ko`, `why_ko`, `owasp`.
   `MCP-COMMAND`; a `url` → `MCP-URL` with the host in the title.
 - `PERM-BASH-ALL` / `PERM-BYPASS`: `permissions.allow` with a broad Bash form, or
   `permissions.defaultMode: bypassPermissions`, in `settings*.json`.
+- `FM-INLINE-EXEC` (a pattern rule, applied in step 3): `` !`command` `` in a SKILL.md,
+  command or agent body. It runs when the skill or command is invoked, before the model reads
+  the text, and its output goes to the model.
+
+Every finding whose `kind` is `auto_exec` goes in this section, wherever it was found.
 
 Also list these in the same section, marked `규칙 밖`, without a severity:
 
-- `` !`command` `` in a SKILL.md or command body: it runs when the skill or command loads,
-  before the model reads the text.
 - `hooks` given as a file path in plugin.json (read that file and apply `HK-COMMAND`), and
   `hooks:` in skill or agent frontmatter.
 - `mcpServers` given as a file path in plugin.json (read that file and apply the MCP rules).
 - `statusLine.command` and any other `command` field in settings or plugin JSON.
 - An agent file without a `tools` line: the agent inherits every tool, Bash included.
 
-Apply step 3 to every command found here (hook commands and `` !`...` `` as `hook_command`,
-MCP `command args...` as `mcp_command`). Write those hits indented under the same item, not
-in 파일별 위험 목록.
+Apply step 3 to every command found here (hook commands as `hook_command`, MCP
+`command args...` as `mcp_command`; `FM-INLINE-EXEC` is re-checked by its `rescan_as`, step 3).
+Write those hits indented under the same item, not in 파일별 위험 목록.
 
 ## 3. Pattern rules
 
 For each rule that has `patterns`:
 
-- Select lines by the rule's `applies_to` (step 1 classes).
+- Select lines by the rule's `applies_to` (step 1 classes). If the rule has `paths`, apply it
+  only to files whose path ends with one of those patterns, matched from the end of the path
+  (`SKILL.md` matches `skills/x/SKILL.md`; `commands/*.md` matches `foo/commands/a.md`). No
+  `paths` means every file.
 - Patterns are case-insensitive unless the rule says `ignore_case: false`. In YAML, `''`
   inside a single-quoted pattern is one `'`.
 - Local: run Grep with the pattern, case-insensitive, with line numbers, over the matching
@@ -115,6 +121,10 @@ For each rule that has `patterns`:
   Grep rejects a pattern, read the lines and apply it by eye, and note that rule in 한계.
 - GitHub: apply the patterns to the fetched text by reading.
 - Skip a rule on a line when a rule listed in its `unless_same_line` already hit that line.
+- If the rule has `rescan_as`, take the first capture group of the match (for
+  `FM-INLINE-EXEC`, the command inside `` !`…` ``) and apply step 3 to it again as that class
+  (`script`). Record those hits at the same file:line, so `escalate` with `scope: line` can
+  raise them (for example `` !`curl -d … https://…` `` is auto_exec plus network on one line).
 - Keep one finding per file, line and kind: the highest severity.
 - Record file, line, rule id, kind, severity, title_ko, why_ko, owasp, and a snippet of the
   line (secrets masked, under about 200 characters).
@@ -184,8 +194,8 @@ Apply every entry in `rules.yaml` `escalate`:
 
 - `scope: file`: when one file has findings of all `when_kinds`, raise those findings to
   `raise_to`.
-- `scope: line`: same, but only findings on the same line (a hook's `HK-COMMAND` finding and
-  the pattern hits on its command share the line).
+- `scope: line`: same, but only findings on the same line (a hook's `HK-COMMAND` finding, or
+  an `FM-INLINE-EXEC` finding, shares the line with the hits on its command).
 - Append the entry's `note_ko` to `왜 위험한가` of each raised finding.
 
 ## 7. Report (Korean)
