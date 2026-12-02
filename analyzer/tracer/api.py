@@ -465,9 +465,14 @@ def build_router() -> APIRouter:
         traces = await a.search(service=service, start_us=start, end_us=end,
                                       min_duration_us=int(min_ms * 1000) if min_ms else None,
                                       error_only=error,
-                                      # 토큰 순은 기간 안 전체에서 골라야 하므로 넉넉히 읽고 정렬 뒤 자른다
-                                      limit=SORT_SCAN_LIMIT if sort == "tokens" else limit)
+                                      # 토큰 순은 기간 안 전체에서 골라야 하므로 넉넉히 읽고 정렬 뒤 자른다.
+                                      # 시간 순도 요청 아닌 추적을 빼고 limit 을 채우도록 더 읽는다
+                                      limit=SORT_SCAN_LIMIT if sort == "tokens" else limit * 3)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
+        # 서버 기동 때 DB 만들기, 브라우저 페이지 로드처럼 들어온 요청이 없는 추적은 목록에서 뺀다
+        traces = [t for t in traces if t.in_progress or t.incomplete or any(s.kind == "server" for s in t.spans)]
+        if sort == "time":
+            traces = traces[:limit]
         if q:
             ids = ("app.chatroom.id", "app.request.id")
             needle = q.lower()

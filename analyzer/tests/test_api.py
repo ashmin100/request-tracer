@@ -91,7 +91,7 @@ def test_trace_list_rows(client, store):
     rows = {x["trace_id"]: x for x in r.json()}
     [call] = [c for c in store.calls if c["min_duration_us"]]
     assert call["start_us"] == 1 and call["end_us"] == 2 and call["min_duration_us"] == 1_000_000
-    assert call["service"] == "ai-server" and call["limit"] == 10
+    assert call["service"] == "ai-server" and call["limit"] == 30
     row = rows[SLOW]
     assert row["root_name"] == "POST /api/chat" and row["service"] == "demo-spring"
     assert row["total_ms"] == 64000.0
@@ -214,14 +214,14 @@ def test_partial_jaeger_result_is_marked_and_not_cached_as_baseline(tmp_path):
     store = FakeStore([slow_trace(), error_trace()])
     store.status = "partial"
     with TestClient(create_app(store=store, web_dir=tmp_path / "none")) as c:
-        r = c.get("/api/traces")
+        r = c.get("/api/traces", params={"limit": 50})
         assert r.status_code == 200 and r.headers["x-jaeger-status"] == "partial"
-        c.get("/api/traces")
+        c.get("/api/traces", params={"limit": 50})
         baseline_calls = [x for x in store.calls if x["limit"] == 300]
         assert len(baseline_calls) == 2  # 부분 결과는 평소 값 캐시에 넣지 않는다
         store.status = "ok"
-        c.get("/api/traces")
-        c.get("/api/traces")
+        c.get("/api/traces", params={"limit": 50})
+        c.get("/api/traces", params={"limit": 50})
         assert len([x for x in store.calls if x["limit"] == 300]) == 3
 
 
@@ -253,3 +253,17 @@ def test_kind_group_image_extract():
 
     assert kind_group(sp("image.extract", 0, 1)) == "image"
     assert kind_group(sp("parse pptx", 0, 1)) == "parse"
+
+
+def test_trace_list_hides_traces_without_incoming_request(store, client):
+    # 서버 기동 때 DB 만들기·브라우저 페이지 로드처럼 들어온 요청(server 구간)이 없는 추적은 목록에 쌓이지 않게 뺀다
+    boot = tr(sp("INSERT demo.system_preferences", 200, 200.01, service="demo-spring", kind="client",
+                 attrs={"db.system": "h2"}), trace_id="b" * 32)
+    page = tr(sp("documentLoad", 201, 201.5, service="demo-front"), trace_id="d" * 32)
+    cut = tr(sp("llm", 202, 203, parent="gone"), trace_id="c" * 32)  # 루트가 아직 없거나 끊긴 요청
+
+    for t in (boot, page, cut):
+        store.traces[t.trace_id] = t
+    ids = [x["trace_id"] for x in client.get("/api/traces", params={"limit": 2}).json()]
+    assert "b" * 32 not in ids and "d" * 32 not in ids
+    assert ids == ["c" * 32, ERR]  # 루트 없는 요청은 남기고, 뺀 만큼 더 읽어 limit 을 채운다
