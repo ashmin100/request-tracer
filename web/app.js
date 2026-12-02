@@ -1262,7 +1262,9 @@ async function runCheck(payload, label) {
   } catch (e) {
     if (my !== checkSeq || !$('skResult')) return;
     SK.result = null;
-    $('skResult').innerHTML = errorHtml(e).replace(/<button class="btn" data-act="retry">다시 시도<\/button>/, '');
+    $('skResult').innerHTML = e instanceof ApiError && e.kind === 'http'
+      ? `<div class="state err" role="status"><b>점검할 수 없습니다</b><p>${esc(e.message)}</p></div>` // 분석 API 문구 그대로
+      : errorHtml(e).replace(/<button class="btn" data-act="retry">다시 시도<\/button>/, '');
   }
 }
 function skillSummaryText(d) {
@@ -1311,7 +1313,7 @@ async function loadRecommend(token) {
       <p>${esc(x.summary_ko || '')}</p>
       <div class="skim mute">설치 ${esc(fmtInt(x.installs))}${x.installs_source ? ` (${esc(x.installs_source)})` : ''}${x.stars != null ? ` · ★ ${esc(fmtInt(x.stars))}` : ''}${x.publisher ? ` · ${esc(x.publisher)}` : ''}${asList(x.categories).length ? ` · ${esc(asList(x.categories).map(catName).join(', '))}` : ''}</div>
       <div class="skia">${safeUrl(x.repo_url) ? `${extLink(x.repo_url, '저장소')}<button class="btn" data-check="${esc(x.repo_url)}">이 스킬 점검</button>` : ''}</div></div>`).join('')
-    : '<div class="note">조건에 맞는 추천이 없다.</div>')
+    : `<div class="note">${esc(d.message || '조건에 맞는 추천이 없다.')}</div>`)
     + (src.length ? `<p class="mute skfoot">자료: ${esc(src[0])}${src.length > 1 ? ` 외 ${src.length - 1}곳` : ''}${day ? `, ${esc(day)} 기준` : ''} — 설치 수는 여러 에이전트 도구 합계</p>` : '');
 }
 
