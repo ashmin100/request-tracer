@@ -19,7 +19,11 @@ from pydantic import BaseModel
 
 from tracer.baseline import DEFAULT_WINDOW_HOURS, GROUPS, WINDOWS, Baseline, load_config, span_group_values
 from tracer.compare import CompareRow, compare
+from fastapi.concurrency import run_in_threadpool
+
+from tracer import logs
 from tracer.errors import ErrorGroup, group_errors
+from tracer.logs import LogSources, TraceLogs
 from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
@@ -380,6 +384,28 @@ def build_router() -> APIRouter:
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
     async def get_causes(request: Request, trace_id: str, bp: BaselineQ = DEFAULT_BASELINE) -> list[Cause]:
         return (await get_trace(request, trace_id, raw=False, bp=bp)).causes
+
+    @r.get("/api/logs/sources", response_model=LogSources)
+    async def log_sources() -> LogSources:
+        return await run_in_threadpool(logs.list_sources)
+
+    @r.get("/api/traces/{trace_id}/logs", response_model=TraceLogs)
+    async def trace_logs(request: Request, trace_id: str,
+                         files: Annotated[str | None, Query(description="쉼표로 고른 로그 파일")] = None,
+                         archive: Annotated[int, Query(ge=0, le=1)] = 0) -> TraceLogs:
+        chosen = [f.strip() for f in files.split(",")] if files is not None else logs.files_default()
+        if (problem := logs.check_files(chosen)) is not None:
+            raise HTTPException(422, problem)
+        if not logs.sources():
+            return TraceLogs(enabled=False, request_ids=[], lines=[], truncated=False, searched_files=[])
+        t = await _get(an(request), trace_id)
+        ids: dict[str, list[str]] = defaultdict(list)
+        for s in t.spans:
+            rid = s.attrs.get("app.request.id")
+            if rid not in (None, "") and str(rid) not in ids[s.service]:
+                ids[s.service].append(str(rid))
+        # 파일 읽기는 막히는 작업이라 스레드에서
+        return await run_in_threadpool(logs.search, dict(ids), t.start_us, chosen, bool(archive))
 
     @r.get("/api/errors", response_model=list[ErrorGroup])
     async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
