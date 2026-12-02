@@ -52,3 +52,9 @@ def test_fast_calls_to_other_target_do_not_set_usual():
     same = [tr(*base_spans(5), sp("POST", 0.1, 0.102, parent="run", kind="client",
                                   attrs={"server.address": "127.0.0.1", "server.port": 8101}), trace_id=f"s{i}") for i in range(5)]
     assert only(run_rules(t, Baseline.from_traces(same), []), "C3")
+
+
+def test_llm_spans_are_not_c3():
+    b = Baseline({"duration:ai-server:chat qwen": [1300.0] * 5})
+    t = tr(*base_spans(20), sp("chat qwen", 1, 17.3, parent="run", kind="client"))
+    assert only(run_rules(t, b, []), "C3") == []

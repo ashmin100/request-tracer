@@ -6,20 +6,20 @@ import logging
 
 from tracer.baseline import Baseline
 from tracer.model import MetricPoint, Trace
-from tracer.rules import c1, c2, c3, c4, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10
+from tracer.rules import c1, c2, c3, c4, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11
 from tracer.rules.base import Cause, RuleContext
 from tracer.spans import route_of
 
 log = logging.getLogger(__name__)
 
-RULES = [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, c1, c2, c3, c4]
+RULES = [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, c1, c2, c3, c4]
 _SEVERITY_ORDER = {"high": 0, "mid": 1, "low": 2}
 
 __all__ = ["Cause", "RULES", "run_rules"]
 
 
 def run_rules(trace: Trace, baseline: Baseline, metrics: list[MetricPoint], strict: bool = False) -> list[Cause]:
-    """trace 하나에 규칙 14개를 돌린다. 한 규칙이 실패해도 나머지 결과는 준다(strict 면 그대로 올림)."""
+    """trace 하나에 규칙 15개를 돌린다. 한 규칙이 실패해도 나머지 결과는 준다(strict 면 그대로 올림)."""
     cfg = baseline.config["rules"]
     causes: list[Cause] = []
     route = route_of(trace)

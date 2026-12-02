@@ -4,7 +4,7 @@
 """
 
 from tracer.rules.base import Cause, RuleContext
-from tracer.spans import duration_key, fmt_dur, is_asgi_internal
+from tracer.spans import duration_key, fmt_dur, is_asgi_internal, is_llm
 
 RULE_ID = "C3"
 
@@ -12,7 +12,7 @@ RULE_ID = "C3"
 def check(ctx: RuleContext) -> list[Cause]:
     out = []
     for s in ctx.trace.spans:
-        if is_asgi_internal(s):
+        if is_asgi_internal(s) or is_llm(s):  # LLM 시간은 출력 길이에 따라 원래 크게 다르다(R1·R3 이 맡음)
             continue
         ms = s.duration_us / 1000
         key = duration_key(s)
