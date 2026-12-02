@@ -13,6 +13,7 @@
   ],
   "cancelled": false,
   "in_progress": true,
+  "query_preview": "이 내용을 발표 자료 5장으로 만들어 줘",
   "precheck_blocked": false,
   "precheck_hits": 0
  },
@@ -33,6 +34,7 @@
   ],
   "cancelled": false,
   "in_progress": false,
+  "query_preview": "첨부한 분기 보고서 pptx 를 세 줄로 요약해 줘",
   "precheck_blocked": false,
   "precheck_hits": 1
  },
@@ -68,6 +70,7 @@
   ],
   "cancelled": false,
   "in_progress": false,
+  "query_preview": "매출표.xlsx 에서 지역별 합계를 표로 만들어 줘",
   "precheck_blocked": true,
   "precheck_hits": 9
  },
@@ -220,6 +223,7 @@
   ],
   "cancelled": false,
   "in_progress": false,
+  "query_preview": "사진 4장에서 설비 이상 부분을 찾아 줘",
   "precheck_blocked": false,
   "precheck_hits": 0
  },
@@ -325,6 +329,7 @@
   "causes": [],
   "cancelled": true,
   "in_progress": false,
+  "query_preview": null,
   "precheck_blocked": false,
   "precheck_hits": 0
  },

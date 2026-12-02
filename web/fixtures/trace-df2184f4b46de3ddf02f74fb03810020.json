@@ -178,5 +178,8 @@
   ],
   "first_call_input": 6400,
   "usual_first_call_input": null
- }
+ },
+ "query": "이 내용을 발표 자료 5장으로 만들어 줘",
+ "answer": null,
+ "chatroom_id": "room-7f3a"
 }

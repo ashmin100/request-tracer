@@ -1,0 +1,21 @@
+{
+ "chatroom_id": "room-c210",
+ "requests": [
+  {
+   "trace_id": "0b8854ad38f0a6c65807928d28195609",
+   "started_us": 1764642204000000,
+   "query": "사진 4장에서 설비 이상 부분을 찾아 줘",
+   "answer": null,
+   "total_ms": 131200.0,
+   "tokens": {
+    "input": 0,
+    "output": 0
+   },
+   "causes": [
+    "R7"
+   ],
+   "error": true,
+   "in_progress": false
+  }
+ ]
+}

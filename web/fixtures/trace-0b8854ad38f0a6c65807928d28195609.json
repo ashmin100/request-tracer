@@ -175,5 +175,8 @@
   "traces_scanned": 300,
   "max_traces": 300
  },
- "usual_total_ms": 18300.0
+ "usual_total_ms": 18300.0,
+ "query": "사진 4장에서 설비 이상 부분을 찾아 줘",
+ "answer": null,
+ "chatroom_id": "room-c210"
 }

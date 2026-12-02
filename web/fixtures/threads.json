@@ -1,0 +1,38 @@
+[
+ {
+  "chatroom_id": "room-7f3a",
+  "requests": 3,
+  "first_us": 1764642684000000,
+  "last_us": 1764643284000000,
+  "total_ms": 277000.0,
+  "tokens_in": 71856,
+  "tokens_out": 4290,
+  "errors": 1,
+  "causes": 7,
+  "last_query_preview": "이 내용을 발표 자료 5장으로 만들어 줘"
+ },
+ {
+  "chatroom_id": "room-c210",
+  "requests": 1,
+  "first_us": 1764642204000000,
+  "last_us": 1764642204000000,
+  "total_ms": 131200.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "errors": 1,
+  "causes": 1,
+  "last_query_preview": "사진 4장에서 설비 이상 부분을 찾아 줘"
+ },
+ {
+  "chatroom_id": "<room-x>",
+  "requests": 1,
+  "first_us": 1764632544000000,
+  "last_us": 1764632544000000,
+  "total_ms": 3100.0,
+  "tokens_in": 4100,
+  "tokens_out": 220,
+  "errors": 0,
+  "causes": 0,
+  "last_query_preview": "<b>태그</b> 가 글자로 보여야 한다"
+ }
+]

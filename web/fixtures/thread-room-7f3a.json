@@ -1,0 +1,57 @@
+{
+ "chatroom_id": "room-7f3a",
+ "requests": [
+  {
+   "trace_id": "0f826a89cf68c399c5f4cf320c1a5842",
+   "started_us": 1764642684000000,
+   "query": "매출표.xlsx 에서 지역별 합계를 표로 만들어 줘",
+   "answer": "지역별 합계를 정리했다.\n| 지역 | 합계 |\n|---|---|\n| 수도권 | 1,204 |\n| 영남 | 811 |",
+   "total_ms": 192000.0,
+   "tokens": {
+    "input": 40920,
+    "output": 1202
+   },
+   "causes": [
+    "C4",
+    "R8"
+   ],
+   "error": true,
+   "in_progress": false
+  },
+  {
+   "trace_id": "83f1535f99ab0bf4e9d02dfd85d3e3f7",
+   "started_us": 1764642864000000,
+   "query": "첨부한 분기 보고서 pptx 를 세 줄로 요약해 줘",
+   "answer": "**요약**\n1. 3분기 매출은 전 분기보다 12% 늘었다.\n2. 신규 고객 41곳 중 28곳이 제조업이다.\n3. 4분기에는 <b>설치형</b> 제품 비중을 높인다.\n\n<img src=x onerror=alert(1)> (출처: 분기보고서.pptx)",
+   "total_ms": 63600.0,
+   "tokens": {
+    "input": 21436,
+    "output": 2148
+   },
+   "causes": [
+    "R1",
+    "R2",
+    "R4",
+    "R5"
+   ],
+   "error": false,
+   "in_progress": false
+  },
+  {
+   "trace_id": "df2184f4b46de3ddf02f74fb03810020",
+   "started_us": 1764643284000000,
+   "query": "이 내용을 발표 자료 5장으로 만들어 줘",
+   "answer": null,
+   "total_ms": 21400.0,
+   "tokens": {
+    "input": 9500,
+    "output": 940
+   },
+   "causes": [
+    "R4"
+   ],
+   "error": false,
+   "in_progress": true
+  }
+ ]
+}
