@@ -28,6 +28,7 @@ from tracer.tokens import TraceTokens, UsualFirstCall, subtree_tokens, trace_tok
 from tracer.precheck import Precheck, PrecheckSummary, is_precheck, prechecks
 from tracer.precheck import summarize as summarize_prechecks
 from tracer.inflight import materialize
+from tracer.io import answer_of, chatroom_of, preview, query_of, span_io
 from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
@@ -106,6 +107,7 @@ class TraceSummary(BaseModel):
     tokens_out: int
     error: bool
     cancelled: bool  # 사용자가 중단한 요청(오류율·오류 묶음에서 뺀다)
+    query_preview: str | None  # 질문 앞 80자(개발 서버에서만 있음)
     in_progress: bool  # 아직 끝나지 않은 요청
     incomplete: bool  # 루트 없이 끊긴 요청
     precheck_blocked: bool  # 사전 검사에서 막힌 요청
@@ -126,6 +128,7 @@ class SpanView(Span):
     tokens_out: int | None
     tokens_per_sec: float | None
     skill: str | None  # 이 구간이 쓴 스킬(app.skill.name)
+    io: dict[str, Any] | None  # 입력·출력 원문(개발 서버에서만, 없으면 null)
     tokens_in_total: int | None  # 자기 + 모든 하위 LLM 호출 입력 합(LLM 이 없으면 null)
     tokens_out_total: int | None
 
@@ -143,6 +146,8 @@ class TraceDetail(BaseModel):
     prechecks: list[Precheck]
     skills_used: list[str]  # agent.run 의 app.skills.used, 없으면 구간들의 app.skill.name
     tokens: TraceTokens
+    query: str | None  # 질문 원문(개발 서버에서만)
+    answer: str | None  # 답변 원문(개발 서버에서만)
     baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
@@ -186,6 +191,32 @@ class Overview(BaseModel):
     jaeger: bool
     metrics_source: str
     baseline: BaselineInfo
+
+
+class ThreadSummary(BaseModel):
+    """채팅방 단위(요청들의 묶음). 사람 단위 집계는 하지 않는다."""
+    chatroom_id: str
+    requests: int
+    first_us: int
+    last_us: int
+    total_ms: float
+    tokens_in: int
+    tokens_out: int
+    errors: int
+    causes: list[str]
+    last_query_preview: str | None
+
+
+class ThreadRequest(BaseModel):
+    trace_id: str
+    started_us: int
+    query: str | None
+    answer_preview: str | None
+    total_ms: float
+    tokens_in: int
+    tokens_out: int
+    causes: list[str]
+    error: bool
 
 
 class CompareRequest(BaseModel):
@@ -386,8 +417,10 @@ def build_router() -> APIRouter:
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         if q:
             ids = ("app.chatroom.id", "app.request.id")
+            needle = q.lower()
             traces = [t for t in traces if t.trace_id.startswith(q)
-                      or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
+                      or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)
+                      or needle in (query_of(t) or "").lower()]
         if sort == "tokens":  # 원인 계산 전에 잘라 둔다
             used = lambda t: _tokens(t, "gen_ai.usage.input_tokens") + _tokens(t, "gen_ai.usage.output_tokens")  # noqa: E731
             traces = sorted(traces, key=lambda t: -used(t))[:limit]
@@ -403,7 +436,7 @@ def build_router() -> APIRouter:
             rows.append(TraceSummary(
                 trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
                 service=root.service if root else "", total_ms=a.total_ms(t),
-                in_progress=t.in_progress, incomplete=t.incomplete,
+                in_progress=t.in_progress, incomplete=t.incomplete, query_preview=preview(query_of(t), 80),
                 tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
                 error=any(s.error for s in t.spans), cancelled=is_cancelled(t),
                 precheck_blocked=any(p.blocked for p in pcs), precheck_hits=sum(p.hits for p in pcs),
@@ -451,7 +484,7 @@ def build_router() -> APIRouter:
                 tokens_in=int(v) if (v := num(s, "gen_ai.usage.input_tokens")) is not None else None,
                 tokens_out=int(v) if (v := num(s, "gen_ai.usage.output_tokens")) is not None else None,
                 tokens_per_sec=round(v, 1) if is_llm(s) and (v := gen_tps(s)) is not None else None,
-                skill=text(s, "app.skill.name"),
+                skill=text(s, "app.skill.name"), io=span_io(s),
                 tokens_in_total=totals[s.span_id][0] if s.span_id in totals else None,
                 tokens_out_total=totals[s.span_id][1] if s.span_id in totals else None,
             ))
@@ -459,7 +492,7 @@ def build_router() -> APIRouter:
             response.headers["Cache-Control"] = "no-store"
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
                            in_progress=t.in_progress, incomplete=t.incomplete, skills_used=skills_used(t),
-                           tokens=tokens_with_usual(t, b),
+                           tokens=tokens_with_usual(t, b), query=query_of(t), answer=answer_of(t),
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
@@ -517,6 +550,53 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize_prechecks(traces)
+
+    @r.get("/api/threads", response_model=list[ThreadSummary])
+    async def threads(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                      q: str | None = None, bp: BaselineQ = DEFAULT_BASELINE) -> list[ThreadSummary]:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        traces = await a.search(start_us=start, end_us=end, limit=1000)
+        response.headers["X-Jaeger-Status"] = a.jaeger
+        rooms: dict[str, list[Trace]] = defaultdict(list)
+        for t in traces:
+            if (room := chatroom_of(t)) is not None:
+                rooms[room].append(t)
+        if q:
+            needle = q.lower()
+            rooms = {r: ts for r, ts in rooms.items()
+                     if needle in r.lower() or any(needle in (query_of(t) or "").lower() for t in ts)}
+        causes = await a.causes_for([t for ts in rooms.values() for t in ts], bp)
+        out = []
+        for room, ts in rooms.items():
+            ts.sort(key=lambda t: t.start_us)
+            rule_ids: Counter[str] = Counter(c.rule_id for t in ts for c in causes[t.trace_id])
+            out.append(ThreadSummary(
+                chatroom_id=room, requests=len(ts), first_us=ts[0].start_us, last_us=max(t.end_us for t in ts),
+                total_ms=round(sum(a.total_ms(t) for t in ts), 3),
+                tokens_in=sum(_tokens(t, "gen_ai.usage.input_tokens") for t in ts),
+                tokens_out=sum(_tokens(t, "gen_ai.usage.output_tokens") for t in ts),
+                errors=sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in ts),
+                causes=[r for r, _ in rule_ids.most_common()],
+                last_query_preview=preview(next((q_ for t in reversed(ts) if (q_ := query_of(t))), None), 80),
+            ))
+        return sorted(out, key=lambda r: -r.last_us)
+
+    @r.get("/api/threads/{chatroom_id}", response_model=list[ThreadRequest])
+    async def thread(request: Request, chatroom_id: str, from_: FromQ = None, to: ToQ = None,
+                     bp: BaselineQ = DEFAULT_BASELINE) -> list[ThreadRequest]:
+        a = an(request)
+        start, end = window(from_, to, 24 * HOUR_US)
+        ts = sorted((t for t in await a.search(start_us=start, end_us=end, limit=1000) if chatroom_of(t) == chatroom_id),
+                    key=lambda t: t.start_us)
+        causes = await a.causes_for(ts, bp)
+        return [ThreadRequest(
+            trace_id=t.trace_id, started_us=t.start_us, query=query_of(t), answer_preview=preview(answer_of(t), 200),
+            total_ms=a.total_ms(t), tokens_in=_tokens(t, "gen_ai.usage.input_tokens"),
+            tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
+            causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
+            error=any(s.error for s in t.spans) and not is_cancelled(t),
+        ) for t in ts]
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
