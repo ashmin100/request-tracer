@@ -50,6 +50,21 @@ def is_http_client(s: Span) -> bool:
     return s.kind == "client" and any(k in s.attrs for k in keys)
 
 
+def is_asgi_internal(s: Span) -> bool:
+    """FastAPI 자동 계측이 SSE 조각마다 만드는 내부 구간."""
+    return s.name.endswith((" http send", " http receive"))
+
+
+def http_failed(s: Span) -> bool:
+    """오류 span 이거나 HTTP 상태가 4xx/5xx."""
+    if s.error:
+        return True
+    code = num(s, "http.response.status_code")
+    if code is None:
+        code = num(s, "http.status_code")
+    return code is not None and code >= 400
+
+
 def tool_name(s: Span) -> str:
     return text(s, "gen_ai.tool.name") or s.name.removeprefix("execute_tool ")
 

@@ -22,7 +22,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecuritySummary, internal_providers_from_env, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import gen_tps, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import gen_tps, is_asgi_internal, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -261,7 +261,8 @@ def build_router() -> APIRouter:
         return t
 
     @r.get("/api/traces/{trace_id}", response_model=TraceDetail)
-    async def get_trace(request: Request, trace_id: str) -> TraceDetail:
+    async def get_trace(request: Request, trace_id: str,
+                        raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False) -> TraceDetail:
         a = an(request)
         t = await _get(a, trace_id)
         pad = 30_000_000
@@ -275,8 +276,12 @@ def build_router() -> APIRouter:
         causes = run_rules(t, b, pts)
         root = t.root()
         usual = b.value(f"duration:{root.service}:{root.name}")[0] if root else None
+        hidden = set() if raw else {s.span_id for s in t.spans if is_asgi_internal(s)}
+        causes = [c for c in causes if c.span_id not in hidden]
         views = []
         for s, depth in tree_order(t):
+            if s.span_id in hidden:
+                continue
             views.append(SpanView(
                 **s.model_dump(), depth=depth, offset_ms=(s.start_us - t.start_us) / 1000, kind_group=kind_group(s),
                 layer=layer(t, s) if is_llm(s) else None, ttft_ms=ttft_ms(s) if is_llm(s) else None,
@@ -290,7 +295,7 @@ def build_router() -> APIRouter:
 
     @r.get("/api/traces/{trace_id}/causes", response_model=list[Cause])
     async def get_causes(request: Request, trace_id: str) -> list[Cause]:
-        return (await get_trace(request, trace_id)).causes
+        return (await get_trace(request, trace_id, raw=False)).causes
 
     @r.get("/api/errors", response_model=list[ErrorGroup])
     async def errors(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,

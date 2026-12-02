@@ -34,3 +34,17 @@ def test_from_traces_collects_tps_duration_and_parse_rate():
     assert b.value("tps:qwen", "tps") == (100.0, "data")
     assert b.value("parse_s_per_mb:pptx", "parse_s_per_mb")[0] == 0.5
     assert round(b.value("duration:aichatter:agent.prepare")[0], 3) == 800.0
+
+
+def test_error_and_4xx_5xx_spans_excluded_from_samples():
+    traces = []
+    for i in range(5):
+        traces.append(tr(
+            sp("POST /chat", 0, 10, attrs={"http.response.status_code": 200}),
+            sp("POST /chat", 0, 0.01, attrs={"http.response.status_code": 401}),
+            sp("POST /chat", 0, 0.02, attrs={"http.status_code": "503"}),
+            sp("POST /chat", 0, 0.03, error=True),
+            trace_id=f"t{i}",
+        ))
+    b = Baseline.from_traces(traces)
+    assert b.samples["duration:aichatter:POST /chat"] == [10000.0] * 5

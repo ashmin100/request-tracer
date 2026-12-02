@@ -1,6 +1,10 @@
-"""C3 평소보다 느림: 같은 이름 span 의 최근 중앙값 대비 3배 이상(실제 표본이 있을 때만)."""
+"""C3 평소보다 느림: 같은 이름 span 의 최근 중앙값 대비 3배 이상.
+
+표본이 min_samples 미만이면 걸지 않는다(설정 기본값과 비교하지 않음).
+"""
 
 from tracer.rules.base import Cause, RuleContext
+from tracer.spans import is_asgi_internal
 
 RULE_ID = "C3"
 
@@ -8,6 +12,8 @@ RULE_ID = "C3"
 def check(ctx: RuleContext) -> list[Cause]:
     out = []
     for s in ctx.trace.spans:
+        if is_asgi_internal(s):
+            continue
         ms = s.duration_us / 1000
         base, source = ctx.baseline.value(f"duration:{s.service}:{s.name}")
         if source != "data" or not base or ms < ctx.cfg["min_ms"] or ms < base * ctx.cfg["ratio"]:

@@ -115,6 +115,15 @@ def test_trace_detail(client):
     assert body["metrics_source"] == "trace_estimate" and body["metrics"]
 
 
+def test_trace_detail_hides_asgi_internal_spans_unless_raw(store, client):
+    t = store.traces["slow"]
+    t.spans.append(sp("POST /chat http send", 63.5, 63.6, id="slow-asgi", parent="slow-r", trace_id="slow"))
+    names = [s["name"] for s in client.get("/api/traces/slow").json()["spans"]]
+    assert "POST /chat http send" not in names
+    raw = [s["name"] for s in client.get("/api/traces/slow", params={"raw": 1}).json()["spans"]]
+    assert "POST /chat http send" in raw
+
+
 def test_trace_detail_not_found_and_causes(client):
     r = client.get("/api/traces/nope")
     assert r.status_code == 404 and r.json()["detail"]["status"] == "not_found"
