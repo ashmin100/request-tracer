@@ -16,8 +16,11 @@ MARKER_NAME = "span.started"
 
 _PREFIX_KINDS = (
     ("chat ", "llm"), ("execute_tool ", "tool"), ("subagent ", "subagent"), ("agent.", "agent"),
-    ("es.", "es"), ("parse ", "parse"), ("image.extract", "image"), ("file.download", "http"),
-    ("stream.hold", "hold"), ("content.precheck", "precheck"),
+    ("es.", "es"), ("parse ", "parse"), ("image.extract", "image"),
+    ("stream.hold", "hold"), ("content.precheck", "precheck"), ("chunk", "chunk"), ("embed", "embed"),
+    ("rerank", "rerank"), ("file.", "http"), ("memory.", "http"),
+    # 경로·백그라운드 작업 루트(trace_route)
+    ("docsbot.", "agent"), ("chat.", "agent"), ("deep_research.", "agent"), ("learn.", "agent"),
 )
 
 

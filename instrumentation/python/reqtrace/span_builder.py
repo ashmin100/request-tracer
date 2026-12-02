@@ -54,18 +54,23 @@ class _Run:
 class SpanBuilder:
     def __init__(self, tracer: trace.Tracer | None = None, root_name: str = "agent.run",
                  attributes: dict[str, Any] | None = None, provider_override: str | None = None,
-                 skill_resolver: Callable[[str, Any], str | None] | None = None):
+                 skill_resolver: Callable[[str, Any], str | None] | None = None, callback_mode: bool = False):
         """provider_override: LangChain 이 알려 주는 제공자 대신 쓸 값. OpenAI 호환 클라이언트로
         사내 모델 서버를 부르면 제공자가 openai 로 잡히므로 호출하는 쪽이 바로잡는다.
 
         skill_resolver(도구 이름, 도구 인자) -> 스킬 이름 | None: 도구 호출이 어떤 스킬을 실제로 쓴
         것인지 알려 준다. 값이 나오면 그 도구 span·속한 subagent span 에 app.skill.name, agent.run 에
         지금까지 쓴 스킬 목록 app.skills.used 를 남긴다. 판정 규칙(경로 등)은 호출하는 쪽이 정한다.
+
+        callback_mode: astream_events 대신 LangChain 콜백(callback())으로 이벤트를 받는 경로. 이 builder 가
+        현재일 때만 callback_handlers() 가 핸들러를 돌려준다(이벤트 방식 경로에서 같은 호출이 두 번 잡히지 않게).
         """
         self._tracer = tracer or get_tracer()
         self._provider_override = provider_override
         self._skill_resolver = skill_resolver
         self._skills_used: list[str] = []
+        self.callback_mode = callback_mode
+        self._callback_handler = None
         self._content = content_enabled()  # 입력·출력 원문 기록(요청마다 한 번 읽는다)
         self._root_name = root_name
         self._root_attrs = dict(attributes or {})
@@ -95,6 +100,18 @@ class SpanBuilder:
         """실행 전체(agent.run)에 시각 표시를 남긴다. 예: guard.retry, stream.first_chunk_to_user."""
         if not self._closed:
             self._ensure_root().add_event(event_name, attributes=_clean(attrs))
+
+    def callback(self):
+        """이 builder 에 이벤트를 넣는 LangChain 콜백 핸들러(요청마다 하나)."""
+        if self._callback_handler is None:
+            from reqtrace.lc_callback import SpanCallbackHandler
+            self._callback_handler = SpanCallbackHandler(self)
+        return self._callback_handler
+
+    def start_run(self) -> None:
+        """이벤트가 오기 전에 루트 span 을 연다(경로 전체를 루트로 덮을 때)."""
+        if not self._closed:
+            self._ensure_root()
 
     def set_content(self, key: str, text: Any) -> None:
         """agent.run 에 원문(질문·최종 답 등)을 남긴다. TRACE_CONTENT_ENABLED=true 일 때만, 길이 상한 적용."""
@@ -206,6 +223,8 @@ class SpanBuilder:
 
     # LLM
     def _on_chat_start(self, event: dict) -> None:
+        if str(event.get("run_id")) in self._runs:  # 같은 호출을 두 핸들러가 알려도 span 은 하나
+            return
         meta = event.get("metadata") or {}
         data = event.get("data") or {}
         model = meta.get("ls_model_name") or event.get("name") or "unknown"
@@ -270,6 +289,15 @@ class SpanBuilder:
             if gen_s > 0:
                 attrs["app.llm.tokens_per_sec"] = round(out_tokens / gen_s, 2)
         run.span.set_attributes(_clean(attrs))
+        run.span.end()
+
+    def _on_chat_error(self, event: dict) -> None:
+        run = self._pop(event)
+        if run is None:
+            return
+        run.span.set_attribute("app.llm.first_token_received", run.first_token_ns is not None)
+        error = (event.get("data") or {}).get("error")
+        _set_error(run.span, error if isinstance(error, BaseException) else RuntimeError(str(error)))
         run.span.end()
 
     # 도구
@@ -346,16 +374,26 @@ class SpanBuilder:
         if run is not None and run.kind == "subagent":
             self._pop(event).span.end()
 
+    def _on_chain_error(self, event: dict) -> None:
+        run = self._runs.get(str(event.get("run_id")))
+        if run is not None and run.kind == "subagent":
+            error = (event.get("data") or {}).get("error")
+            if isinstance(error, BaseException) and not isinstance(error, _CANCEL_ERRORS):
+                _set_error(run.span, error)
+            self._pop(event).span.end()
+
 
 _HANDLERS = {
     "on_chat_model_start": SpanBuilder._on_chat_start,
     "on_chat_model_stream": SpanBuilder._on_chat_stream,
     "on_chat_model_end": SpanBuilder._on_chat_end,
+    "on_chat_model_error": SpanBuilder._on_chat_error,
     "on_tool_start": SpanBuilder._on_tool_start,
     "on_tool_end": SpanBuilder._on_tool_end,
     "on_tool_error": SpanBuilder._on_tool_error,
     "on_chain_start": SpanBuilder._on_chain_start,
     "on_chain_end": SpanBuilder._on_chain_end,
+    "on_chain_error": SpanBuilder._on_chain_error,
 }
 
 

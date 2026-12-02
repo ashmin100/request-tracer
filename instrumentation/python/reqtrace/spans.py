@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 import functools
+import sys
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Iterator
 
@@ -21,7 +22,7 @@ from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 from reqtrace._inflight import emit_marker
 from reqtrace._text import error_text
 from reqtrace.otel_setup import get_tracer
-from reqtrace.span_builder import current_builder
+from reqtrace.span_builder import SpanBuilder, current_builder
 
 # 도구 시작 이벤트가 스트림 소비 쪽에 아직 안 닿았을 수 있어 잠깐 기다리는 상한
 _PARENT_WAIT_STEPS = 20
@@ -89,20 +90,89 @@ async def aspan(name: str, attributes: dict | None = None, kind: SpanKind = Span
         yield s
 
 
-def traced(name: str, attributes: dict | None = None, kind: SpanKind = SpanKind.INTERNAL):
-    """함수 전체를 span 하나로 감싸는 데코레이터(동기·비동기 모두)."""
+def traced(name: str, attributes=None, kind: SpanKind = SpanKind.INTERNAL, result_attributes=None):
+    """함수 전체를 span 하나로 감싸는 데코레이터(동기·비동기 모두).
+
+    attributes: dict, 또는 (args, kwargs) -> dict. result_attributes: 결과 -> dict (결과 수 등).
+    """
+    def attrs_for(args, kwargs):
+        return attributes(args, kwargs) if callable(attributes) else attributes
+
+    def after(s, result):
+        if result_attributes is not None and s.is_recording():
+            s.set_attributes({k: v for k, v in result_attributes(result).items() if v is not None})
+
     def decorate(fn):
         if asyncio.iscoroutinefunction(fn):
             @functools.wraps(fn)
             async def awrapper(*args, **kwargs):
-                async with aspan(name, attributes, kind):
-                    return await fn(*args, **kwargs)
+                async with aspan(name, attrs_for(args, kwargs), kind) as s:
+                    result = await fn(*args, **kwargs)
+                    after(s, result)
+                    return result
             return awrapper
 
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
-            with span(name, attributes, kind):
-                return fn(*args, **kwargs)
+            with span(name, attrs_for(args, kwargs), kind) as s:
+                result = fn(*args, **kwargs)
+                after(s, result)
+                return result
+        return wrapper
+    return decorate
+
+
+async def stage(name: str, awaitable, attributes: dict | None = None, result_attributes=None,
+                kind: SpanKind = SpanKind.INTERNAL):
+    """호출 한 번을 구간으로 감싼다: result = await stage("chunk", f(), result_attributes=lambda r: {...})."""
+    async with aspan(name, attributes, kind) as s:
+        result = await awaitable
+        if result_attributes is not None and s.is_recording():
+            s.set_attributes({k: v for k, v in result_attributes(result).items() if v is not None})
+        return result
+
+
+def callback_handlers() -> list:
+    """지금 요청의 콜백 방식 SpanBuilder 에 이벤트를 넣는 LangChain 콜백. 없거나 이벤트 방식이면 빈 목록."""
+    builder = current_builder()
+    return [builder.callback()] if builder is not None and builder.callback_mode else []
+
+
+def trace_route(root_name: str, attributes=None, **builder_kwargs):
+    """경로(또는 백그라운드 작업) 함수 하나를 SpanBuilder 하나로 감싼다. 추적이 꺼져 있으면 그대로 부른다.
+
+    결과가 스트리밍 응답(body_iterator 가 있는 것)이면 본문을 다 보낸 뒤(끊기면 그때) 닫는다.
+    attributes: dict, 또는 인자 없는 callable(요청 번호처럼 호출 시점 값).
+    """
+    from reqtrace.otel_setup import tracing_enabled
+
+    def decorate(fn):
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            if not tracing_enabled():
+                return await fn(*args, **kwargs)
+            attrs = attributes() if callable(attributes) else attributes
+            builder = SpanBuilder(root_name=root_name, attributes=attrs, callback_mode=True, **builder_kwargs)
+            builder.start_run()
+            try:
+                result = await fn(*args, **kwargs)
+            except BaseException as e:
+                builder.close_all(e)
+                raise
+            body = getattr(result, "body_iterator", None)
+            if body is None:
+                builder.close_all()
+                return result
+
+            async def closing_body():
+                try:
+                    async for chunk in body:
+                        yield chunk
+                finally:
+                    builder.close_all(sys.exc_info()[1])
+
+            result.body_iterator = closing_body()
+            return result
         return wrapper
     return decorate
 

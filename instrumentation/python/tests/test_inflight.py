@@ -70,7 +70,11 @@ def test_marker_has_no_message_text(tracer, exporter):
 
 
 @pytest.mark.parametrize("name, kind", [("parse pdf", "parse"), ("image.extract", "image"),
-                                        ("file.download", "http"), ("content.precheck", "precheck")])
+                                        ("file.download", "http"), ("file.fetch_text", "http"),
+                                        ("content.precheck", "precheck"), ("chunk", "chunk"), ("embed", "embed"),
+                                        ("rerank", "rerank"), ("memory.edit", "http"), ("es.search", "es"),
+                                        ("docsbot.chat", "agent"), ("learn.upload", "agent"),
+                                        ("deep_research.run", "agent")])
 def test_helper_marker_kinds(tracer, exporter, monkeypatch, name, kind):
     from reqtrace import span
     monkeypatch.setattr("reqtrace.spans.get_tracer", lambda: tracer)

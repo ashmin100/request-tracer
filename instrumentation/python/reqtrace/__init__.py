@@ -4,6 +4,7 @@ from reqtrace.otel_setup import get_tracer, setup_tracing
 from reqtrace.span_builder import NoopBuilder, SpanBuilder, current_builder, start_builder
 from reqtrace.spans import (
     aspan,
+    callback_handlers,
     es_write,
     file_download,
     guard_retry,
@@ -12,13 +13,15 @@ from reqtrace.spans import (
     record_http_status,
     record_precheck,
     span,
+    stage,
     stream_first_chunk,
     stream_hold,
     tool_error_swallowed,
+    trace_route,
     traced,
 )
 
 __all__ = [
-    "NoopBuilder", "SpanBuilder", "aspan", "current_builder", "es_write", "file_download", "get_tracer", "guard_retry",
-    "parse", "precheck_span", "record_http_status", "record_precheck", "setup_tracing", "span", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "traced",
+    "NoopBuilder", "SpanBuilder", "aspan", "callback_handlers", "current_builder", "es_write", "file_download", "get_tracer", "guard_retry",
+    "parse", "precheck_span", "record_http_status", "record_precheck", "setup_tracing", "span", "stage", "start_builder", "stream_first_chunk", "stream_hold", "tool_error_swallowed", "trace_route", "traced",
 ]
