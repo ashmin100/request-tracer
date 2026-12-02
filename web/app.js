@@ -65,7 +65,7 @@ function fmtK(n) {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
   return String(Math.round(n));
 }
-const fmtInt = n => (n == null ? '—' : Number(n).toLocaleString('ko-KR'));
+const fmtInt = n => (n == null ? '—' : Number(n).toLocaleString('ko-KR', {maximumFractionDigits: 0}));
 const fmtPct = r => (r == null || isNaN(r) ? '—' : `${(r * 100).toFixed(1)}%`);
 const pad2 = n => String(n).padStart(2, '0');
 function fmtTime(us, withDate) {
