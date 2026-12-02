@@ -8,6 +8,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,12 +66,19 @@ public class ChatController {
         if (input.question() == null || input.question().isBlank()) {
             return error(HttpStatus.BAD_REQUEST, "question 이 비어 있습니다");
         }
+        String fileId = null;
+        if (input.attachment() != null && !input.attachment().isBlank()) {
+            fileId = resolveAttachment(input.attachment());
+            if (fileId == null) {
+                return error(HttpStatus.BAD_REQUEST, "첨부 목록에 없는 파일입니다");
+            }
+        }
         DemoUser user = findUser("slow_db".equals(fault) ? SLOW_DB_MS : 0);
 
         HttpRequest.Builder upstream = HttpRequest.newBuilder(URI.create(settings.aiServerUrl() + settings.aiChatPath()))
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(buildAiRequest(input, user))));
+                .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(buildAiRequest(input, user, fileId))));
         if (fault != null && !fault.isBlank()) {
             upstream.header("X-Fault", fault);
         }
@@ -94,6 +103,26 @@ public class ChatController {
                 .body(body);
     }
 
+    /**
+     * 브라우저가 고른 첨부를 file_id 로 바꾼다. DEMO_REAL_FILES 의 표시 이름·file_id,
+     * demo-files/ 바로 아래 파일 이름만 받고, 그 밖의 값은 null.
+     */
+    private String resolveAttachment(String attachment) {
+        Map<String, String> realFiles = settings.realFiles();
+        if (realFiles.containsKey(attachment)) {
+            return realFiles.get(attachment);
+        }
+        if (realFiles.containsValue(attachment)) {
+            return attachment;
+        }
+        Path root = Path.of(settings.filesDir()).toAbsolutePath().normalize();
+        Path file = root.resolve(attachment).normalize();
+        if (root.equals(file.getParent()) && Files.isRegularFile(file)) {
+            return attachment;
+        }
+        return null;
+    }
+
     private DemoUser findUser(long sleepMs) {
         return jdbc.queryForObject(
                 "SELECT account_id, domain_id FROM demo_user WHERE user_key = ? AND SLEEP_MS(?) = 0",
@@ -102,7 +131,7 @@ public class ChatController {
     }
 
     /** AI 서버 채팅 요청 본문. 연결 정보는 환경 변수 값이고, 비어 있으면 넣지 않아 AI 서버 기본값을 쓴다. */
-    private Map<String, Object> buildAiRequest(ChatInput input, DemoUser user) {
+    private Map<String, Object> buildAiRequest(ChatInput input, DemoUser user, String fileId) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("messages", List.of(Map.of("role", "user", "content", input.question())));
         body.put("model", settings.model());
@@ -117,9 +146,8 @@ public class ChatController {
         putIfSet(body, "es_user", settings.esUser());
         putIfSet(body, "es_password", settings.esPassword());
         putIfSet(body, "file_server_token", settings.fileServerToken());
-        if (input.attachment() != null && !input.attachment().isBlank()) {
-            String attachment = input.attachment();
-            body.put("file_id", List.of(settings.realFiles().getOrDefault(attachment, attachment)));
+        if (fileId != null) {
+            body.put("file_id", List.of(fileId));
         }
         return body;
     }
