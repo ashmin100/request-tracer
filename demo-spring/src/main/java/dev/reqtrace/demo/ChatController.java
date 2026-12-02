@@ -55,12 +55,14 @@ public class ChatController {
             return AiRelay.error(HttpStatus.BAD_REQUEST, "question 이 비어 있습니다");
         }
         List<String> fileIds = new ArrayList<>();
+        List<Map<String, String>> fileMetas = new ArrayList<>();
         for (String attachment : requestedAttachments(input)) {
             String fileId = resolveAttachment(attachment);
             if (fileId == null) {
                 return AiRelay.error(HttpStatus.BAD_REQUEST, "첨부 목록에 없는 파일입니다");
             }
             fileIds.add(fileId);
+            fileMetas.add(fileMeta(attachment, fileId));
         }
         List<String> docsbotIds = input.docsbotIds() == null ? List.of() : input.docsbotIds();
         if (!settings.docsbotIds().containsAll(docsbotIds)) {
@@ -74,7 +76,7 @@ public class ChatController {
         DemoUser user = findUser("slow_db".equals(fault) ? SLOW_DB_MS : 0);
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("messages", messages);
+        body.put("messages", withFiles(messages, fileMetas));
         Bodies.putModel(body, settings);
         body.put("provider", settings.provider());
         body.put("account_id", user.accountId());
@@ -137,6 +139,27 @@ public class ChatController {
      * 브라우저가 고른 첨부를 file_id 로 바꾼다. DEMO_REAL_FILES 의 표시 이름·file_id,
      * demo-files/ 바로 아래 파일 이름만 받고, 그 밖의 값은 null.
      */
+    /** AI 서버는 첨부 목록을 file_id 가 아니라 사용자 메시지의 metadata.files 에서 만든다(실제 Spring 과 같은 모양). */
+    private static Map<String, String> fileMeta(String name, String fileId) {
+        String filename = name.equals(fileId) ? fileId : name;
+        int dot = filename.lastIndexOf('.');
+        String ext = dot > 0 ? filename.substring(dot + 1).toLowerCase() : "";
+        return Map.of("id", fileId, "filename", filename, "fileExt", ext);
+    }
+
+    /** 마지막 사용자 메시지에 이번 턴 첨부를 metadata.files 로 붙인다. */
+    private static List<Map<String, Object>> withFiles(List<Map<String, String>> messages,
+                                                       List<Map<String, String>> fileMetas) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, String> m : messages) {
+            out.add(new LinkedHashMap<>(m));
+        }
+        if (!fileMetas.isEmpty()) {
+            out.get(out.size() - 1).put("metadata", Map.of("files", fileMetas));
+        }
+        return out;
+    }
+
     private String resolveAttachment(String attachment) {
         if (Bodies.blank(attachment)) {
             return null;

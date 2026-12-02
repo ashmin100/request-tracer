@@ -210,6 +210,7 @@ const FIX_FILES = [
   [/^\/api\/service-map$/, () => 'service-map.json'],
   [/^\/api\/compare$/, () => 'compare.json'],
   [/^\/api\/stats\/spans$/, () => 'stats-spans.json'],
+  [/^\/api\/stats\/spans\/distribution$/, () => 'span-distribution.json'],
   [/^\/api\/metrics\/llm$/, () => 'metrics-llm.json'],
   [/^\/api\/overview$/, () => 'overview.json'],
   [/^\/api\/threads$/, () => 'threads.json'],
@@ -258,6 +259,12 @@ async function fixture(path, body) {
   if (file === 'skills-recommend.json') {
     const f = new URLSearchParams(q || ''), cat = f.get('category'), needle = (f.get('q') || '').toLowerCase();
     data = {...data, items: data.items.filter(x => (!cat || asList(x.categories).includes(cat)) && (!needle || [x.name, x.summary_ko, x.publisher].some(v => String(v || '').toLowerCase().includes(needle))))};
+  }
+  if (file === 'span-distribution.json') {
+    // 구간 이름별 응답. 파일에 없는 이름은 API 가 아직 없는 경우(404)로 흉내 낸다
+    const name = new URLSearchParams(q || '').get('name');
+    if (!Object.prototype.hasOwnProperty.call(data, name)) throw new ApiError('notfound', 'HTTP 404');
+    data = data[name];
   }
   if (file === 'compare.json' && body && body.trace_ids) {
     const pick = data.filter(r => body.trace_ids.includes(r.trace_id));
@@ -559,6 +566,16 @@ const spanTitle = s => {
   return layer ? `${s.name} · ${layer}` : s.name;
 };
 
+// 트리 위 요약 줄의 「오류 N개 [이전|다음]」. 키: 소문자 = 다음, Shift = 이전
+const jumpHtml = (kind, label, n, key) => `<span class="tj"><button type="button" class="tgo" data-j="${kind}" data-d="1"${n ? '' : ' disabled'} title="첫 ${label} 구간으로">${label} <b>${esc(fmtInt(n))}</b>개</button><span class="seg"><button type="button" data-j="${kind}" data-d="-1"${n ? '' : ' disabled'} title="이전 ${label} (Shift+${key.toUpperCase()})" aria-label="이전 ${label}">이전</button><button type="button" data-j="${kind}" data-d="1"${n ? '' : ' disabled'} title="다음 ${label} (${key})" aria-label="다음 ${label}">다음</button></span></span>`;
+let traceKeys = null; // 요청 한 건 화면이 그릴 때 채운다
+document.addEventListener('keydown', e => {
+  if (!traceKeys || parseHash().name !== 'trace' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const k = {n: ['cz', 1], N: ['cz', -1], e: ['err', 1], E: ['err', -1]}[e.key];
+  if (k) { e.preventDefault(); traceKeys(...k); }
+});
+
 function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, prechecks, live, oldLogs, skills = [], tokens = null, meta = {}) {
   COPY.length = 0; // 복사 버튼이 가리키는 원문. 다시 그릴 때마다 새로 채운다
   let rows = buildTree(spans, TV.order);
@@ -571,6 +588,36 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
   const causeBy = new Map();
   causes.forEach(c => { if (!causeBy.has(c.span_id)) causeBy.set(c.span_id, []); causeBy.get(c.span_id).push(c); });
   const root = (rows.find(x => x.s.kind === 'server') || rows[0]).s;
+  const byId = new Map(spans.map(s => [s.span_id, s]));
+  const kids = new Map();
+  spans.forEach(s => { if (s.parent_id && byId.has(s.parent_id)) (kids.get(s.parent_id) || kids.set(s.parent_id, []).get(s.parent_id)).push(s); });
+  // 자손 수와 "하위에 오류·원인이 있는지"를 한 번에 센다
+  const sub = new Map();
+  const count = s => {
+    if (sub.has(s.span_id)) return sub.get(s.span_id);
+    const r = {n: 0, hot: !!s.error || causeBy.has(s.span_id)};
+    (kids.get(s.span_id) || []).forEach(c => { const x = count(c); r.n += x.n + 1; r.hot = r.hot || x.hot; });
+    sub.set(s.span_id, r);
+    return r;
+  };
+  spans.forEach(count);
+  // 처음 열 때만: 자손이 15개를 넘고 오류·원인이 없는 하위 구간은 접어 둔다
+  if (!TV.collapsed) TV.collapsed = new Set(spans.filter(s => sub.get(s.span_id).n > 15 && !sub.get(s.span_id).hot).map(s => s.span_id));
+  // 자기 시간 = 구간 시간에서 자손 구간이 덮는 시간을 뺀 것. 부모는 자식 시간을 품으므로 "가장 오래 걸린 구간"은 이 값으로 고른다.
+  // 직계 자식만 보지 않는다: 스트리밍 요청은 자식(클라이언트 호출)이 먼저 끝나고 손자(서버 처리)가 길게 이어진다
+  const desc = s => (kids.get(s.span_id) || []).flatMap(c => [c, ...desc(c)]);
+  const selfUs = s => {
+    const iv = desc(s).map(c => [Math.max(c.start_us, s.start_us), Math.min(c.start_us + c.duration_us, s.start_us + s.duration_us)]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+    let cov = 0, end = -Infinity;
+    iv.forEach(([a, b]) => { if (b <= end) return; cov += b - Math.max(a, end); end = b; });
+    return s.duration_us - cov;
+  };
+  const slow = spans.map(s => [s, selfUs(s)]).filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // 원인 카드는 규칙별로 묶는다. 묶음 안·묶음 사이 모두 대상 구간 시간이 긴 순
+  const impact = c => (byId.get(c.span_id) || {duration_us: 0}).duration_us;
+  const czGroups = [...causes.reduce((m, c) => m.set(c.rule_id, [...(m.get(c.rule_id) || []), c]), new Map()).values()]
+    .map(g => g.sort((a, b) => impact(b) - impact(a))).sort((a, b) => impact(b[0]) - impact(a[0]));
+  TV.czOpen = TV.czOpen || new Set();
   const services = new Set(spans.map(s => s.service));
   let tin = 0, tout = 0;
   spans.forEach(s => { tin += +(s.attrs && s.attrs['gen_ai.usage.input_tokens']) || 0; tout += +(s.attrs && s.attrs['gen_ai.usage.output_tokens']) || 0; });
@@ -602,11 +649,17 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     </div>
     ${qaHtml(meta, live)}
     ${tokens ? `<div class="tokbox" id="tokBox"${TV.tokOpen ? '' : ' hidden'}>${tokenBox(tokens)}</div>` : ''}
+    <div class="vtabs" role="tablist" aria-label="보기"><button role="tab" data-vw="tree">실행 트리</button><button role="tab" data-vw="chat">대화처럼 보기</button></div>
+    <div class="convo" id="convo" hidden></div>
     <div class="mini" aria-label="전체 타임라인 미니맵">${mini}</div>
     <div class="ticks">${ticks}</div>
     <div class="body">
       <div class="tree">
-        <div class="tsort"><span class="mute">실행 트리</span><span class="seg" id="treeSort"><button type="button" data-o="time" aria-pressed="${TV.order !== 'tokens'}">시간순</button><button type="button" data-o="tokens" aria-pressed="${TV.order === 'tokens'}">토큰 많은 순</button></span></div>
+        <div class="tsort"><span class="seg" id="treeSort"><button type="button" data-o="time" aria-pressed="${TV.order !== 'tokens'}">시간순</button><button type="button" data-o="tokens" aria-pressed="${TV.order === 'tokens'}">토큰 많은 순</button></span>
+          <span class="seg" id="treeFold"><button type="button" data-f="open">모두 펼치기</button><button type="button" data-f="close">모두 접기</button></span></div>
+        <div class="tsumry" id="treeSum">
+          <span class="tsl"><span class="mute">가장 오래 걸린 구간</span>${slow.map(([x, u]) => `<button type="button" class="tgo" data-go="${esc(x.span_id)}" title="하위 구간 시간을 뺀 자기 시간">${esc(spanTitle(x))} <b>${esc(fmtMs(u / 1000))}</b></button>`).join('')}</span>
+          <span class="tjump">${jumpHtml('err', '오류', spans.filter(x => x.error).length, 'e')}${jumpHtml('cz', '원인', causes.length, 'n')}</span></div>
         <div class="thead"><span>구간</span><span>타임라인</span><span style="text-align:right">시간</span></div>
         <div id="rows"></div>
         <div class="vl">
@@ -624,19 +677,29 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
 
   TV.spans = spans;
   let sel = TV.sel && spans.some(s => s.span_id === TV.sel) ? TV.sel
-    : causes.length && spans.some(s => s.span_id === causes[0].span_id) ? causes[0].span_id : root.span_id;
+    : czGroups.length && byId.has(czGroups[0][0].span_id) ? czGroups[0][0].span_id : root.span_id;
   TV.sel = sel;
   // 다시 그릴 때 로그 칸은 받아 둔 내용 그대로 옮겨 붙인다(다시 조회하지 않음)
   if (oldLogs) $('p-logs').replaceWith(oldLogs);
+  // 접힌 구간의 하위는 그리지 않는다(rows 는 깊이 우선 순서)
+  const visibleRows = () => {
+    let hide = Infinity;
+    return rows.filter(({s, depth}) => {
+      if (depth > hide) return false;
+      hide = TV.collapsed.has(s.span_id) ? depth : Infinity;
+      return true;
+    });
+  };
   const drawRows = () => {
-    $('rows').innerHTML = rows.map(({s, depth, parent}) => {
+    $('rows').innerHTML = visibleRows().map(({s, depth, parent}) => {
+      const nk = sub.get(s.span_id).n, shut = nk > 0 && TV.collapsed.has(s.span_id);
       const [kl, kc, kbg] = KC[category(s)];
       const tin = s.attrs && s.attrs['gen_ai.usage.input_tokens'], tout = s.attrs && s.attrs['gen_ai.usage.output_tokens'];
       const ft = firstTokenUs(s);
       const cz = causeBy.get(s.span_id);
       const newSvc = !parent || parent.service !== s.service;
-      return `<button class="r${cz ? ' hot' : ''}${s.error ? ' bad' : ''}${s.span_id === sel ? ' on' : ''}" data-s="${esc(s.span_id)}" aria-pressed="${s.span_id === sel}">
-        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${s.skill ? `<span class="chip sk">스킬 ${esc(s.skill)}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<span class="chip sum" title="자손 구간 포함 합계 · 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}">Σ ${esc(fmtK(s.tokens_in_total))}/${esc(fmtK(s.tokens_out_total))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}</span>
+      return `<button class="r${cz ? ' hot' : ''}${s.error ? ' bad' : ''}${s.span_id === sel ? ' on' : ''}" data-s="${esc(s.span_id)}" aria-pressed="${s.span_id === sel}"${nk ? ` aria-expanded="${!shut}"` : ''}>
+        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="cr"${nk ? ` data-tog="${esc(s.span_id)}" title="${shut ? '하위 구간 펼치기 (→)' : '하위 구간 접기 (←)'}"` : ''} aria-hidden="true">${nk ? (shut ? '▸' : '▾') : ''}</span><span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${s.skill ? `<span class="chip sk">스킬 ${esc(s.skill)}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<span class="chip sum" title="자손 구간 포함 합계 · 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}">Σ ${esc(fmtK(s.tokens_in_total))}/${esc(fmtK(s.tokens_out_total))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}${shut ? `<span class="chip hid" title="접힌 하위 구간 ${esc(fmtInt(nk))}개${sub.get(s.span_id).hot ? ' · 오류나 원인 포함' : ''}">+${esc(fmtInt(nk))}${sub.get(s.span_id).hot ? ' !' : ''}</span>` : ''}</span>
         <span class="lane"><i class="${s.in_progress ? 'open' : ''}" style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background-color:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
         <span class="d">${esc(fmtMs(s.duration_us / 1000))}${s.in_progress ? '째' : ''}</span></button>`;
     }).join('');
@@ -656,11 +719,14 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       ${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<div class="mono" style="font-size:13px">Σ 토큰(자손 포함) 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}</div>` : ''}
       ${cz.length ? `<div>${cz.map(c => `<span class="rid" title="${esc(RULES[c.rule_id] || '')}">${esc(c.rule_id)}</span>`).join('')}</div>` : ''}
       ${s.error ? `<div class="errbox">${esc(s.error_message || '오류')}</div>` : ''}
+      <div class="dist" id="spDist" hidden></div>
+      ${kindHtml(s)}
       ${ioHtml(s, anyIo)}
       <b style="font-size:13px">속성</b>
       ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : '<p class="mute">속성 없음</p>'}
       ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`+${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
 `;
+    loadDist(s);
   };
   // 사전 검사(금지어·개인정보) 카드는 원인 탭 맨 위. 누르면 그 검사 구간을 고른다
   const pcHtml = prechecks.map(p => {
@@ -672,14 +738,26 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       ${pii.length ? `<span class="ex blx">개인정보 ${esc(fmtInt(p.pii_total ?? pii.reduce((a, [, n]) => a + n, 0)))}건 · ${pii.map(([k, n]) => `${esc(PII[k] || k)} ${esc(fmtInt(n))}`).join(' · ')}</span>` : '<span class="ex blx">개인정보 없음</span>'}
       <em>검사한 글자 ${esc(fmtInt(p.text_chars))}자 · 구간으로 이동 →</em></button>`;
   }).join('');
-  $('p-causes').innerHTML = pcHtml + (causes.length ? causes.map(c => {
+  const causeCard = (c, n) => {
     const ev = Object.entries(c.evidence || {}).filter(([k]) => !BL_KEYS.includes(k)).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
-    const target = spans.find(s => s.span_id === c.span_id);
-    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${c.provisional ? '<span class="prov" title="요청이 아직 진행 중이라 끝나면 바뀔 수 있다">진행 중 판정</span>' : ''}${esc(c.message)}</b>
+    const target = byId.get(c.span_id);
+    return `<button class="cause ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b><span class="rid">${esc(c.rule_id)}</span>${n > 1 ? `<span class="ccount">${esc(fmtInt(n))}곳</span>` : ''}${c.provisional ? '<span class="prov" title="요청이 아직 진행 중이라 끝나면 바뀔 수 있다">진행 중 판정</span>' : ''}${esc(c.message)}</b>
       ${RULES[c.rule_id] ? `<em style="margin-top:2px">${esc(RULES[c.rule_id])}</em>` : ''}
       ${ev ? `<span class="ex">근거: ${esc(ev)}</span>` : ''}
       ${baselineText(c.evidence) ? `<span class="ex blx">${esc(baselineText(c.evidence))}</span>` : ''}
       <em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
+  };
+  // 묶음의 나머지는 한 줄씩: 메시지와 대상 구간
+  const causeLine = c => {
+    const target = byId.get(c.span_id);
+    return `<button class="cause sub ${esc(c.severity)}" data-s="${esc(c.span_id)}"><b>${esc(c.message)}</b><em>${target ? `${esc(spanTitle(target))} · 구간으로 이동 →` : '구간 정보 없음'}</em></button>`;
+  };
+  $('p-causes').innerHTML = pcHtml + (causes.length ? czGroups.map(g => {
+    if (g.length === 1) return causeCard(g[0], 1);
+    const open = TV.czOpen.has(g[0].rule_id);
+    return `<div class="cgrp">${causeCard(g[0], g.length)}
+      <button type="button" class="lnk cmore" data-rule="${esc(g[0].rule_id)}" aria-expanded="${open}">${open ? '접기' : `나머지 ${esc(fmtInt(g.length - 1))}곳 펼치기`}</button>
+      <div class="crest"${open ? '' : ' hidden'}>${g.slice(1).map(causeLine).join('')}</div></div>`;
   }).join('') : '<div class="note">걸린 원인 규칙이 없습니다. 구간 시간이 평소 범위 안이다.</div>');
   let cur = null;
   const logs = TV.logs || (TV.logs = traceLogs(id, t0, () => TV.spans.find(x => x.span_id === TV.sel)));
@@ -690,12 +768,64 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     if (p === 'logs') logs.open();
   };
   // 로그 탭을 보는 중에 구간을 고르면 탭은 그대로 두고 그 구간 시간의 줄만 강조한다
+  const reveal = sid => { for (let p = byId.get(sid); p && p.parent_id; p = byId.get(p.parent_id)) TV.collapsed.delete(p.parent_id); };
   const pick = (sid, scroll, keepTab) => {
+    if (scroll) reveal(sid);
     sel = sid; TV.sel = sid; drawRows(); drawSpan();
     if (keepTab && cur === 'logs') logs.highlight(); else tab('span');
     if (scroll) { const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`); if (b) b.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
   };
-  $('rows').addEventListener('click', e => { const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true); });
+  const toggle = (sid, open) => {
+    if (open ?? TV.collapsed.has(sid)) TV.collapsed.delete(sid); else TV.collapsed.add(sid);
+    drawRows();
+    const b = view.querySelector(`.r[data-s="${CSS.escape(sid)}"]`);
+    if (b) b.focus({preventScroll: true});
+  };
+  $('rows').addEventListener('click', e => {
+    const t = e.target.closest('.cr[data-tog]');
+    if (t) { toggle(t.dataset.tog); return; }
+    const b = e.target.closest('.r'); if (b) pick(b.dataset.s, false, true);
+  });
+  // 키보드: → 펼치기, ← 접기
+  $('rows').addEventListener('keydown', e => {
+    const b = e.target.closest('.r[aria-expanded]');
+    if (!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    e.preventDefault();
+    toggle(b.dataset.s, e.key === 'ArrowRight');
+  });
+  $('treeFold').addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]');
+    if (!b) return;
+    TV.collapsed = b.dataset.f === 'open' ? new Set() : new Set(spans.filter(x => sub.get(x.span_id).n).map(x => x.span_id));
+    if (b.dataset.f === 'close') reveal(sel); // 고른 구간은 보이게 둔다
+    drawRows();
+  });
+  // 오류·원인 건너뛰기: 트리 순서(접힘과 무관)로 지금 고른 구간 다음·이전, 끝에서는 처음으로 돈다
+  const jump = (kind, dir) => {
+    const list = rows.map(x => x.s).filter(x => (kind === 'err' ? x.error : causeBy.has(x.span_id)));
+    if (!list.length) return;
+    const order = rows.map(x => x.s.span_id), cur = order.indexOf(sel);
+    const after = list.filter(x => (dir > 0 ? order.indexOf(x.span_id) > cur : order.indexOf(x.span_id) < cur));
+    const to = after.length ? (dir > 0 ? after[0] : after[after.length - 1]) : (dir > 0 ? list[0] : list[list.length - 1]);
+    pick(to.span_id, true);
+  };
+  traceKeys = (kind, dir) => { if (TV.view !== 'chat') jump(kind, dir); };
+  $('treeSum').addEventListener('click', e => {
+    const g = e.target.closest('[data-go]');
+    if (g) { pick(g.dataset.go, true); return; }
+    const j = e.target.closest('[data-j]');
+    if (j) jump(j.dataset.j, +j.dataset.d || 1);
+  });
+  // 실행 트리 ↔ 대화처럼 보기
+  const setView = v => {
+    TV.view = v;
+    view.querySelectorAll('.vtabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.vw === v));
+    const chat = v === 'chat';
+    ['.mini', '.ticks', '.body'].forEach(q => { view.querySelector(q).hidden = chat; });
+    $('convo').hidden = !chat;
+    if (chat) $('convo').innerHTML = convoHtml(spans, meta);
+  };
+  view.querySelector('.vtabs').addEventListener('click', e => { const b = e.target.closest('button[data-vw]'); if (b) setView(b.dataset.vw); });
   if ($('tokBtn')) $('tokBtn').addEventListener('click', () => {
     TV.tokOpen = !TV.tokOpen;
     $('tokBox').hidden = !TV.tokOpen;
@@ -710,12 +840,103 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     view.querySelectorAll('#treeSort button').forEach(x => x.setAttribute('aria-pressed', x === b));
     drawRows();
   });
-  $('p-causes').addEventListener('click', e => { const b = e.target.closest('.cause'); if (b && spans.some(s => s.span_id === b.dataset.s)) pick(b.dataset.s, true); });
+  $('p-causes').addEventListener('click', e => {
+    const m = e.target.closest('.cmore');
+    if (m) {
+      const open = !TV.czOpen.has(m.dataset.rule);
+      if (open) TV.czOpen.add(m.dataset.rule); else TV.czOpen.delete(m.dataset.rule);
+      m.nextElementSibling.hidden = !open;
+      m.setAttribute('aria-expanded', open);
+      m.textContent = open ? '접기' : `나머지 ${fmtInt(m.nextElementSibling.children.length)}곳 펼치기`;
+      return;
+    }
+    const b = e.target.closest('.cause'); if (b && byId.has(b.dataset.s)) pick(b.dataset.s, true);
+  });
   view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); });
   drawRows(); drawSpan(); tab(TV.tab || (causes.length || prechecks.length ? 'causes' : 'span'));
+  setView(TV.view || 'tree');
   const fig = $('vfig');
   const draw = () => drawMetrics(fig, metrics, [t0, t1]);
   onResize(fig, draw);
+}
+
+/* 구간 종류별 상세: 검색·재정렬은 찾은 문서, 파일·파싱은 형식·크기 */
+const fmtBytes = n => (n == null || isNaN(n) ? '—' : n < 1024 ? `${fmtInt(n)} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const KIND_FIELDS = {
+  search: [['app.es.mode', '방식'], ['app.es.target', '대상'], ['app.es.top_k', '가져올 수(top_k)'], ['app.es.results', '결과 수'], ['app.rerank.candidates', '후보 수'], ['app.rerank.results', '결과 수']],
+  file: [['app.file.ext', '형식'], ['app.file.bytes', '크기', fmtBytes], ['app.file.chars', '글자 수', fmtInt], ['http.response.status_code', 'HTTP 상태']],
+};
+function kindHtml(s) {
+  const n = s.name || '', a = s.attrs || {};
+  const kind = n.startsWith('es.search') || n.startsWith('rerank') ? 'search' : n.startsWith('file.') || n.startsWith('parse') ? 'file' : null;
+  if (!kind) return '';
+  const kv = KIND_FIELDS[kind].filter(([k]) => a[k] != null && a[k] !== '').map(([k, l, f]) => `<span class="kv">${esc(l)}<b>${esc(f ? f(+a[k]) : a[k])}</b></span>`);
+  let docs = null;
+  try { docs = JSON.parse(a['app.retrieval.documents']); } catch (e) { /* 없거나 깨짐 */ }
+  // 제목이 없는 검색(청크 검색·재정렬)은 청크 id 앞 8자로 보인다. 순서는 기록된 순위 그대로
+  const docRows = Array.isArray(docs) ? docs.map((d, i) => {
+    const title = d && d.title != null && d.title !== '' ? String(d.title) : d && d.id != null ? `청크 ${String(d.id).slice(0, 8)}` : '—';
+    const v = d ? parseFloat(d.score) : NaN; // 점수가 숫자 문자열로 올 때도 있다
+    const sc = isFinite(v) ? v.toFixed(3) : '—';
+    const pv = d && d.preview != null && d.preview !== '' ? `<div class="dpv" title="${esc(d.preview)}">${esc(d.preview)}</div>` : '';
+    return `<tr><td class="num">${i + 1}</td><td title="${esc(d && d.id != null ? `id ${d.id}` : '')}">${esc(title)}${pv}</td><td class="num">${esc(sc)}</td></tr>`;
+  }) : [];
+  const noDocs = Array.isArray(docs) && !docs.length;
+  if (!kv.length && !docRows.length && !noDocs) return '';
+  return `<div class="kind"><b style="font-size:13px">${kind === 'file' ? '파일' : n.startsWith('rerank') ? '재정렬' : '검색'}</b>
+    ${kv.length ? `<div class="kinds">${kv.join('')}</div>` : ''}
+    ${noDocs ? '<div class="mute">찾은 문서 없음</div>' : ''}
+    ${docRows.length ? `<div class="mute">찾은 문서 ${+(a['app.es.results'] ?? a['app.rerank.results']) > docRows.length ? `앞 ${esc(fmtInt(docRows.length))}건만 기록` : `${esc(fmtInt(docRows.length))}건`}</div><table class="attrs docs"><thead><tr><th class="num">순위</th><th>제목</th><th class="num">점수</th></tr></thead><tbody>${docRows.join('')}</tbody></table>` : ''}</div>`;
+}
+
+/* 구간 상세의 같은 구간 시간 분포. API 가 없으면(404) 칸을 숨긴다 */
+async function loadDist(s) {
+  const el = $('spDist');
+  if (!el || s.in_progress) return;
+  const key = `${s.name}|${s.service}|${JSON.stringify(blParams())}`;
+  TV.dist = TV.dist || new Map();
+  let d = TV.dist.get(key);
+  if (!d) {
+    const q = new URLSearchParams({name: s.name || ''});
+    if (s.service) q.set('service', s.service);
+    if (TV.id) q.set('trace_id', TV.id);
+    try { d = await api(`/api/stats/spans/distribution?${q}`); } catch (e) { d = e instanceof ApiError && e.kind === 'notfound' ? {missing: true} : {failed: e.message}; }
+    TV.dist.set(key, d);
+  }
+  const cur = $('spDist');
+  if (!cur || TV.sel !== s.span_id || d.missing || !d || typeof d !== 'object') return;
+  cur.innerHTML = d.failed ? `<div class="note">시간 분포를 불러오지 못했다: ${esc(d.failed)}</div>` : distHtml(d, s.duration_us / 1000);
+  cur.hidden = false;
+}
+function distHtml(d, ms) {
+  const head = `<div class="vlh"><b style="font-size:13px">같은 구간 시간 분포</b><span class="mute">${esc(d.basis || '')}</span></div>`;
+  const bins = asList(d.bins);
+  if (!d.count || !bins.length) return head + `<div class="note">${esc(d.note || '비교할 기록이 없습니다')}</div>`;
+  const W = 340, H = 60, n = bins.length, bw = W / n, mx = Math.max(1, ...bins.map(b => b.n || 0));
+  // 칸 너비는 같게 그린다(API 칸 경계가 고르지 않을 수 있음). 값의 위치는 들어가는 칸 안에서 나눈다
+  const xOf = v => {
+    if (n === 1) return W / 2; // 값이 모두 같아 칸이 하나
+    if (v <= bins[0].lo_ms) return 0;
+    const i = bins.findIndex(b => v <= b.hi_ms);
+    if (i < 0) return W;
+    const b = bins[i];
+    return (i + (b.hi_ms > b.lo_ms ? (v - b.lo_ms) / (b.hi_ms - b.lo_ms) : .5)) * bw;
+  };
+  const slow = d.p90_ms != null && ms > d.p90_ms;
+  // 칸마다 끝/시작 비율이 같으면 로그 간격 칸이다. 칸을 같은 너비로 그리므로 가로축이 로그 축이 된다
+  const ratios = bins.map(b => (b.lo_ms > 0 ? b.hi_ms / b.lo_ms : NaN));
+  const logAxis = bins.length >= 3 && ratios.every(r => r > 1 && Math.abs(r / ratios[0] - 1) < 0.02);
+  const bars = bins.map((b, i) => {
+    const h = b.n ? Math.max((b.n / mx) * (H - 4), 1.5) : 0;
+    return `<rect x="${(i * bw + .5).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(bw - 1, 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="var(--slate)" opacity=".55"><title>${esc(`${fmtMs(b.lo_ms)}–${fmtMs(b.hi_ms)} · ${fmtInt(b.n)}건`)}</title></rect>`;
+  }).join('');
+  const vline = (v, dash) => (v == null ? '' : `<line x1="${xOf(v).toFixed(1)}" x2="${xOf(v).toFixed(1)}" y1="0" y2="${H}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="${dash}"/>`);
+  const x = xOf(ms).toFixed(1), mark = slow ? 'var(--red)' : 'var(--blue)';
+  return head + `<svg class="dfig" viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="${esc(`같은 구간 ${fmtInt(d.count)}건의 시간 분포. 이 구간 ${fmtMs(ms)}, p50 ${fmtMs(d.p50_ms)}, p90 ${fmtMs(d.p90_ms)}`)}">
+      ${bars}<line x1="0" x2="${W}" y1="${H + .5}" y2="${H + .5}" stroke="var(--line)"/>${vline(d.p50_ms, '3 3')}${vline(d.p90_ms, '1 2')}
+      <line x1="${x}" x2="${x}" y1="6" y2="${H}" stroke="${mark}" stroke-width="2"/><circle cx="${x}" cy="6" r="4" fill="${mark}"/></svg>
+    <div class="dax"><span>${esc(fmtMs(d.min_ms))}</span>${logAxis ? '<span title="칸 경계가 일정한 비율로 늘어난다">로그 축</span>' : ''}<span>${esc(fmtMs(d.max_ms))}</span></div>
+    <div class="dleg"><span><i class="dot" style="background:${mark}"></i>이 구간 <b>${esc(fmtMs(ms))}</b></span><span><i class="dash"></i>p50 <b>${esc(fmtMs(d.p50_ms))}</b></span><span><i class="dash dot2"></i>p90 <b>${esc(fmtMs(d.p90_ms))}</b></span></div>`;
 }
 
 function metricBadge(points) {
@@ -1051,11 +1272,11 @@ ROUTES.compare = async (r, token) => {
 // 마크다운으로 그리지 않고 모두 글자로 보인다. 긴 내용은 접고, 복사 버튼을 단다
 const COPY = [];
 const IO_FOLD = 800;
-function foldText(text, cls = '') {
+function foldText(text, cls = '', lim = IO_FOLD, lines = 14, more = '전체 보기') {
   const t = String(text ?? '');
-  const long = t.length > IO_FOLD || t.split('\n').length > 14;
+  const long = t.length > lim || t.split('\n').length > lines;
   const i = COPY.push(t) - 1;
-  return `<div class="iotext${long ? ' clip' : ''}"><pre class="${cls}">${esc(t)}</pre>${long ? `<button class="lnk" data-act="unfold" data-len="${t.length}">전체 보기 (${esc(fmtInt(t.length))}자)</button>` : ''}</div>`;
+  return `<div class="iotext${long ? ' clip' : ''}"><pre class="${cls}">${esc(t)}</pre>${long ? `<button class="lnk" data-act="unfold" data-len="${t.length}" data-more="${esc(more)}">${esc(more)} (${esc(fmtInt(t.length))}자)</button>` : ''}</div>`;
 }
 const msgText = c => (Array.isArray(c) ? c.map(p => (typeof p === 'string' ? p : p && (p.text ?? JSON.stringify(p)))).join('\n') : typeof c === 'string' ? c : c == null ? '' : JSON.stringify(c, null, 2));
 const ROLE = {system: '시스템', user: '사용자', human: '사용자', assistant: '모델', ai: '모델', tool: '도구 결과', function: '도구 결과'};
@@ -1084,6 +1305,70 @@ function ioHtml(s, anyIo) {
   };
   return part('입력', s.io.input) + part('출력', s.io.output);
 }
+/* ---------- 대화처럼 보기 ---------- */
+// 메시지 한 개 → 글과 도구 호출. content(문자열·배열)·tool_calls 형식과 parts(type text·tool_call) 형식을 모두 읽는다
+function msgParts(m) {
+  const parts = asList(m && m.parts);
+  const text = [msgText(m && m.content), ...parts.filter(p => p && p.type === 'text').map(p => p.content ?? p.text ?? '')].filter(Boolean).join('\n');
+  const calls = [...asList(m && m.tool_calls).map(c => ({name: c.name || (c.function && c.function.name) || '', args: c.args ?? c.arguments ?? (c.function && c.function.arguments)})),
+    ...parts.filter(p => p && p.type === 'tool_call').map(p => ({name: p.name || '', args: p.arguments}))];
+  return {text, calls};
+}
+const isMsgs = v => Array.isArray(v) && v.length > 0 && v.every(m => m && typeof m === 'object' && 'role' in m);
+const asText = v => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+const CV_FOLD = [360, 8, '더 보기'];
+const cvItem = (cls, who, meta, body) => `<div class="cvi ${cls}"><div class="cvh"><b>${who}</b>${meta ? `<span class="mute">${meta}</span>` : ''}</div>${body}</div>`;
+// 요청 한 건의 입력·출력 기록을 시간순으로: 질문 → 모델 → 도구 호출 → 도구 결과 → … → 답. 서브 에이전트는 안쪽으로 들여 쓴다
+function convoHtml(spans, meta) {
+  const byStart = (a, b) => a.start_us - b.start_us;
+  const ids = new Set(spans.map(s => s.span_id));
+  const kids = new Map();
+  const roots = [];
+  spans.forEach(s => { if (s.parent_id && ids.has(s.parent_id)) (kids.get(s.parent_id) || kids.set(s.parent_id, []).get(s.parent_id)).push(s); else roots.push(s); });
+  const run = spans.find(s => s.name === 'agent.run' && s.io);
+  const fold = t => foldText(t, '', ...CV_FOLD);
+  const walk = list => list.sort(byStart).map(s => {
+    const inner = walk(kids.get(s.span_id) || []);
+    const cat = category(s), a = s.attrs || {}, io = s.io || {};
+    if (cat === 'llm') {
+      const ins = isMsgs(io.input) ? io.input : [];
+      const outs = isMsgs(io.output) ? io.output.map(msgParts) : io.output != null ? [{text: asText(io.output), calls: []}] : [];
+      const roles = ins.reduce((m, x) => { const r = ROLE[String(x.role).toLowerCase()] || x.role; m[r] = (m[r] || 0) + 1; return m; }, {});
+      const last = [...ins].reverse().find(x => x.role !== 'system');
+      const lastText = last ? msgParts(last).text : '';
+      const text = outs.map(o => o.text).filter(Boolean).join('\n').trim();
+      const calls = outs.flatMap(o => o.calls).map(c => c.name).filter(Boolean);
+      const tin = a['gen_ai.usage.input_tokens'], tout = a['gen_ai.usage.output_tokens'];
+      const sum = ins.length ? `입력 메시지 ${fmtInt(ins.length)}개(${Object.entries(roles).map(([r, n]) => `${r} ${n}`).join(' · ')})` : '';
+      const body = !s.io ? '<div class="mute">입력·출력 기록 없음</div>'
+        : `${sum ? `<div class="cvin"><span class="mute">${esc(sum)}</span>${lastText ? `<div class="cvlast" title="${esc(lastText.slice(0, 500))}">${esc(ROLE[String(last.role).toLowerCase()] || last.role)}: ${esc(lastText.replace(/\s+/g, ' ').slice(0, 160))}</div>` : ''}</div>` : ''}
+          ${text ? fold(text) : ''}${calls.length ? `<div class="cvcall"><span class="mute">도구 호출 요청</span> ${calls.map(c => `<span class="chip">${esc(c)}</span>`).join(' ')}</div>` : ''}${!text && !calls.length ? '<div class="mute">출력 없음</div>' : ''}`;
+      return cvItem('model', '모델', esc([s.name.replace(/^chat /, ''), LAYER[a['app.agent.layer']], fmtMs(s.duration_us / 1000), tin != null || tout != null ? `토큰 ${fmtK(tin)}/${fmtK(tout)}` : ''].filter(Boolean).join(' · ')), body) + inner;
+    }
+    if (cat === 'tool') {
+      const name = a['gen_ai.tool.name'] || s.name.replace(/^execute_tool\s*/, '');
+      const args = io.input ?? a['gen_ai.tool.call.arguments'];
+      const res = io.output ?? a['gen_ai.tool.call.result'];
+      return cvItem('call', '도구 호출', esc(name), args != null ? foldText(asText(args), 'code', ...CV_FOLD) : '<div class="mute">인자 기록 없음</div>')
+        + inner
+        + cvItem(`result${s.error ? ' bad' : ''}`, '도구 결과', esc([name, fmtMs(s.duration_us / 1000), s.error ? '오류' : ''].filter(Boolean).join(' · ')),
+          `${s.error ? `<div class="errbox">${esc(s.error_message || '오류')}</div>` : ''}${res != null ? fold(asText(res)) : s.error ? '' : '<div class="mute">결과 기록 없음</div>'}`);
+    }
+    if (s.name.startsWith('subagent')) return `<div class="cvsub"><div class="cvsh">서브 에이전트 <b>${esc(a['app.agent.name'] || s.name.replace(/^subagent\s*/, ''))}</b><span class="mute">${esc(fmtMs(s.duration_us / 1000))}</span></div>${inner || '<div class="mute">기록 없음</div>'}</div>`;
+    return inner;
+  }).join('');
+  const q = meta.query ?? (run && typeof run.io.input === 'string' ? run.io.input : null);
+  const ans = meta.answer ?? (run && typeof run.io.output === 'string' ? run.io.output : null);
+  const body = walk(roots);
+  const anyIo = spans.some(s => s.io);
+  return `<div class="cv">
+    ${!anyIo ? '<div class="note">입력·출력 기록이 꺼져 있습니다(개발 서버 설정). 질문과 답만 보인다.</div>' : ''}
+    ${q != null ? cvItem('user', '질문', '', fold(q)) : ''}
+    ${body}
+    ${ans != null ? cvItem('answer', '답', '', fold(ans)) : ''}
+    ${q == null && ans == null && !body ? '<div class="note">보여 줄 입력·출력이 없습니다.</div>' : ''}</div>`;
+}
+
 function qaHtml(m, live) {
   const row = (label, v, key) => {
     const i = COPY.push(v) - 1;
@@ -1109,7 +1394,7 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-copy]');
   if (c) { e.stopPropagation(); copyText(COPY[+c.dataset.copy] ?? '', c); return; }
   const u = e.target.closest('[data-act=unfold]');
-  if (u) { const box = u.closest('.iotext'); const open = box.classList.toggle('clip'); u.textContent = open ? `전체 보기 (${fmtInt(+u.dataset.len)}자)` : '접기'; return; }
+  if (u) { const box = u.closest('.iotext'); const open = box.classList.toggle('clip'); u.textContent = open ? `${u.dataset.more || '전체 보기'} (${fmtInt(+u.dataset.len)}자)` : '접기'; return; }
   const q = e.target.closest('[data-act=qa]');
   if (q) {
     const r = q.closest('.qar'); const on = r.classList.toggle('open');

@@ -1,0 +1,1223 @@
+{
+ "trace_id": "5a1e0c3b9d7f4e2a8b6c1d0e9f8a7b6c",
+ "spans": [
+  {
+   "span_id": "0001b1c2d3e4f5a6",
+   "parent_id": null,
+   "name": "POST /api/chat",
+   "service": "demo-spring",
+   "kind": "server",
+   "start_us": 1796180000000000,
+   "duration_us": 60000000,
+   "error": false,
+   "attrs": {},
+   "events": []
+  },
+  {
+   "span_id": "0002b1c2d3e4f5a6",
+   "parent_id": "0001b1c2d3e4f5a6",
+   "name": "SELECT users",
+   "service": "demo-spring",
+   "kind": "internal",
+   "start_us": 1796180000002000,
+   "duration_us": 3000,
+   "error": false,
+   "attrs": {
+    "db.system": "postgresql"
+   },
+   "events": []
+  },
+  {
+   "span_id": "0003b1c2d3e4f5a6",
+   "parent_id": "0001b1c2d3e4f5a6",
+   "name": "POST /api/chat/text-stream",
+   "service": "aichatter",
+   "kind": "server",
+   "start_us": 1796180000010000,
+   "duration_us": 59980000,
+   "error": false,
+   "attrs": {},
+   "events": []
+  },
+  {
+   "span_id": "0004b1c2d3e4f5a6",
+   "parent_id": "0003b1c2d3e4f5a6",
+   "name": "agent.prepare",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180000012000,
+   "duration_us": 180000,
+   "error": false,
+   "attrs": {},
+   "events": []
+  },
+  {
+   "span_id": "0005b1c2d3e4f5a6",
+   "parent_id": "0003b1c2d3e4f5a6",
+   "name": "agent.run",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180000200000,
+   "duration_us": 59700000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "io": {
+    "input": "지난주 회의록과 분기 보고서를 찾아 <b>핵심 결정</b>만 요약해 주세요.",
+    "output": "핵심 결정은 세 가지입니다.\n\n1. 신규 고객사 계약 일정을 2주 앞당긴다.\n2. 문서함 검색 품질 점검을 매주 한다.\n3. 분기 보고서 초안은 금요일까지 공유한다.\n\n<script>alert(1)</script> 같은 글자는 그대로 보인다."
+   }
+  },
+  {
+   "span_id": "0006b1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180000300000,
+   "duration_us": 1400000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 4200,
+    "gen_ai.usage.output_tokens": 40,
+    "app.llm.ttft_ms": 900
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. "
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "지난주 회의록과 분기 보고서를 찾아 <b>핵심 결정</b>만 요약해 주세요."
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "tool_call",
+        "id": "c0",
+        "name": "docsbot_retrieve",
+        "arguments": {
+         "query": "지난주 회의록 핵심 결정"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "0007b1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "execute_tool docsbot_retrieve",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180001710000,
+   "duration_us": 6200000,
+   "error": false,
+   "attrs": {
+    "gen_ai.tool.name": "docsbot_retrieve"
+   },
+   "events": [],
+   "io": {
+    "input": {
+     "query": "지난주 회의록 핵심 결정"
+    },
+    "output": "회의록 3건, 분기 보고서 2건을 찾았습니다.\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n- 결정 사항 발췌 …\n"
+   }
+  },
+  {
+   "span_id": "0008b1c2d3e4f5a6",
+   "parent_id": "0007b1c2d3e4f5a6",
+   "name": "es.search",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180001720000,
+   "duration_us": 2100000,
+   "error": false,
+   "attrs": {
+    "app.es.target": "child_chunk",
+    "app.es.mode": "hybrid",
+    "app.es.top_k": 15,
+    "app.es.results": 4,
+    "app.retrieval.documents": "[{\"title\": null, \"score\": 12.84321, \"id\": \"a9f3c2e1-77aa-4b1e-9c11-000000000001\", \"preview\": \"11\\uc6d4 24\\uc77c \\uc8fc\\uac04 \\ud68c\\uc758: \\uc2e0\\uaddc \\uace0\\uac1d\\uc0ac \\uacc4\\uc57d \\uc77c\\uc815\\uc744 2\\uc8fc \\uc55e\\ub2f9\\uae30\\uae30\\ub85c \\uacb0\\uc815 <b>\\ud655\\uc815</b>\"}, {\"title\": null, \"score\": 11.2, \"id\": \"b0c4d2f9-88bb-4c2f-8d22-000000000002\", \"preview\": null}, {\"title\": null, \"score\": null, \"id\": \"c1d5e3a0-99cc-4d3a-9e33-000000000003\"}, {\"title\": null, \"score\": \"9.0004\", \"id\": \"d2e6f4b1-aadd-4e4b-af44-000000000004\"}]"
+   },
+   "events": []
+  },
+  {
+   "span_id": "0009b1c2d3e4f5a6",
+   "parent_id": "0007b1c2d3e4f5a6",
+   "name": "es.search",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180003830000,
+   "duration_us": 600000,
+   "error": false,
+   "attrs": {
+    "app.es.target": "title",
+    "app.es.mode": "match",
+    "app.es.top_k": 5,
+    "app.es.results": 2,
+    "app.retrieval.documents": "[{\"title\": \"2026 3\\ubd84\\uae30 \\ubcf4\\uace0\\uc11c <\\ucd08\\uc548>\", \"score\": 3.5, \"id\": \"rpt-q3\", \"preview\": \"3\\ubd84\\uae30 \\ub9e4\\ucd9c\\uc740 \\uc804 \\ubd84\\uae30\\ubcf4\\ub2e4 12% \\ub298\\uc5c8\\ub2e4\"}, {\"title\": \"11\\uc6d4 \\ub137\\uc9f8 \\uc8fc \\ud68c\\uc758\\ub85d\", \"score\": null, \"id\": \"mtg-1124\"}]"
+   },
+   "events": []
+  },
+  {
+   "span_id": "000ab1c2d3e4f5a6",
+   "parent_id": "0007b1c2d3e4f5a6",
+   "name": "rerank",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180004440000,
+   "duration_us": 3400000,
+   "error": false,
+   "attrs": {
+    "app.rerank.candidates": 30,
+    "app.rerank.results": 3,
+    "app.retrieval.documents": "[{\"title\": null, \"score\": 0.98765, \"id\": \"a9f3c2e1-77aa-4b1e-9c11-000000000001\"}, {\"title\": null, \"score\": 0.5, \"id\": \"d2e6f4b1-aadd-4e4b-af44-000000000004\"}, {\"title\": null, \"score\": null, \"id\": \"e3f7a5c2-bbee-4f5c-b055-000000000005\"}]"
+   },
+   "events": []
+  },
+  {
+   "span_id": "000bb1c2d3e4f5a6",
+   "parent_id": "0007b1c2d3e4f5a6",
+   "name": "es.search",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180004442000,
+   "duration_us": 30000,
+   "error": false,
+   "attrs": {
+    "app.es.target": "docsbot_title",
+    "app.es.mode": "title",
+    "app.es.results": 0,
+    "app.retrieval.documents": "[]"
+   },
+   "events": []
+  },
+  {
+   "span_id": "000cb1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180007950000,
+   "duration_us": 1600000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 6100,
+    "gen_ai.usage.output_tokens": 55
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. "
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "지난주 회의록과 분기 보고서를 찾아 <b>핵심 결정</b>만 요약해 주세요."
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "parts": [
+       {
+        "type": "text",
+        "content": "회의록 3건, 분기 보고서 2건을 찾았습니다."
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "text",
+        "content": "보고서 원문을 읽어 확인하겠습니다."
+       },
+       {
+        "type": "tool_call",
+        "id": "c0",
+        "name": "task",
+        "arguments": {
+         "description": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "000db1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "execute_tool task",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180009600000,
+   "duration_us": 26000000,
+   "error": false,
+   "attrs": {
+    "gen_ai.tool.name": "task"
+   },
+   "events": [],
+   "io": {
+    "input": {
+     "description": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
+    },
+    "output": "결정 사항 3개를 정리했습니다."
+   }
+  },
+  {
+   "span_id": "000eb1c2d3e4f5a6",
+   "parent_id": "000db1c2d3e4f5a6",
+   "name": "subagent docsbot-agent",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180009610000,
+   "duration_us": 25980000,
+   "error": false,
+   "attrs": {
+    "app.agent.name": "docsbot-agent"
+   },
+   "events": []
+  },
+  {
+   "span_id": "000fb1c2d3e4f5a6",
+   "parent_id": "000eb1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180009700000,
+   "duration_us": 2100000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "in_tool",
+    "gen_ai.usage.input_tokens": 2100,
+    "gen_ai.usage.output_tokens": 30
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "보고서를 읽는 하위 에이전트다."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "tool_call",
+        "id": "c0",
+        "name": "load_file_content",
+        "arguments": {
+         "file_id": "f1"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "0010b1c2d3e4f5a6",
+   "parent_id": "000eb1c2d3e4f5a6",
+   "name": "execute_tool load_file_content",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180011850000,
+   "duration_us": 1300000,
+   "error": false,
+   "attrs": {
+    "gen_ai.tool.name": "load_file_content"
+   },
+   "events": [],
+   "io": {
+    "input": {
+     "file_id": "f1"
+    },
+    "output": "3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …3분기 보고서 본문 …"
+   }
+  },
+  {
+   "span_id": "0011b1c2d3e4f5a6",
+   "parent_id": "0010b1c2d3e4f5a6",
+   "name": "file.fetch_text",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180011860000,
+   "duration_us": 700000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "GET",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0012b1c2d3e4f5a6",
+   "parent_id": "0010b1c2d3e4f5a6",
+   "name": "parse docx",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180012570000,
+   "duration_us": 560000,
+   "error": false,
+   "attrs": {
+    "app.file.ext": "docx",
+    "app.file.bytes": 482133,
+    "app.file.chars": 11194
+   },
+   "events": []
+  },
+  {
+   "span_id": "0013b1c2d3e4f5a6",
+   "parent_id": "000eb1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180013200000,
+   "duration_us": 18000000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "in_tool",
+    "gen_ai.usage.input_tokens": 14000,
+    "gen_ai.usage.output_tokens": 900,
+    "app.llm.tokens_per_sec": 50
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "보고서를 읽는 하위 에이전트다."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "parts": [
+       {
+        "type": "text",
+        "content": "3분기 보고서 본문 …"
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "text",
+        "content": "결정 사항 3개를 정리했습니다."
+       },
+       {
+        "type": "tool_call",
+        "id": "c0",
+        "name": "report_artifact",
+        "arguments": {
+         "name": "결정사항.md"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "0014b1c2d3e4f5a6",
+   "parent_id": "000eb1c2d3e4f5a6",
+   "name": "file.upload",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180031300000,
+   "duration_us": 40000,
+   "error": true,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 404
+   },
+   "events": [],
+   "error_message": "HTTP 404 Not Found"
+  },
+  {
+   "span_id": "0015b1c2d3e4f5a6",
+   "parent_id": "000eb1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180031400000,
+   "duration_us": 4000000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "in_tool",
+    "gen_ai.usage.input_tokens": 15000,
+    "gen_ai.usage.output_tokens": 120
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "보고서를 읽는 하위 에이전트다."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "분기 보고서 docx 를 읽고 결정 사항을 뽑는다"
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "text",
+        "content": "결정 사항 3개를 정리했습니다."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "0016b1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "memory.sync",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180035700000,
+   "duration_us": 9000000,
+   "error": false,
+   "attrs": {},
+   "events": []
+  },
+  {
+   "span_id": "0017b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180035710000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0018b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180036200000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0019b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180036690000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001ab1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180037180000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001bb1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180037670000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001cb1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180038160000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001db1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180038650000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001eb1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180039140000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "001fb1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180039630000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0020b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180040120000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0021b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180040610000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0022b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180041100000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0023b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180041590000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0024b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180042080000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0025b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180042570000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0026b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180043060000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0027b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180043550000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0028b1c2d3e4f5a6",
+   "parent_id": "0016b1c2d3e4f5a6",
+   "name": "POST",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180044040000,
+   "duration_us": 450000,
+   "error": false,
+   "attrs": {
+    "http.request.method": "POST",
+    "http.response.status_code": 200
+   },
+   "events": []
+  },
+  {
+   "span_id": "0029b1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "image.batch",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180044800000,
+   "duration_us": 6000000,
+   "error": false,
+   "attrs": {},
+   "events": []
+  },
+  {
+   "span_id": "002ab1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180044810000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "002bb1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180045180000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "002cb1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180045550000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "002db1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180045920000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "002eb1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180046290000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "002fb1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180046660000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0030b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180047030000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0031b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180047400000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0032b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180047770000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0033b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180048140000,
+   "duration_us": 340000,
+   "error": true,
+   "attrs": {},
+   "events": [],
+   "error_message": "이미지 설명 실패: timeout"
+  },
+  {
+   "span_id": "0034b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180048510000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0035b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180048880000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0036b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180049250000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0037b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180049620000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0038b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180049990000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "0039b1c2d3e4f5a6",
+   "parent_id": "0029b1c2d3e4f5a6",
+   "name": "image.describe",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180050360000,
+   "duration_us": 340000,
+   "error": false,
+   "attrs": {},
+   "events": [],
+   "error_message": null
+  },
+  {
+   "span_id": "003ab1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "chat vllm-qwen",
+   "service": "aichatter",
+   "kind": "internal",
+   "start_us": 1796180050900000,
+   "duration_us": 8200000,
+   "error": false,
+   "attrs": {
+    "app.agent.layer": "main",
+    "gen_ai.usage.input_tokens": 9000,
+    "gen_ai.usage.output_tokens": 410,
+    "app.llm.tokens_per_sec": 52
+   },
+   "events": [],
+   "io": {
+    "input": [
+     {
+      "role": "system",
+      "parts": [
+       {
+        "type": "text",
+        "content": "당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. 당신은 사내 문서를 찾아 답하는 비서다. "
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "parts": [
+       {
+        "type": "text",
+        "content": "지난주 회의록과 분기 보고서를 찾아 <b>핵심 결정</b>만 요약해 주세요."
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "parts": [
+       {
+        "type": "text",
+        "content": "결정 사항 3개를 정리했습니다."
+       }
+      ]
+     }
+    ],
+    "output": [
+     {
+      "role": "assistant",
+      "parts": [
+       {
+        "type": "text",
+        "content": "핵심 결정은 세 가지입니다.\n\n1. 신규 고객사 계약 일정을 2주 앞당긴다.\n2. 문서함 검색 품질 점검을 매주 한다.\n3. 분기 보고서 초안은 금요일까지 공유한다.\n\n<script>alert(1)</script> 같은 글자는 그대로 보인다."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "span_id": "003bb1c2d3e4f5a6",
+   "parent_id": "0005b1c2d3e4f5a6",
+   "name": "es.write",
+   "service": "aichatter",
+   "kind": "client",
+   "start_us": 1796180059150000,
+   "duration_us": 60000,
+   "error": false,
+   "attrs": {
+    "app.es.target": "usage",
+    "app.es.docs": 6
+   },
+   "events": []
+  }
+ ],
+ "causes": [
+  {
+   "span_id": "0003b1c2d3e4f5a6",
+   "rule_id": "C3",
+   "severity": "low",
+   "message": "평소보다 느림: POST /api/chat/text-stream 1분 (평소 20.1초의 3.0배)",
+   "evidence": {
+    "ms": 59980,
+    "times": 3.0
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "0005b1c2d3e4f5a6",
+   "rule_id": "C3",
+   "severity": "low",
+   "message": "평소보다 느림: agent.run 59.7초 (평소 15.2초의 3.9배)",
+   "evidence": {
+    "ms": 59700,
+    "times": 3.9
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "0008b1c2d3e4f5a6",
+   "rule_id": "C3",
+   "severity": "low",
+   "message": "평소보다 느림: es.search 2.1초 (평소 0.4초의 5.2배)",
+   "evidence": {
+    "ms": 2100,
+    "times": 5.2
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "000ab1c2d3e4f5a6",
+   "rule_id": "C3",
+   "severity": "low",
+   "message": "평소보다 느림: rerank 3.4초 (평소 0.9초의 3.8배)",
+   "evidence": {
+    "ms": 3400,
+    "times": 3.8
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "000db1c2d3e4f5a6",
+   "rule_id": "R11",
+   "severity": "high",
+   "message": "도구가 실패를 숨김: task 안의 파일 업로드 실패(HTTP 404) 뒤 정상 결과로 답함",
+   "evidence": {
+    "tool": "task",
+    "status_code": 404
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "0011b1c2d3e4f5a6",
+   "rule_id": "C2",
+   "severity": "low",
+   "message": "외부 호출 대기 700ms (부모 구간의 54%, file.fetch_text)",
+   "evidence": {
+    "ms": 700,
+    "ratio": 0.54
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "0013b1c2d3e4f5a6",
+   "rule_id": "R1",
+   "severity": "high",
+   "message": "LLM 생성 속도 50 tok/s (평소 94의 53%)",
+   "evidence": {
+    "tokens_per_sec": 50
+   },
+   "provisional": false
+  },
+  {
+   "span_id": "003ab1c2d3e4f5a6",
+   "rule_id": "R1",
+   "severity": "high",
+   "message": "LLM 생성 속도 52 tok/s (평소 94의 55%)",
+   "evidence": {
+    "tokens_per_sec": 52
+   },
+   "provisional": false
+  }
+ ],
+ "metrics": [],
+ "prechecks": [],
+ "skills_used": [],
+ "baseline": null,
+ "usual_total_ms": 20100,
+ "query": "지난주 회의록과 분기 보고서를 찾아 <b>핵심 결정</b>만 요약해 주세요.",
+ "answer": "핵심 결정은 세 가지입니다.\n\n1. 신규 고객사 계약 일정을 2주 앞당긴다.\n2. 문서함 검색 품질 점검을 매주 한다.\n3. 분기 보고서 초안은 금요일까지 공유한다.\n\n<script>alert(1)</script> 같은 글자는 그대로 보인다.",
+ "chatroom_id": null,
+ "tokens": null
+}
