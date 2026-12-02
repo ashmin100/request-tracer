@@ -1,8 +1,0 @@
-# 토큰 단가 예시(형식만). 실제 단가는 tracer/pricing.yaml 로 복사해 채운다(그 파일은 저장소에 올리지 않는다).
-# 파일이 없거나 비어 있으면, 또는 모델의 단가가 없으면 비용은 null 로 나온다.
-#
-# currency: USD            # KRW 또는 USD
-# models:
-#   <모델 이름>:            # gen_ai.request.model 값과 같아야 한다
-#     input_per_mtok: <입력 100만 토큰당 단가>
-#     output_per_mtok: <출력 100만 토큰당 단가>

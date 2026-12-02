@@ -24,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from tracer import logs
 from tracer.errors import ErrorGroup, group_errors
 from tracer.logs import LogSources, TraceLogs
-from tracer.tokens import TokenReport, load_pricing, subtree_tokens, token_report
+from tracer.tokens import TraceTokens, UsualFirstCall, subtree_tokens, trace_tokens
 from tracer.precheck import Precheck, PrecheckSummary, is_precheck, prechecks
 from tracer.precheck import summarize as summarize_prechecks
 from tracer.inflight import materialize
@@ -142,6 +142,7 @@ class TraceDetail(BaseModel):
     incomplete: bool
     prechecks: list[Precheck]
     skills_used: list[str]  # agent.run 의 app.skills.used, 없으면 구간들의 app.skill.name
+    tokens: TraceTokens
     baseline: BaselineInfo
     spans: list[SpanView]
     causes: list[Cause]
@@ -328,6 +329,11 @@ class Analyzer:
         return out
 
 
+def tokens_with_usual(t: Trace, b: Baseline) -> TraceTokens:
+    med, low, n = b.first_call_input()
+    return trace_tokens(t).model_copy(update={"usual_first_call_input": UsualFirstCall(median=med, min=low, samples=n)})
+
+
 def skills_used(t: Trace) -> list[str]:
     for run in t.by_name("agent.run"):
         used = run.attrs.get("app.skills.used")
@@ -453,6 +459,7 @@ def build_router() -> APIRouter:
             response.headers["Cache-Control"] = "no-store"
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
                            in_progress=t.in_progress, incomplete=t.incomplete, skills_used=skills_used(t),
+                           tokens=tokens_with_usual(t, b),
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
                            baseline=baseline_info(b))
@@ -510,17 +517,6 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=1000)
         response.headers["X-Jaeger-Status"] = a.jaeger
         return summarize_prechecks(traces)
-
-    @r.get("/api/tokens", response_model=TokenReport)
-    async def tokens(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
-                     service: str | None = None, model: str | None = None) -> TokenReport:
-        a = an(request)
-        start, end = window(from_, to, 24 * HOUR_US)
-        cur = [t for t in await a.search(service=service, start_us=start, end_us=end, limit=1000) if not t.in_progress]
-        response.headers["X-Jaeger-Status"] = a.jaeger
-        prev = [t for t in await a.search(service=service, start_us=start - (end - start), end_us=start, limit=1000)
-                if not t.in_progress]
-        return token_report(cur, prev, start, end, a.internal, load_pricing(), model)
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,

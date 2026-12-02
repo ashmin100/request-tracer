@@ -17,6 +17,7 @@ from typing import Any, Iterable, Literal
 import yaml
 
 from tracer.model import Span, Trace
+from tracer.tokens import first_call_input
 from tracer.spans import (duration_key, gen_tps, http_failed, is_llm, is_parse, median, model_of, num, route_of,
                           text, ttft_ms)
 
@@ -27,6 +28,7 @@ Source = Literal["data", "default", "none"]
 GROUPS = ("route", "model", "file_ext")  # 표본 수가 같을 때 푸는 순서는 이 반대(file_ext 먼저)
 WINDOWS = (1, 3, 6, 12, 24, 168, 720)
 DEFAULT_WINDOW_HOURS = 168
+FIRST_CALL_KEY = "first_call_input"
 
 Attrs = dict[str, str | None]
 
@@ -113,6 +115,11 @@ class Baseline:
             return Lookup(float(default), "default", found)
         return Lookup(None, "none", found)
 
+    def first_call_input(self) -> tuple[float | None, int | None, int]:
+        """평소 기준 요청들의 첫 메인 LLM 호출 입력: (중앙값, 최솟값, 표본 수)."""
+        xs = [v for _, v in self.records.get(FIRST_CALL_KEY, [])]
+        return (median(xs), int(min(xs)), len(xs)) if xs else (None, None, 0)
+
     def value(self, key: str, default_key: str | None = None, target: Attrs | None = None) -> tuple[float | None, Source]:
         lk = self.lookup(key, default_key, target)
         return lk.value, lk.source
@@ -143,6 +150,9 @@ class Baseline:
         traces = list(traces)
         for t in traces:
             route = route_of(t)
+            fci = first_call_input(t)  # 요청의 첫 메인 LLM 호출 입력(질문과 무관하게 깔리는 입력 짐작용)
+            if fci is not None:
+                records[FIRST_CALL_KEY].append(({"route": route}, fci))
             for s in t.spans:
                 if http_failed(s) or s.in_progress or s.incomplete:  # 실패·미완료 구간은 "평소"가 아니다
                     continue
