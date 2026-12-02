@@ -37,6 +37,7 @@ from tracer.spans import duration_key, gen_tps, is_asgi_internal, is_cancelled, 
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
+SORT_SCAN_LIMIT = 1000  # sort=tokens 일 때 기간 안에서 읽는 요청 수
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
 BASELINE_TTL_S = 60
 
@@ -373,12 +374,17 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end,
                                       min_duration_us=int(min_ms * 1000) if min_ms else None,
-                                      error_only=error, limit=limit)
+                                      error_only=error,
+                                      # 토큰 순은 기간 안 전체에서 골라야 하므로 넉넉히 읽고 정렬 뒤 자른다
+                                      limit=SORT_SCAN_LIMIT if sort == "tokens" else limit)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         if q:
             ids = ("app.chatroom.id", "app.request.id")
             traces = [t for t in traces if t.trace_id.startswith(q)
                       or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)]
+        if sort == "tokens":  # 원인 계산 전에 잘라 둔다
+            used = lambda t: _tokens(t, "gen_ai.usage.input_tokens") + _tokens(t, "gen_ai.usage.output_tokens")  # noqa: E731
+            traces = sorted(traces, key=lambda t: -used(t))[:limit]
         causes = await a.causes_for(traces, bp)
         response.headers["X-Jaeger-Status"] = status
         if any(t.in_progress for t in traces):
@@ -398,8 +404,6 @@ def build_router() -> APIRouter:
                 causes=list(dict.fromkeys(c.rule_id for c in causes[t.trace_id])),
                 model=model_of(main_llm) if main_llm else None, services=_services(t), span_count=len(t.spans),
             ))
-        if sort == "tokens":
-            rows.sort(key=lambda r: -(r.tokens_in + r.tokens_out))
         return rows
 
     async def _get(a: Analyzer, trace_id: str) -> Trace:

@@ -125,3 +125,10 @@ def test_api_tokens_detail_totals_and_sort():
         ids = [r["trace_id"] for r in c.get("/api/traces", params={"sort": "tokens"}).json()]
         assert ids == [A, B, C]
         assert c.get("/api/traces", params={"sort": "cost"}).status_code == 422
+
+
+def test_sort_tokens_picks_largest_in_window_not_latest():
+    # 가장 최근 요청(no_llm)이 아니라 기간 안에서 토큰이 가장 큰 요청을 limit 만큼
+    with TestClient(create_app(store=FakeStore([trace_b(), trace_a(), no_llm()]), web_dir=None)) as c:
+        ids = [r["trace_id"] for r in c.get("/api/traces", params={"sort": "tokens", "limit": 1}).json()]
+        assert ids == [A]
