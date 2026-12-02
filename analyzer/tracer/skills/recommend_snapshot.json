@@ -1,0 +1,1452 @@
+{
+  "collected_at": "2026-12-02",
+  "sources": [
+    {
+      "name": "skills.sh 리더보드 (Vercel Labs)",
+      "url": "https://skills.sh",
+      "what": "설치 수",
+      "note": "All Time 탭 상위 600개의 정확한 설치 수가 페이지 데이터에 들어 있다. 화면에는 1.2M 처럼 줄여 표시된다. 설치 수는 skills CLI 가 집계한 값으로 Claude Code 만이 아니라 Cursor·Codex 등 여러 에이전트 합계"
+    },
+    {
+      "name": "skills.sh 스킬 상세 페이지",
+      "url": "https://skills.sh/<owner>/<repo>/<skill>",
+      "what": "설치 수|설명|보안 감사",
+      "note": "각 항목의 installs 는 상세 페이지 구조화 데이터(InstallAction 횟수) 값. Gen Agent Trust Hub·Socket·Snyk 감사 결과와 첫 등록일도 같은 페이지에서 읽었다. 리더보드 값과 수백 건 차이가 날 수 있다(캐시 시점 차이)"
+    },
+    {
+      "name": "skills.sh 검색 API",
+      "url": "https://skills.sh/api/search?q=<검색어>",
+      "what": "설치 수",
+      "note": "상위 600위 밖 후보(데이터 분석·보안·협업)를 찾는 데만 썼다. 최종 수치는 상세 페이지 값"
+    },
+    {
+      "name": "mcp.so 스킬 순위",
+      "url": "https://mcp.so/rankings/skills",
+      "what": "설치 수(skills.sh 인용)",
+      "note": "skills.sh 설치 수를 옮긴 순위인데 값이 skills.sh 현재 값보다 작다(find-skills 2.4M vs 4.6M). 갱신이 늦은 사본으로 보고 교차 확인용으로만 썼다"
+    },
+    {
+      "name": "mcp.so Top 100 MCP Servers",
+      "url": "https://mcp.so/rankings/servers",
+      "what": "순위|월 검색 수|별 수",
+      "note": "검색 수요 50%·GitHub 별 35%·mcp.so 품질 점검 15% 가중 순위, 페이지 표기 '2026-12-02 기준'. 설치 수는 없음. 게임·3D 도구(Blender·Unity·Godot 등)는 업무 범위 밖이라 제외"
+    },
+    {
+      "name": "anthropics/skills (GitHub)",
+      "url": "https://github.com/anthropics/skills",
+      "what": "공식 목록",
+      "note": "README 와 skills/ 폴더 목록(19개). Claude Code 플러그인 설치 방법(document-skills, example-skills) 확인"
+    },
+    {
+      "name": "skills.sh anthropics 페이지",
+      "url": "https://skills.sh/anthropics",
+      "what": "공식 목록|설치 수",
+      "note": "Anthropic 계정의 다른 저장소(knowledge-work-plugins, claude-plugins-official 등)와 스킬별 설치 수 확인"
+    },
+    {
+      "name": "travisvn/awesome-claude-skills",
+      "url": "https://github.com/travisvn/awesome-claude-skills",
+      "what": "분류 참고",
+      "note": "공식 스킬 분류(문서·디자인·개발·커뮤니케이션)와 커뮤니티 추천(superpowers, Trail of Bits 보안 스킬 등) 참고"
+    },
+    {
+      "name": "GitHub REST API",
+      "url": "https://api.github.com/repos/<owner>/<repo>",
+      "what": "별 수",
+      "note": "items 의 stars 는 2026-12-02 에 조회한 stargazers_count. 스킬은 개별 스킬이 아니라 저장소 전체 별 수"
+    },
+    {
+      "name": "SkillsMP",
+      "url": "https://www.skillsmp.com",
+      "what": "수집 실패",
+      "note": "HTTP 403(Cloudflare 봇 확인 페이지)으로 자동 접근이 막혀 읽지 못했다. 이 파일에 SkillsMP 수치는 없다"
+    }
+  ],
+  "categories": [
+    {
+      "id": "docs",
+      "name_ko": "문서 작성·편집",
+      "description_ko": "pptx·docx·xlsx·pdf 등 사무 문서를 만들고 읽고 고치는 스킬"
+    },
+    {
+      "id": "code-quality",
+      "name_ko": "코드 리뷰·품질",
+      "description_ko": "코드 리뷰, 디버깅, 구조 개선, 코딩 지침 준수"
+    },
+    {
+      "id": "testing",
+      "name_ko": "테스트",
+      "description_ko": "TDD, 브라우저·E2E 테스트, 속성 기반 테스트"
+    },
+    {
+      "id": "frontend-design",
+      "name_ko": "프론트엔드·디자인",
+      "description_ko": "UI 디자인 방향, 컴포넌트, 접근성·UX 검토"
+    },
+    {
+      "id": "data",
+      "name_ko": "데이터 분석",
+      "description_ko": "탐색적 분석, SQL, 통계, 시각화, 데이터베이스"
+    },
+    {
+      "id": "security",
+      "name_ko": "보안",
+      "description_ko": "보안 리뷰·스캔, 의존성 공급망 점검, 위험 명령 차단"
+    },
+    {
+      "id": "planning-writing",
+      "name_ko": "기획·리서치·글쓰기",
+      "description_ko": "요구사항 정리, 계획 수립, 조사, 기술·업무 문서와 카피 작성"
+    },
+    {
+      "id": "devops",
+      "name_ko": "DevOps·배포",
+      "description_ko": "배포, CI/CD, 커밋 전 검사, 클라우드·모니터링"
+    },
+    {
+      "id": "collaboration",
+      "name_ko": "협업·업무 도구",
+      "description_ko": "Slack·Jira·Notion·Google Workspace 등 업무 도구 연동"
+    },
+    {
+      "id": "etc",
+      "name_ko": "기타",
+      "description_ko": "스킬 찾기·만들기, MCP 서버 제작, 에이전트 설정, 미디어 제작 등"
+    }
+  ],
+  "items": [
+    {
+      "name": "pptx",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/pptx",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 268859,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "docs"
+      ],
+      "summary_ko": "파워포인트(.pptx) 발표 자료를 만들고 읽고 고친다. Claude 앱의 파일 생성 기능에 쓰이는 공식 스킬",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 실패 / skills.sh 첫 등록 Jan 20, 2026"
+    },
+    {
+      "name": "docx",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/docx",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 230445,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "docs"
+      ],
+      "summary_ko": "워드(.docx) 문서를 만들고 편집한다. 변경 추적·목차·머리말 같은 서식까지 다룬다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 실패 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "xlsx",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/xlsx",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 210311,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "docs",
+        "data"
+      ],
+      "summary_ko": "엑셀·CSV 파일을 열어 수식·서식·차트를 넣고 지저분한 데이터를 정리한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "pdf",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/pdf",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 242304,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "docs"
+      ],
+      "summary_ko": "PDF 글·표 추출, 합치기·나누기, 양식 채우기, 스캔본 OCR 등 PDF 작업 전반",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 20, 2026"
+    },
+    {
+      "name": "doc-coauthoring",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/doc-coauthoring",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 108808,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "docs",
+        "planning-writing"
+      ],
+      "summary_ko": "제안서·기술 명세·결정 문서를 사용자와 단계별로 함께 써 나가는 작업 흐름",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 20, 2026"
+    },
+    {
+      "name": "internal-comms",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/internal-comms",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 91744,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "planning-writing",
+        "collaboration"
+      ],
+      "summary_ko": "주간 보고·사내 공지·장애 보고 같은 사내 커뮤니케이션 글을 정해진 형식으로 쓴다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "frontend-design",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/frontend-design",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 1196627,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "틀에 박힌 'AI 같은' 화면을 피하고 의도가 분명한 UI 디자인을 하도록 이끈다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "web-artifacts-builder",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/web-artifacts-builder",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 126587,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "React·Tailwind·shadcn/ui 로 여러 컴포넌트가 들어간 HTML 아티팩트를 만든다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "webapp-testing",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/webapp-testing",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 220070,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "Playwright 로 로컬 웹앱을 띄워 기능 확인, 스크린샷, 브라우저 로그 확인을 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 경고 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "skill-creator",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/skill-creator",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 448362,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "etc"
+      ],
+      "summary_ko": "새 스킬을 만들고 고치며, 평가(eval)로 스킬 성능과 호출 정확도를 잰다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "mcp-builder",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/skills/mcp-builder",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 151131,
+      "installs_source": "skills.sh",
+      "stars": 203325,
+      "categories": [
+        "etc"
+      ],
+      "summary_ko": "외부 API 를 연결하는 MCP 서버를 Python(FastMCP)·TypeScript 로 만드는 안내",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "data-visualization",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/knowledge-work-plugins/data-visualization",
+      "repo_url": "https://github.com/anthropics/knowledge-work-plugins",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 15910,
+      "installs_source": "skills.sh",
+      "stars": 37499,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "matplotlib·seaborn·plotly 로 데이터에 맞는 차트를 고르고 그린다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 31, 2026 / Anthropic 지식 업무용 플러그인 저장소의 스킬"
+    },
+    {
+      "name": "explore-data",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/knowledge-work-plugins/explore-data",
+      "repo_url": "https://github.com/anthropics/knowledge-work-plugins",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 6276,
+      "installs_source": "skills.sh",
+      "stars": 37499,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "처음 보는 표·파일의 결측률·분포·중복 같은 품질 문제를 훑어 분석 방향을 잡는다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Mar 13, 2026 / Anthropic 지식 업무용 플러그인 저장소의 스킬"
+    },
+    {
+      "name": "sql-queries",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/knowledge-work-plugins/sql-queries",
+      "repo_url": "https://github.com/anthropics/knowledge-work-plugins",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 4876,
+      "installs_source": "skills.sh",
+      "stars": 37499,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "Snowflake·BigQuery·PostgreSQL 등 방언별로 정확하고 빠른 분석용 SQL 을 쓴다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 31, 2026 / Anthropic 지식 업무용 플러그인 저장소의 스킬"
+    },
+    {
+      "name": "statistical-analysis",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/knowledge-work-plugins/statistical-analysis",
+      "repo_url": "https://github.com/anthropics/knowledge-work-plugins",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 5120,
+      "installs_source": "skills.sh",
+      "stars": 37499,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "기술 통계·추세·이상치·가설 검정 같은 통계 분석을 적용하고 해석한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 31, 2026 / Anthropic 지식 업무용 플러그인 저장소의 스킬"
+    },
+    {
+      "name": "claude-md-improver",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/claude-plugins-official/claude-md-improver",
+      "repo_url": "https://github.com/anthropics/claude-plugins-official",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 16377,
+      "installs_source": "skills.sh",
+      "stars": 48927,
+      "categories": [
+        "etc",
+        "code-quality"
+      ],
+      "summary_ko": "저장소의 CLAUDE.md 를 점검해 품질 보고를 내고 필요한 부분만 고친다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 21, 2026 / Claude Code 공식 플러그인 마켓플레이스 저장소의 스킬"
+    },
+    {
+      "name": "claude-security",
+      "kind": "skill",
+      "source_url": "https://skills.sh/anthropics/claude-plugins-official/claude-security",
+      "repo_url": "https://github.com/anthropics/claude-plugins-official",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": 3889,
+      "installs_source": "skills.sh",
+      "stars": 48927,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "저장소 전체나 변경분(diff)을 보안 관점으로 스캔하고, 기존 SARIF 결과 선별·패치 제안까지 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 실패 / skills.sh 첫 등록 Jul 22, 2026 / Claude Code 공식 플러그인 마켓플레이스 저장소의 스킬"
+    },
+    {
+      "name": "find-skills",
+      "kind": "skill",
+      "source_url": "https://skills.sh/vercel-labs/skills/find-skills",
+      "repo_url": "https://github.com/vercel-labs/skills",
+      "publisher": "Vercel",
+      "official": false,
+      "installs": 4632183,
+      "installs_source": "skills.sh",
+      "stars": 41708,
+      "categories": [
+        "etc"
+      ],
+      "summary_ko": "'X 하는 스킬 있어?' 같은 질문에 맞는 스킬을 찾아 설치까지 돕는다. skills.sh 전체 1위",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 26, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "agent-browser",
+      "kind": "skill",
+      "source_url": "https://skills.sh/vercel-labs/agent-browser/agent-browser",
+      "repo_url": "https://github.com/vercel-labs/agent-browser",
+      "publisher": "Vercel",
+      "official": false,
+      "installs": 1810841,
+      "installs_source": "skills.sh",
+      "stars": 55009,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "에이전트용 브라우저 자동화 CLI. 페이지 이동·폼 입력·스크린샷·탐색형 QA 에 쓴다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 19, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "vercel-react-best-practices",
+      "kind": "skill",
+      "source_url": "https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices",
+      "repo_url": "https://github.com/vercel-labs/agent-skills",
+      "publisher": "Vercel",
+      "official": false,
+      "installs": 951793,
+      "installs_source": "skills.sh",
+      "stars": 35322,
+      "categories": [
+        "frontend-design",
+        "code-quality"
+      ],
+      "summary_ko": "Vercel 엔지니어링의 React·Next.js 성능 최적화 지침으로 코드를 쓰고 검토한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "web-design-guidelines",
+      "kind": "skill",
+      "source_url": "https://skills.sh/vercel-labs/agent-skills/web-design-guidelines",
+      "repo_url": "https://github.com/vercel-labs/agent-skills",
+      "publisher": "Vercel",
+      "official": false,
+      "installs": 931776,
+      "installs_source": "skills.sh",
+      "stars": 35322,
+      "categories": [
+        "frontend-design",
+        "code-quality"
+      ],
+      "summary_ko": "UI 코드를 웹 인터페이스 지침(접근성·UX)에 맞는지 검토한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "deploy-to-vercel",
+      "kind": "skill",
+      "source_url": "https://skills.sh/vercel-labs/agent-skills/deploy-to-vercel",
+      "repo_url": "https://github.com/vercel-labs/agent-skills",
+      "publisher": "Vercel",
+      "official": false,
+      "installs": 212347,
+      "installs_source": "skills.sh",
+      "stars": 35322,
+      "categories": [
+        "devops"
+      ],
+      "summary_ko": "앱·사이트를 Vercel 에 배포하고 미리보기 링크를 만든다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Mar 6, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "grill-me",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/grill-me",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 1646662,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "계획·설계의 빈틈을 끈질기게 캐묻는 인터뷰로 생각을 다듬는다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Mar 13, 2026"
+    },
+    {
+      "name": "tdd",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/tdd",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 1308747,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "실패하는 테스트부터 쓰는 테스트 주도 개발(red-green-refactor)로 기능·버그를 처리한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Feb 10, 2026"
+    },
+    {
+      "name": "improve-codebase-architecture",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/improve-codebase-architecture",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 1333913,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "코드베이스에서 구조를 개선할 지점을 찾아 HTML 보고서로 보여 주고 하나씩 따져 본다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Mar 13, 2026"
+    },
+    {
+      "name": "code-review",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/code-review",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 961848,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "특정 시점 이후 변경을 '저장소 코딩 기준'과 '이슈·명세 일치' 두 축으로 병렬 리뷰한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jul 1, 2026"
+    },
+    {
+      "name": "diagnosing-bugs",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/diagnosing-bugs",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 998007,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "어려운 버그·성능 저하를 진단 루프로 원인까지 좁혀 간다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jun 4, 2026"
+    },
+    {
+      "name": "to-prd",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/to-prd",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 351600,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "planning-writing",
+        "collaboration"
+      ],
+      "summary_ko": "지금까지 대화를 제품 요구사항 문서(PRD)로 정리해 이슈 트래커에 올린다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Apr 17, 2026"
+    },
+    {
+      "name": "research",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/research",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 867942,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "신뢰도 높은 1차 출처로 질문을 조사해 결과를 저장소의 Markdown 파일로 남긴다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jul 2, 2026"
+    },
+    {
+      "name": "git-guardrails-claude-code",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/git-guardrails-claude-code",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 600380,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "security",
+        "devops"
+      ],
+      "summary_ko": "Claude Code 훅으로 push·reset --hard·branch -D 같은 위험한 git 명령을 실행 전에 막는다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Feb 10, 2026 / Claude Code 전용(훅 설정)"
+    },
+    {
+      "name": "setup-pre-commit",
+      "kind": "skill",
+      "source_url": "https://skills.sh/mattpocock/skills/setup-pre-commit",
+      "repo_url": "https://github.com/mattpocock/skills",
+      "publisher": "Matt Pocock",
+      "official": false,
+      "installs": 589498,
+      "installs_source": "skills.sh",
+      "stars": 337290,
+      "categories": [
+        "devops",
+        "code-quality"
+      ],
+      "summary_ko": "Husky·lint-staged 로 커밋 전 포맷·타입 검사·테스트를 거는 설정을 만든다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Feb 13, 2026"
+    },
+    {
+      "name": "brainstorming",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obra/superpowers/brainstorming",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": 450797,
+      "installs_source": "skills.sh",
+      "stars": 330721,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "기능 만들기 등 새 작업 전에 요구와 설계를 질문으로 먼저 정리한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / superpowers 플러그인에 묶여 배포되는 스킬"
+    },
+    {
+      "name": "writing-plans",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obra/superpowers/writing-plans",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": 323246,
+      "installs_source": "skills.sh",
+      "stars": 330721,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "여러 단계 작업을 코드 손대기 전에 실행 계획으로 쪼개 쓴다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / superpowers 플러그인에 묶여 배포되는 스킬"
+    },
+    {
+      "name": "systematic-debugging",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obra/superpowers/systematic-debugging",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": 357064,
+      "installs_source": "skills.sh",
+      "stars": 330721,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "버그·테스트 실패를 보면 고치기 전에 원인을 체계적으로 찾게 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 경고, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / superpowers 플러그인에 묶여 배포되는 스킬"
+    },
+    {
+      "name": "test-driven-development",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obra/superpowers/test-driven-development",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": 299515,
+      "installs_source": "skills.sh",
+      "stars": 330721,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "구현 코드보다 테스트를 먼저 쓰게 하는 TDD 규율",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / superpowers 플러그인에 묶여 배포되는 스킬"
+    },
+    {
+      "name": "requesting-code-review",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obra/superpowers/requesting-code-review",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": 299414,
+      "installs_source": "skills.sh",
+      "stars": 330721,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "큰 작업을 마쳤거나 머지 전에 요구사항 충족 여부를 리뷰 받도록 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026 / superpowers 플러그인에 묶여 배포되는 스킬"
+    },
+    {
+      "name": "design-taste-frontend",
+      "kind": "skill",
+      "source_url": "https://skills.sh/leonxlnx/taste-skill/design-taste-frontend",
+      "repo_url": "https://github.com/Leonxlnx/taste-skill",
+      "publisher": "Leonxlnx",
+      "official": false,
+      "installs": 852871,
+      "installs_source": "skills.sh",
+      "stars": 124241,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "엄선한 갤러리 사이트 247곳을 바탕으로 웹사이트 아트 디렉션을 잡는 'anti-slop' 프론트엔드 스킬",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 실패, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Feb 21, 2026"
+    },
+    {
+      "name": "ui-ux-pro-max",
+      "kind": "skill",
+      "source_url": "https://skills.sh/nextlevelbuilder/ui-ux-pro-max-skill/ui-ux-pro-max",
+      "repo_url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "publisher": "nextlevelbuilder",
+      "official": false,
+      "installs": 484918,
+      "installs_source": "skills.sh",
+      "stars": 157065,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "웹·모바일·데스크톱 UI/UX 설계·검토용 지식 모음(디자인 시스템·접근성·타이포·색)",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "shadcn",
+      "kind": "skill",
+      "source_url": "https://skills.sh/shadcn/ui/shadcn",
+      "repo_url": "https://github.com/shadcn-ui/ui",
+      "publisher": "shadcn",
+      "official": false,
+      "installs": 167595,
+      "installs_source": "skills.sh",
+      "stars": 129703,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "shadcn/ui 컴포넌트를 추가·검색·수정·조합하고 문서와 사용 예를 제공한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 통과 / skills.sh 첫 등록 Mar 6, 2026 / skills.sh 리더보드에 출처 'shadcn/ui'(271,099)와 'shadcn-ui/ui'(167,595)가 따로 잡힌다. 상세 페이지(/shadcn/ui/shadcn)는 shadcn-ui/ui 값 167,595 를 보여 주며 그 값을 썼다"
+    },
+    {
+      "name": "impeccable",
+      "kind": "skill",
+      "source_url": "https://skills.sh/pbakaus/impeccable/impeccable",
+      "repo_url": "https://github.com/pbakaus/impeccable",
+      "publisher": "Paul Bakaus",
+      "official": false,
+      "installs": 451761,
+      "installs_source": "skills.sh",
+      "stars": 120428,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "웹·앱 화면을 설계·비평·다듬기까지 하는 프론트엔드 품질 개선 스킬",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 경고 / skills.sh 첫 등록 Apr 8, 2026"
+    },
+    {
+      "name": "playwright-cli",
+      "kind": "skill",
+      "source_url": "https://skills.sh/microsoft/playwright-cli/playwright-cli",
+      "repo_url": "https://github.com/microsoft/playwright-cli",
+      "publisher": "Microsoft",
+      "official": false,
+      "installs": 234405,
+      "installs_source": "skills.sh",
+      "stars": 15603,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "Playwright CLI 로 브라우저 조작을 자동화하고 웹 페이지를 테스트한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 23, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "playwright-best-practices",
+      "kind": "skill",
+      "source_url": "https://skills.sh/currents-dev/playwright-best-practices-skill/playwright-best-practices",
+      "repo_url": "https://github.com/currents-dev/playwright-best-practices-skill",
+      "publisher": "Currents",
+      "official": false,
+      "installs": 114547,
+      "installs_source": "skills.sh",
+      "stars": 447,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "Playwright 테스트 작성·불안정 테스트 수정·CI 설정·API 모킹 등 모범 사례",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 29, 2026"
+    },
+    {
+      "name": "property-based-testing",
+      "kind": "skill",
+      "source_url": "https://skills.sh/trailofbits/skills/property-based-testing",
+      "repo_url": "https://github.com/trailofbits/skills",
+      "publisher": "Trail of Bits",
+      "official": false,
+      "installs": 9032,
+      "installs_source": "skills.sh",
+      "stars": 8589,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "Hypothesis·fast-check 등으로 입력 전체 범위를 검사하는 속성 기반 테스트를 쓰고 검토한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "differential-review",
+      "kind": "skill",
+      "source_url": "https://skills.sh/trailofbits/skills/differential-review",
+      "repo_url": "https://github.com/trailofbits/skills",
+      "publisher": "Trail of Bits",
+      "official": false,
+      "installs": 12190,
+      "installs_source": "skills.sh",
+      "stars": 8589,
+      "categories": [
+        "security",
+        "code-quality"
+      ],
+      "summary_ko": "PR·커밋 변경분을 보안 관점으로 리뷰해 영향 범위·테스트 공백을 보고서로 낸다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "semgrep",
+      "kind": "skill",
+      "source_url": "https://skills.sh/trailofbits/skills/semgrep",
+      "repo_url": "https://github.com/trailofbits/skills",
+      "publisher": "Trail of Bits",
+      "official": false,
+      "installs": 11692,
+      "installs_source": "skills.sh",
+      "stars": 8589,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "언어를 감지해 Semgrep 규칙을 고르고, 승인 뒤 보안 스캔을 돌려 SARIF 로 모은다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "supply-chain-risk-auditor",
+      "kind": "skill",
+      "source_url": "https://skills.sh/trailofbits/skills/supply-chain-risk-auditor",
+      "repo_url": "https://github.com/trailofbits/skills",
+      "publisher": "Trail of Bits",
+      "official": false,
+      "installs": 10575,
+      "installs_source": "skills.sh",
+      "stars": 8589,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "의존성의 알려진 취약점·방치된 패키지·설치 스크립트 등 공급망 위험을 점검한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Feb 26, 2026"
+    },
+    {
+      "name": "security-and-hardening",
+      "kind": "skill",
+      "source_url": "https://skills.sh/addyosmani/agent-skills/security-and-hardening",
+      "repo_url": "https://github.com/addyosmani/agent-skills",
+      "publisher": "Addy Osmani",
+      "official": false,
+      "installs": 96767,
+      "installs_source": "skills.sh",
+      "stars": 121900,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "입력 처리·인증·세션 코드를 OWASP Top 10 기준으로 점검하고 보강한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Feb 16, 2026"
+    },
+    {
+      "name": "spec-driven-development",
+      "kind": "skill",
+      "source_url": "https://skills.sh/addyosmani/agent-skills/spec-driven-development",
+      "repo_url": "https://github.com/addyosmani/agent-skills",
+      "publisher": "Addy Osmani",
+      "official": false,
+      "installs": 88245,
+      "installs_source": "skills.sh",
+      "stars": 121900,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "코딩 전에 목표·범위가 담긴 명세(PRD)를 먼저 쓰게 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Feb 16, 2026"
+    },
+    {
+      "name": "ci-cd-and-automation",
+      "kind": "skill",
+      "source_url": "https://skills.sh/addyosmani/agent-skills/ci-cd-and-automation",
+      "repo_url": "https://github.com/addyosmani/agent-skills",
+      "publisher": "Addy Osmani",
+      "official": false,
+      "installs": 80051,
+      "installs_source": "skills.sh",
+      "stars": 121900,
+      "categories": [
+        "devops"
+      ],
+      "summary_ko": "빌드·배포 파이프라인과 CI 품질 관문(테스트 실행 등)을 설정한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Feb 16, 2026"
+    },
+    {
+      "name": "security-audit",
+      "kind": "skill",
+      "source_url": "https://skills.sh/cloudflare/security-audit-skill/security-audit",
+      "repo_url": "https://github.com/cloudflare/security-audit-skill",
+      "publisher": "Cloudflare",
+      "official": false,
+      "installs": 137318,
+      "installs_source": "skills.sh",
+      "stars": 81286,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "코드베이스·API·서비스의 보안 질문 답변, 집중 리뷰, 전체 보안 감사 흐름을 제공한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jun 18, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "firebase-security-rules-auditor",
+      "kind": "skill",
+      "source_url": "https://skills.sh/firebase/agent-skills/firebase-security-rules-auditor",
+      "repo_url": "https://github.com/firebase/agent-skills",
+      "publisher": "Firebase (Google)",
+      "official": false,
+      "installs": 156872,
+      "installs_source": "skills.sh",
+      "stars": 533,
+      "categories": [
+        "security"
+      ],
+      "summary_ko": "Firestore·Cloud Storage 보안 규칙의 권한 상승·우회 취약점을 감사한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Apr 27, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "supabase-postgres-best-practices",
+      "kind": "skill",
+      "source_url": "https://skills.sh/supabase/agent-skills/supabase-postgres-best-practices",
+      "repo_url": "https://github.com/supabase/agent-skills",
+      "publisher": "Supabase",
+      "official": false,
+      "installs": 505277,
+      "installs_source": "skills.sh",
+      "stars": 3177,
+      "categories": [
+        "data",
+        "devops"
+      ],
+      "summary_ko": "Postgres 스키마 설계·마이그레이션·RLS 정책 등 Supabase 가 관리하는 모범 사례",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 21, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "exploratory-data-analysis",
+      "kind": "skill",
+      "source_url": "https://skills.sh/k-dense-ai/scientific-agent-skills/exploratory-data-analysis",
+      "repo_url": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "publisher": "K-Dense AI",
+      "official": false,
+      "installs": 2538,
+      "installs_source": "skills.sh",
+      "stars": 59211,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "CSV·JSON 등 지원 형식 파일의 탐색적 데이터 분석(결측·이상치·누수 점검)과 보고서 틀",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 20, 2026"
+    },
+    {
+      "name": "query",
+      "kind": "skill",
+      "source_url": "https://skills.sh/duckdb/duckdb-skills/query",
+      "repo_url": "https://github.com/duckdb/duckdb-skills",
+      "publisher": "DuckDB",
+      "official": false,
+      "installs": 1754,
+      "installs_source": "skills.sh",
+      "stars": 624,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "DuckDB 로 DB 나 파일에 SQL(또는 자연어 질문)을 바로 실행한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Mar 20, 2026"
+    },
+    {
+      "name": "azure-deploy",
+      "kind": "skill",
+      "source_url": "https://skills.sh/microsoft/azure-skills/azure-deploy",
+      "repo_url": "https://github.com/microsoft/azure-skills",
+      "publisher": "Microsoft",
+      "official": false,
+      "installs": 794471,
+      "installs_source": "skills.sh",
+      "stars": 1687,
+      "categories": [
+        "devops"
+      ],
+      "summary_ko": "배포 준비가 끝난 앱을 azd·terraform 등으로 Azure 에 배포하고 오류를 복구한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 경고, Snyk 통과 / skills.sh 첫 등록 Feb 4, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "cloudflare",
+      "kind": "skill",
+      "source_url": "https://skills.sh/cloudflare/skills/cloudflare",
+      "repo_url": "https://github.com/cloudflare/skills",
+      "publisher": "Cloudflare",
+      "official": false,
+      "installs": 174618,
+      "installs_source": "skills.sh",
+      "stars": 3571,
+      "categories": [
+        "devops"
+      ],
+      "summary_ko": "요구에 맞는 Cloudflare 제품을 고르고 관련 스킬·문서로 안내한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Jan 28, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "copywriting",
+      "kind": "skill",
+      "source_url": "https://skills.sh/coreyhaines31/marketingskills/copywriting",
+      "repo_url": "https://github.com/coreyhaines31/marketingskills",
+      "publisher": "Corey Haines",
+      "official": false,
+      "installs": 274798,
+      "installs_source": "skills.sh",
+      "stars": 63845,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "홈페이지·랜딩·가격 페이지 문구를 쓰거나 고친다. 근거 없는 주장은 넣지 않는다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 19, 2026"
+    },
+    {
+      "name": "technical-writing",
+      "kind": "skill",
+      "source_url": "https://skills.sh/riekelt/technical-writer/technical-writing",
+      "repo_url": "https://github.com/riekelt/technical-writer",
+      "publisher": "riekelt",
+      "official": false,
+      "installs": 31964,
+      "installs_source": "skills.sh",
+      "stars": 43,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "README·가이드·설계 문서·런북·장애 회고 등 기술 문서 작성·검토 규칙",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Aug 19, 2026"
+    },
+    {
+      "name": "gws-gmail",
+      "kind": "skill",
+      "source_url": "https://skills.sh/googleworkspace/cli/gws-gmail",
+      "repo_url": "https://github.com/googleworkspace/cli",
+      "publisher": "Google Workspace",
+      "official": false,
+      "installs": 88023,
+      "installs_source": "skills.sh",
+      "stars": 32599,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Gmail 메일을 보내고 읽고 관리한다(Google Workspace CLI 기반)",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Mar 4, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "gws-drive",
+      "kind": "skill",
+      "source_url": "https://skills.sh/googleworkspace/cli/gws-drive",
+      "repo_url": "https://github.com/googleworkspace/cli",
+      "publisher": "Google Workspace",
+      "official": false,
+      "installs": 79835,
+      "installs_source": "skills.sh",
+      "stars": 32599,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Google Drive 파일·폴더·공유 드라이브를 관리한다(Google Workspace CLI 기반)",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Mar 4, 2026 / skills.sh 에서 제작사 공식(Official) 표시"
+    },
+    {
+      "name": "notion-cli",
+      "kind": "skill",
+      "source_url": "https://skills.sh/makenotion/skills/notion-cli",
+      "repo_url": "https://github.com/makenotion/skills",
+      "publisher": "Notion",
+      "official": false,
+      "installs": 9644,
+      "installs_source": "skills.sh",
+      "stars": 188,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Notion CLI(ntn)로 Notion API 호출, 페이지 생성, DB 조회, 파일 업로드를 한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 실패, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Mar 17, 2026"
+    },
+    {
+      "name": "lark-doc",
+      "kind": "skill",
+      "source_url": "https://skills.sh/site/open.feishu.cn/lark-doc",
+      "repo_url": null,
+      "publisher": "Lark/Feishu (ByteDance)",
+      "official": false,
+      "installs": 959567,
+      "installs_source": "skills.sh",
+      "stars": null,
+      "categories": [
+        "collaboration",
+        "docs"
+      ],
+      "summary_ko": "Lark(飞书) 클라우드 문서를 읽고 만들고 편집한다",
+      "notes": "설치 수는 skills.sh 리더보드 페이지에 들어 있는 값(상세 페이지에 숫자 데이터 없음) / skills.sh 첫 등록 Apr 14, 2026 / open.feishu.cn 도메인에서 배포되는 스킬. 같은 스킬 묶음이 GitHub larksuite/cli 로도 배포된다(lark-doc 509,229). 한국 사내 환경에서는 쓰임이 적을 수 있다"
+    },
+    {
+      "name": "obsidian-markdown",
+      "kind": "skill",
+      "source_url": "https://skills.sh/obsidianmd/obsidian-skills/obsidian-markdown",
+      "repo_url": "https://github.com/obsidianmd/obsidian-skills",
+      "publisher": "Obsidian",
+      "official": false,
+      "installs": 101439,
+      "installs_source": "skills.sh",
+      "stars": 55659,
+      "categories": [
+        "collaboration",
+        "docs"
+      ],
+      "summary_ko": "Obsidian 형식 Markdown(위키링크·임베드·콜아웃·속성)으로 노트를 쓰고 고친다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 통과 / skills.sh 첫 등록 Jan 20, 2026"
+    },
+    {
+      "name": "jira-integration",
+      "kind": "skill",
+      "source_url": "https://skills.sh/affaan-m/ecc/jira-integration",
+      "repo_url": "https://github.com/affaan-m/ECC",
+      "publisher": "affaan-m",
+      "official": false,
+      "installs": 7374,
+      "installs_source": "skills.sh",
+      "stars": 314671,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Jira 티켓 조회·요구사항 분석·상태 변경·댓글을 MCP 나 REST API 로 처리한다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 May 19, 2026 / Jira 전용 스킬 중 설치 수가 가장 많은 편이지만 절대 수는 작다. Jira 는 MCP(Atlassian) 쪽이 더 널리 쓰인다"
+    },
+    {
+      "name": "hyperframes",
+      "kind": "skill",
+      "source_url": "https://skills.sh/heygen-com/hyperframes/hyperframes",
+      "repo_url": "https://github.com/heygen-com/hyperframes",
+      "publisher": "HeyGen",
+      "official": false,
+      "installs": 1761218,
+      "installs_source": "skills.sh",
+      "stars": 94240,
+      "categories": [
+        "etc"
+      ],
+      "summary_ko": "HTML 을 영상으로 렌더링하는 HyperFrames 로 소개 영상·설명 영상·자막을 만든다",
+      "notes": "skills.sh 보안 감사: Gen Agent Trust Hub 통과, Socket 통과, Snyk 경고 / skills.sh 첫 등록 Apr 6, 2026 / 업무 분야와 거리가 있으나 skills.sh 전체 상위권이라 참고용으로 넣음"
+    },
+    {
+      "name": "document-skills",
+      "kind": "plugin",
+      "source_url": "https://github.com/anthropics/skills",
+      "repo_url": "https://github.com/anthropics/skills",
+      "publisher": "Anthropic",
+      "official": true,
+      "installs": null,
+      "installs_source": null,
+      "stars": 203325,
+      "categories": [
+        "docs"
+      ],
+      "summary_ko": "docx·pdf·pptx·xlsx 공식 문서 스킬을 한 번에 설치하는 Claude Code 플러그인",
+      "notes": "설치: /plugin marketplace add anthropics/skills 뒤 /plugin install document-skills@anthropic-agent-skills (README 기준). 플러그인 단위 설치 수는 공개 출처 없음. 별 수는 anthropics/skills 저장소 값"
+    },
+    {
+      "name": "superpowers",
+      "kind": "plugin",
+      "source_url": "https://github.com/obra/superpowers",
+      "repo_url": "https://github.com/obra/superpowers",
+      "publisher": "Jesse Vincent (obra)",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 330721,
+      "categories": [
+        "planning-writing",
+        "code-quality",
+        "testing"
+      ],
+      "summary_ko": "브레인스토밍·계획·TDD·디버깅·코드 리뷰 스킬을 묶은 Claude Code 플러그인",
+      "notes": "awesome-claude-skills(travisvn) 안내: /plugin marketplace add obra/superpowers-marketplace. 플러그인 단위 설치 수는 공개 출처 없음(개별 스킬 설치 수는 위 obra/superpowers 항목 참고). skills.sh 에 '<다른 계정>/superpowers' 이름의 저장소가 여럿 있으나 obra 원본과 무관해 제외"
+    },
+    {
+      "name": "Playwright MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/playwright-mcp",
+      "repo_url": "https://github.com/microsoft/playwright-mcp",
+      "publisher": "Microsoft",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 40401,
+      "categories": [
+        "testing"
+      ],
+      "summary_ko": "Playwright 로 브라우저를 조작해 페이지 탐색·입력·스크린샷을 하는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 1위(2026-12-02), 월 검색 12.1K, mcp.so 표시 별 34.8K"
+    },
+    {
+      "name": "GitHub MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/github-mcp-server",
+      "repo_url": "https://github.com/github/github-mcp-server",
+      "publisher": "GitHub",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 34907,
+      "categories": [
+        "collaboration",
+        "devops"
+      ],
+      "summary_ko": "GitHub 이슈·PR·저장소·Actions 를 다루는 GitHub 공식 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 2위(2026-12-02), 월 검색 6.6K, mcp.so 표시 별 31.3K / mcp.so 에서 Official 표시"
+    },
+    {
+      "name": "Figma MCP Server (Framelink)",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/figma-context-mcp",
+      "repo_url": "https://github.com/GLips/Figma-Context-MCP",
+      "publisher": "GLips (Framelink)",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 16358,
+      "categories": [
+        "frontend-design"
+      ],
+      "summary_ko": "Figma 레이아웃 정보를 코딩 에이전트에 넘겨 디자인을 코드로 옮기게 한다",
+      "notes": "mcp.so Top 100 MCP Servers 3위(2026-12-02), 월 검색 9.9K, mcp.so 표시 별 15.3K / Figma 회사의 공식 서버가 아닌 커뮤니티(Framelink) 구현"
+    },
+    {
+      "name": "Chrome DevTools MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/chrome-devtools-mcp",
+      "repo_url": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "publisher": "Google (Chrome DevTools)",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 60119,
+      "categories": [
+        "testing",
+        "frontend-design"
+      ],
+      "summary_ko": "실행 중인 Chrome 을 에이전트가 조작·디버깅·성능 측정하게 하는 공식 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 4위(2026-12-02), 월 검색 3.6K, mcp.so 표시 별 53.6K / mcp.so 에서 Official 표시"
+    },
+    {
+      "name": "Context7 MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/context7-mcp",
+      "repo_url": "https://github.com/upstash/context7",
+      "publisher": "Upstash",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 65764,
+      "categories": [
+        "code-quality",
+        "etc"
+      ],
+      "summary_ko": "라이브러리의 최신 문서·코드 예제를 에이전트에 넣어 오래된 API 사용을 줄인다",
+      "notes": "mcp.so Top 100 MCP Servers 5위(2026-12-02), 월 검색 3.6K, mcp.so 표시 별 58.7K / mcp.so 상세 페이지 링크는 upstash/context7-mcp, 현재 저장소는 upstash/context7"
+    },
+    {
+      "name": "Serena MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/serena",
+      "repo_url": "https://github.com/oraios/serena",
+      "publisher": "Oraios AI",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 31881,
+      "categories": [
+        "code-quality"
+      ],
+      "summary_ko": "심볼 단위 의미 검색·편집 도구를 제공하는 코딩용 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 6위(2026-12-02), 월 검색 2.4K, mcp.so 표시 별 26.2K"
+    },
+    {
+      "name": "Notion MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/notion-mcp-server",
+      "repo_url": "https://github.com/makenotion/notion-mcp-server",
+      "publisher": "Notion",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 4738,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Notion 페이지·DB 를 읽고 쓰는 Notion 공식 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 9위(2026-12-02), 월 검색 3.6K, mcp.so 표시 별 4.5K / mcp.so 에서 Official 표시"
+    },
+    {
+      "name": "Atlassian MCP Server (Jira & Confluence)",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/mcp-atlassian",
+      "repo_url": "https://github.com/sooperset/mcp-atlassian",
+      "publisher": "sooperset",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 6181,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Jira 이슈와 Confluence 문서를 조회·작성하는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 11위(2026-12-02), 월 검색 2.4K, mcp.so 표시 별 5.5K / 커뮤니티 구현. mcp.so 상세 페이지에 Atlassian 공식 저장소(atlassian/atlassian-mcp-server) 링크도 함께 있다"
+    },
+    {
+      "name": "Firecrawl MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/firecrawl-mcp-server",
+      "repo_url": "https://github.com/firecrawl/firecrawl-mcp-server",
+      "publisher": "Firecrawl",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 7972,
+      "categories": [
+        "planning-writing",
+        "data"
+      ],
+      "summary_ko": "웹 페이지 수집(스크래핑)·검색을 에이전트에 붙이는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 17위(2026-12-02), 월 검색 1.3K, mcp.so 표시 별 6.9K / mcp.so 표기 저장소 mendableai/firecrawl-mcp-server 는 firecrawl/firecrawl-mcp-server 로 이동됨"
+    },
+    {
+      "name": "Slack MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/slack-mcp-server",
+      "repo_url": "https://github.com/korotovsky/slack-mcp-server",
+      "publisher": "korotovsky",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 1909,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Slack 채널·DM 메시지 조회와 검색을 하는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 18위(2026-12-02), 월 검색 2.9K, mcp.so 표시 별 1.7K / 커뮤니티 구현. 예전 공식 참조 구현은 modelcontextprotocol/servers-archived 로 보관됨"
+    },
+    {
+      "name": "Grafana MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/mcp-grafana",
+      "repo_url": "https://github.com/grafana/mcp-grafana",
+      "publisher": "Grafana Labs",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 3718,
+      "categories": [
+        "devops",
+        "data"
+      ],
+      "summary_ko": "Grafana 대시보드·데이터소스·알림을 조회하는 Grafana 공식 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 23위(2026-12-02), 월 검색 1.0K, mcp.so 표시 별 3.2K / mcp.so 에서 Official 표시"
+    },
+    {
+      "name": "Postgres MCP Pro",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/postgres-mcp",
+      "repo_url": "https://github.com/crystaldba/postgres-mcp",
+      "publisher": "Crystal DBA",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 3514,
+      "categories": [
+        "data"
+      ],
+      "summary_ko": "PostgreSQL 읽기·쓰기 접근과 쿼리 성능 분석을 설정 가능하게 제공한다",
+      "notes": "mcp.so Top 100 MCP Servers 25위(2026-12-02), 월 검색 880, mcp.so 표시 별 3.0K"
+    },
+    {
+      "name": "Sentry MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/sentry-mcp",
+      "repo_url": "https://github.com/getsentry/sentry-mcp",
+      "publisher": "Sentry",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 983,
+      "categories": [
+        "devops",
+        "code-quality"
+      ],
+      "summary_ko": "Sentry 의 오류·이슈를 에이전트가 조회해 디버깅에 쓰는 공식 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 33위(2026-12-02), 월 검색 1.3K, mcp.so 표시 별 754 / mcp.so 에서 Official 표시. GitHub API 조회 시 getsentry/sentry-mcp 가 getsentry/toolkit 으로 이동돼 있어 별 수는 이동된 저장소 값"
+    },
+    {
+      "name": "Tavily MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/tavily-mcp",
+      "repo_url": "https://github.com/tavily-ai/tavily-mcp",
+      "publisher": "Tavily",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 2510,
+      "categories": [
+        "planning-writing"
+      ],
+      "summary_ko": "실시간 웹 검색·본문 추출·크롤링을 제공하는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 34위(2026-12-02), 월 검색 480, mcp.so 표시 별 2.2K / 유료 API 크레딧 사용"
+    },
+    {
+      "name": "Google Workspace MCP Server",
+      "kind": "mcp",
+      "source_url": "https://mcp.so/servers/google_workspace_mcp",
+      "repo_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
+      "publisher": "taylorwilsdon",
+      "official": false,
+      "installs": null,
+      "installs_source": null,
+      "stars": 3612,
+      "categories": [
+        "collaboration"
+      ],
+      "summary_ko": "Gmail·캘린더·문서·시트·드라이브 등 Google Workspace 를 다루는 MCP 서버",
+      "notes": "mcp.so Top 100 MCP Servers 35위(2026-12-02), 월 검색 390, mcp.so 표시 별 2.8K / 커뮤니티 구현"
+    }
+  ]
+}
