@@ -7,6 +7,7 @@ Jaeger 상태는 응답 헤더 X-Jaeger-Status(ok|down)와 /healthz 로 알린�
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections import Counter, defaultdict
 from typing import Annotated, Any
@@ -28,6 +29,7 @@ from tracer.spans import duration_key, gen_tps, is_asgi_internal, route_of, is_e
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
+TRACE_ID = re.compile(r"[0-9a-f]{32}")
 BASELINE_TTL_S = 60
 
 
@@ -328,6 +330,8 @@ def build_router() -> APIRouter:
         return rows
 
     async def _get(a: Analyzer, trace_id: str) -> Trace:
+        if not TRACE_ID.fullmatch(trace_id):  # 저장소 경로에 그대로 넣지 않는다
+            raise HTTPException(404, {"status": "not_found", "message": "trace id 형식이 아니다(32자리 16진수)"})
         t = await a.store.get(trace_id)
         if t is None:
             status = "jaeger_down" if a.jaeger == "down" else "not_found"
@@ -404,7 +408,8 @@ def build_router() -> APIRouter:
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
         a = an(request)
-        traces = [t for tid in dict.fromkeys(body.trace_ids[:50]) if (t := await a.store.get(tid)) is not None]
+        ids = [tid for tid in dict.fromkeys(body.trace_ids[:50]) if TRACE_ID.fullmatch(tid)]
+        traces = [t for tid in ids if (t := await a.store.get(tid)) is not None]
         return compare(traces)
 
     @r.get("/api/stats/spans", response_model=list[SpanStat])

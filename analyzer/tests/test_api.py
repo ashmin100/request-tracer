@@ -14,8 +14,10 @@ class FakeStore:
         self.up = up
         self.last_ok = up
         self.calls: list[dict] = []
+        self.get_calls: list[str] = []
 
     async def get(self, trace_id):
+        self.get_calls.append(trace_id)
         return self.traces.get(trace_id) if self.up else None
 
     async def search(self, service=None, start_us=None, end_us=None, min_duration_us=None, error_only=False, limit=100):
@@ -33,28 +35,32 @@ class FakeStore:
         return sorted({s.service for t in self.traces.values() for s in t.spans}) if self.up else []
 
 
-def slow_trace(tid="slow", t0=0.0):
+SLOW = "5106" + "0" * 28
+ERR = "e" * 32
+
+
+def slow_trace(tid=SLOW, t0=0.0, p="slow"):
     return tr(
-        sp("POST /api/chat", t0, t0 + 64, id=f"{tid}-w", service="demo-spring", kind="server"),
-        sp("POST", t0 + 0.1, t0 + 63.9, id=f"{tid}-wc", parent=f"{tid}-w", service="demo-spring", kind="client",
+        sp("POST /api/chat", t0, t0 + 64, id=f"{p}-w", service="demo-spring", kind="server"),
+        sp("POST", t0 + 0.1, t0 + 63.9, id=f"{p}-wc", parent=f"{p}-w", service="demo-spring", kind="client",
            attrs={"http.request.method": "POST"}),
-        sp("POST /chat", t0 + 0.2, t0 + 63.8, id=f"{tid}-r", parent=f"{tid}-wc", kind="server",
+        sp("POST /chat", t0 + 0.2, t0 + 63.8, id=f"{p}-r", parent=f"{p}-wc", kind="server",
            attrs={"app.chatroom.id": "room-7"}),
-        sp("agent.run", t0 + 0.3, t0 + 63.7, id=f"{tid}-run", parent=f"{tid}-r"),
-        llm(t0 + 1, t0 + 6, parent=f"{tid}-run", inp=8104, out=96, ft=t0 + 1.3,
-            attrs={"gen_ai.provider.name": "vllm", "app.request.chars": 900}, id=f"{tid}-l1"),
-        llm(t0 + 42, t0 + 61.2, parent=f"{tid}-run", inp=3520, out=1412, ft=t0 + 43.1,
-            attrs={"gen_ai.provider.name": "vllm"}, id=f"{tid}-l2"),
-        sp("stream.hold", t0 + 61.2, t0 + 63.5, id=f"{tid}-hold", parent=f"{tid}-run"),
-        sp("stream.send", t0 + 63.5, t0 + 63.6, parent=f"{tid}-run", events=[ev("stream.first_chunk_to_user", t0 + 63.5)]),
+        sp("agent.run", t0 + 0.3, t0 + 63.7, id=f"{p}-run", parent=f"{p}-r"),
+        llm(t0 + 1, t0 + 6, parent=f"{p}-run", inp=8104, out=96, ft=t0 + 1.3,
+            attrs={"gen_ai.provider.name": "vllm", "app.request.chars": 900}, id=f"{p}-l1"),
+        llm(t0 + 42, t0 + 61.2, parent=f"{p}-run", inp=3520, out=1412, ft=t0 + 43.1,
+            attrs={"gen_ai.provider.name": "vllm"}, id=f"{p}-l2"),
+        sp("stream.hold", t0 + 61.2, t0 + 63.5, id=f"{p}-hold", parent=f"{p}-run"),
+        sp("stream.send", t0 + 63.5, t0 + 63.6, parent=f"{p}-run", events=[ev("stream.first_chunk_to_user", t0 + 63.5)]),
         trace_id=tid,
     )
 
 
-def error_trace(tid="err", t0=100.0):
+def error_trace(tid=ERR, t0=100.0, p="err"):
     return tr(
-        sp("POST /chat", t0, t0 + 3, id=f"{tid}-r", kind="server", error=True, msg="500"),
-        llm(t0 + 1, t0 + 2, parent=f"{tid}-r", out=None, id=f"{tid}-l", error=True,
+        sp("POST /chat", t0, t0 + 3, id=f"{p}-r", kind="server", error=True, msg="500"),
+        llm(t0 + 1, t0 + 2, parent=f"{p}-r", out=None, id=f"{p}-l", error=True,
             msg="context length 140213 > 131072", attrs={"gen_ai.provider.name": "openai", "app.request.chars": 5000}),
         trace_id=tid,
     )
@@ -86,24 +92,24 @@ def test_trace_list_rows(client, store):
     [call] = [c for c in store.calls if c["min_duration_us"]]
     assert call["start_us"] == 1 and call["end_us"] == 2 and call["min_duration_us"] == 1_000_000
     assert call["service"] == "ai-server" and call["limit"] == 10
-    row = rows["slow"]
+    row = rows[SLOW]
     assert row["root_name"] == "POST /api/chat" and row["service"] == "demo-spring"
     assert row["total_ms"] == 64000.0
     assert row["tokens_in"] == 8104 + 3520 and row["tokens_out"] == 96 + 1412
     assert row["error"] is False and "R5" in row["causes"]
     assert row["model"] == "qwen" and row["services"] == ["demo-spring", "ai-server"]
-    assert rows["err"]["error"] is True
+    assert rows[ERR]["error"] is True
 
 
 def test_trace_list_search_by_chatroom_or_trace_id(client):
-    assert [x["trace_id"] for x in client.get("/api/traces", params={"q": "room-7"}).json()] == ["slow"]
-    assert [x["trace_id"] for x in client.get("/api/traces", params={"q": "er"}).json()] == ["err"]
-    assert client.get("/api/traces", params={"error": True}).json()[0]["trace_id"] == "err"
+    assert [x["trace_id"] for x in client.get("/api/traces", params={"q": "room-7"}).json()] == [SLOW]
+    assert [x["trace_id"] for x in client.get("/api/traces", params={"q": ERR[:4]}).json()] == [ERR]
+    assert client.get("/api/traces", params={"error": True}).json()[0]["trace_id"] == ERR
 
 
 def test_trace_detail(client):
-    body = client.get("/api/traces/slow").json()
-    assert body["trace_id"] == "slow" and body["total_ms"] == 64000.0
+    body = client.get(f"/api/traces/{SLOW}").json()
+    assert body["trace_id"] == SLOW and body["total_ms"] == 64000.0
     spans = body["spans"]
     assert spans[0]["name"] == "POST /api/chat" and spans[0]["depth"] == 0
     l2 = next(s for s in spans if s["span_id"] == "slow-l2")
@@ -116,18 +122,27 @@ def test_trace_detail(client):
 
 
 def test_trace_detail_hides_asgi_internal_spans_unless_raw(store, client):
-    t = store.traces["slow"]
-    t.spans.append(sp("POST /chat http send", 63.5, 63.6, id="slow-asgi", parent="slow-r", trace_id="slow"))
-    names = [s["name"] for s in client.get("/api/traces/slow").json()["spans"]]
+    t = store.traces[SLOW]
+    t.spans.append(sp("POST /chat http send", 63.5, 63.6, id="slow-asgi", parent="slow-r", trace_id=SLOW))
+    names = [s["name"] for s in client.get(f"/api/traces/{SLOW}").json()["spans"]]
     assert "POST /chat http send" not in names
-    raw = [s["name"] for s in client.get("/api/traces/slow", params={"raw": 1}).json()["spans"]]
+    raw = [s["name"] for s in client.get(f"/api/traces/{SLOW}", params={"raw": 1}).json()["spans"]]
     assert "POST /chat http send" in raw
+
+
+def test_invalid_trace_id_is_404_without_store_call(store, client):
+    for bad in ["nope", ERR.upper(), SLOW + "0", "..%2F..%2Fapi%2Fservices"]:
+        r = client.get(f"/api/traces/{bad}")
+        assert r.status_code == 404, bad
+        assert client.get(f"/api/traces/{bad}/causes").status_code == 404
+    assert store.get_calls == []
+    assert client.get("/api/traces/nope").json()["detail"]["status"] == "not_found"
 
 
 def test_trace_detail_not_found_and_causes(client):
     r = client.get("/api/traces/nope")
     assert r.status_code == 404 and r.json()["detail"]["status"] == "not_found"
-    causes = client.get("/api/traces/slow/causes").json()
+    causes = client.get(f"/api/traces/{SLOW}/causes").json()
     assert {"span_id", "rule_id", "severity", "message", "evidence"} <= set(causes[0])
     assert client.get("/api/traces/nope/causes").status_code == 404
 
@@ -152,8 +167,8 @@ def test_service_map(client):
 
 
 def test_compare(client):
-    rows = client.post("/api/compare", json={"trace_ids": ["slow", "err", "missing"]}).json()
-    assert [r["trace_id"] for r in rows] == ["slow", "err"]
+    rows = client.post("/api/compare", json={"trace_ids": [SLOW, ERR, "0" * 32, "../x"]}).json()
+    assert [r["trace_id"] for r in rows] == [SLOW, ERR]
     assert rows[0]["segments"]["답 붙잡기"] == 2300.0
 
 
@@ -165,8 +180,8 @@ def test_stats_spans(client):
 
 
 def test_stats_spans_hide_asgi_internal_unless_raw(store, client):
-    store.traces["slow"].spans.append(sp("POST /chat http send", 63.5, 63.5, id="slow-asgi", parent="slow-r",
-                                         trace_id="slow"))
+    store.traces[SLOW].spans.append(sp("POST /chat http send", 63.5, 63.5, id="slow-asgi", parent="slow-r",
+                                         trace_id=SLOW))
     names = {x["name"] for x in client.get("/api/stats/spans").json()}
     assert "POST /chat http send" not in names and "chat qwen" in names
     raw = {x["name"] for x in client.get("/api/stats/spans", params={"raw": 1}).json()}
@@ -200,7 +215,7 @@ def test_jaeger_down_gives_empty_not_500(tmp_path):
     with TestClient(create_app(store=down, web_dir=tmp_path / "none")) as c:
         r = c.get("/api/traces")
         assert r.status_code == 200 and r.json() == [] and r.headers["x-jaeger-status"] == "down"
-        d = c.get("/api/traces/slow")
+        d = c.get(f"/api/traces/{SLOW}")
         assert d.status_code == 404 and d.json()["detail"]["status"] == "jaeger_down"
         for path in ["/api/errors", "/api/metrics/llm", "/api/stats/spans"]:
             assert c.get(path).json() == []
