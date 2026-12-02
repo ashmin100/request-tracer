@@ -447,7 +447,7 @@ async function renderList() {
     <div class="hist" id="hist">${hist}</div>
     <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
     <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
-    ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
       <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>

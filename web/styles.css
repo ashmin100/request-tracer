@@ -349,6 +349,8 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 th{font-size:12px;color:var(--mute);font-weight:600}
 .num{text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
 .scroll{overflow-x:auto}
+/* 요청 목록: 칸을 억지로 줄이지 않고, 화면보다 넓으면 좌우로 스크롤 */
+.lstwrap{scrollbar-gutter:stable}.lstwrap table{min-width:1180px}.lstwrap td,.lstwrap th{white-space:nowrap}.lstwrap .qp{max-width:520px;overflow:hidden;text-overflow:ellipsis}
 tr.row{cursor:pointer}
 tr.row:hover{background:var(--panel)}
 tr.row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
