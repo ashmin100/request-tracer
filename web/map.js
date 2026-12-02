@@ -130,8 +130,8 @@
       <span class="mp-hd">${icon(iconOf(n))}<span class="mp-nm"><b>${esc(nameOf(n))}</b>${raw ? `<small>${esc(raw)}</small>` : ''}</span>${test.has(n.name) ? '<span class="mp-tt">시험용</span>' : ''}</span>
       <span class="mp-big"><b>${esc(fmtInt(n.calls))}</b>${root ? '요청 시작' : '호출'}${st ? `<span class="mp-st" title="에러율 5% 이상: 문제, 에러율 1% 이상 또는 느린 원인 20% 이상: 주의">${esc(ST_TEXT[st])}</span>` : ''}</span>
       <span class="mp-lat"><span>평균 <b>${esc(fmtMs(n.avg_ms))}</b></span><span title="호출 10번 중 1번은 이보다 오래 걸림">p90 <b>${esc(fmtMs(n.p90_ms))}</b></span></span>
-      ${meter(n.cause_ratio, 'c', '느린 원인', '이 서비스를 거친 요청 중 이 서비스에서 느린 원인이 잡힌 비율')}
-      ${meter(n.error_ratio, 'e', '에러율', '이 서비스를 거친 요청 중 이 서비스에서 에러가 난 비율(사용자 중단 제외)')}
+      <span class="mp-mts">${meter(n.cause_ratio, 'c', '느린 원인', '이 서비스를 거친 요청 중 이 서비스에서 느린 원인이 잡힌 비율')}
+      ${meter(n.error_ratio, 'e', '에러율', '이 서비스를 거친 요청 중 이 서비스에서 에러가 난 비율(사용자 중단 제외)')}</span>
     </button>`;
   }
 
@@ -144,7 +144,7 @@
     const avail = W - pad * 2 - zoneGap;
     const CW = Math.round(Math.min(Math.max(avail * 0.13, 146), 196));
     const G = C > 1 ? Math.floor(Math.min(Math.max((avail - C * CW) / (C - 1), 56), 160)) : 0;
-    const CH = 124, RG = 16, TOP = 34;
+    const CH = 150, RG = 22, TOP = 34;
     const rows = Math.max(1, ...layers.map(c => c.length));
     let H = TOP + rows * CH + (rows - 1) * RG + 20;
     const pos = new Map(), colOf = new Map();
