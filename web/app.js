@@ -398,11 +398,14 @@ document.addEventListener('click', e => {
 });
 function reloadList() { renderFilters(); loadList(gen, true); }
 
+let listSeq = 0; // 마지막으로 보낸 목록 요청. 먼저 보낸 요청이 늦게 와서 바뀐 필터의 결과를 덮지 않게 한다
 async function loadList(token, showLoading) {
+  const seq = ++listSeq;
   const p = new URLSearchParams();
   if (LF.service) p.set('service', LF.service);
   const span = RANGES.find(x => x[0] === LF.range)[2];
   if (span) { const now = Date.now() * 1000; p.set('from', String(now - span * 1e6)); p.set('to', String(now)); }
+  else p.set('from', '1'); // 전체 기간. from 이 없거나 0 이면 분석 API 가 최근 1시간으로 본다
   if (LF.min) p.set('min_ms', String(LF.min));
   if (LF.error) p.set('error', 'true');
   if (LF.q) p.set('q', LF.q);
@@ -410,13 +413,13 @@ async function loadList(token, showLoading) {
   if (showLoading) $('lbody').innerHTML = loadingHtml();
   try {
     const d = await api(`/api/traces?${p}`);
-    if (token !== gen) return;
+    if (token !== gen || seq !== listSeq) return;
     cache.list = asList(d, 'traces', 'items');
     $('navCount').textContent = cache.list.length ? fmtInt(cache.list.length) : '';
     renderFilters();
     await renderList();
   } catch (e) {
-    if (token !== gen) return;
+    if (token !== gen || seq !== listSeq) return;
     if (showLoading || !cache.list) $('lbody').innerHTML = errorHtml(e);
     else { const n = $('lstale'); if (n) n.textContent = `새로고침 실패 · ${e.message}`; }
   }
