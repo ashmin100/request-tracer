@@ -362,7 +362,7 @@ def main() -> int:
     for name, tid in tour.items():
         if tid:
             chosen.setdefault(tid, []).append(f"tour:{name}")
-    presets = compare_presets(rows, chosen, faults, fault_questions(ROOT / "scripts" / "e2e_faults.sh"),
+    presets = compare_presets(rows, chosen, faults, fault_questions(ROOT / "examples" / "e2e_faults.sh"),
                               [c.split(",") for c in a.compare[:2]])
 
     src = data["logs-sources.json"] or {}

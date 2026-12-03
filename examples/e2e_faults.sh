@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 원인 재현 스위치마다 시연 Spring 으로 요청을 한 건씩 보내고, 분석 API 가 기대한 원인을 찾는지 확인한다.
 # 모델 서버 부하를 줄이려고 한 번에 한 건, 요청 사이에 GAP 초를 둔다.
-# 사용: scripts/e2e_faults.sh [스위치...]   (인자 없으면 전부)
+# 사용: examples/e2e_faults.sh [스위치...]   (인자 없으면 전부)
 #   ATTACH=<첨부 이름>  : 도구 안 LLM·저장 대기 시나리오에 쓸 첨부(시연 Spring 의 /api/demo-files 목록 중 하나)
 #   TABLE_ATTACH=<이름> : 표 분석 실패 시나리오용 표 파일
 set -uo pipefail

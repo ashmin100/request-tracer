@@ -38,14 +38,14 @@ start_collector() {
 }
 
 start_spring() {
-  local jar="$ROOT/demo-spring/build/libs/demo-spring.jar"
+  local jar="$ROOT/examples/demo-spring/build/libs/demo-spring.jar"
   if running spring; then
     echo "spring: 이미 실행 중 (pid $(cat "$LOG/spring.pid"))"
     return
   fi
   # 바뀐 소스가 있으면 다시 빌드한다(그대로면 Gradle 이 건너뛴다).
-  # 공용 컨테이너라 우선순위를 낮추고, 데몬을 남기지 않고, 힙·작업자 수를 묶는다(demo-spring/gradle.properties 와 같은 값).
-  (cd "$ROOT/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" \
+  # 공용 컨테이너라 우선순위를 낮추고, 데몬을 남기지 않고, 힙·작업자 수를 묶는다(examples/demo-spring/gradle.properties 와 같은 값).
+  (cd "$ROOT/examples/demo-spring" && JAVA_HOME="$TOOLS/jdk-21" GRADLE_USER_HOME="$TOOLS/gradle-home" \
     nice -n 10 ./gradlew --no-daemon --quiet -Dorg.gradle.jvmargs=-Xmx768m -Dorg.gradle.workers.max=2 bootJar)
   # 공용 컨테이너라 우선순위를 낮추고 힙·스레드·CPU 수를 묶는다. 로그는 log/spring.log(10MB씩 최대 30MB)에 쓰고,
   # log/spring.out 에는 경고 이상과 agent 출력만 남긴다.
@@ -54,7 +54,7 @@ start_spring() {
   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
   OTEL_METRICS_EXPORTER=none \
   OTEL_LOGS_EXPORTER=none \
-  DEMO_FILES_DIR="$ROOT/demo-files" \
+  DEMO_FILES_DIR="$ROOT/examples/demo-files" \
   launch spring nice -n 10 "$TOOLS/jdk-21/bin/java" \
     -Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=96m -Xss512k \
     -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError \
@@ -64,7 +64,7 @@ start_spring() {
 }
 
 start_front() {
-  launch front "${PYTHON:-python3}" -m http.server 8103 --bind 127.0.0.1 --directory "$ROOT/demo-front"
+  launch front "${PYTHON:-python3}" -m http.server 8103 --bind 127.0.0.1 --directory "$ROOT/examples/demo-front"
 }
 
 targets=("$@")

@@ -123,8 +123,8 @@ flowchart LR
 | `web` | 분석 화면. 의존성 없는 HTML·JS. `?fixtures=1` 이면 `web/fixtures` 의 고정 데이터로 표시 |
 | `deploy` | Collector·Jaeger 설정과 받기·시작·종료 스크립트. docker 없이 실행 파일로 실행 |
 | `skills/skill-check` | Claude Code 안에서 쓰는 스킬 점검 스킬. analyzer 와 같은 규칙 파일 사용 |
-| `demo-spring`, `demo-front`, `demo-files` | 추적 번호가 브라우저부터 이어지는 것을 보여 주는 시연용 웹 서버와 브라우저 화면 |
-| `scripts` | 원인 재현 점검(`e2e_faults.sh`), 정적 데모 빌드 |
+| `examples` | 추적 번호가 브라우저부터 이어지는 것을 보여 주는 시연용 웹 서버(`demo-spring`)·브라우저 화면(`demo-front`)·첨부(`demo-files`), 원인 재현 점검(`e2e_faults.sh`) |
+| `scripts` | 정적 데모 빌드 |
 
 ## 빠른 시작
 
@@ -227,7 +227,7 @@ AI 서버 규칙 11개(R1-R11)와 서비스 공통 규칙 4개(C1-C4)입니다. 
 ```bash
 (cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 432개
 (cd instrumentation/python && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)   # 계측 패키지 102개
-scripts/e2e_faults.sh                                                               # 서버를 모두 띄운 뒤 실행
+examples/e2e_faults.sh                                                              # 서버를 모두 띄운 뒤 실행
 ```
 
 `e2e_faults.sh` 는 원인 재현 스위치 9개(느린 모델, 저장 대기, 대기열, 큰 파일 파싱, 답 붙잡기, 답 되돌림, 도구 반복 실패, 느린 DB 쿼리, 첫 토큰 없음)마다 시연용 웹 서버를 거쳐 요청을 한 건씩 보내고, 분석 API 가 기대한 원인을 찾는지 확인합니다. 모델 서버 부하를 줄이려고 한 번에 한 건씩, 요청 사이에 간격을 둡니다.
