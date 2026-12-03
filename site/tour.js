@@ -1,22 +1,26 @@
 /* 정적 데모 단계별 안내(튜토리얼). app.js 는 그대로 두고 화면 위에 덧씌운다.
-   처음 열면 한 번 자동으로 시작하고(본 것은 localStorage 에 기억), 오른쪽 아래 버튼으로 다시 본다.
-   단계마다 해시 경로로 옮겨 가리킬 요소가 그려질 때까지 기다린 뒤, 그 둘레만 밝게 두고 말풍선을 띄운다.
-   대표 요청 id 는 data/manifest.json 의 tour 에서 읽고, 값이 없는 단계는 건너뛴다.
+   페이지를 열 때마다 자동으로 시작하고, 닫은 뒤에는 오른쪽 아래 버튼으로 다시 본다.
+   단계마다 해시 경로로 옮겨 가리킬 요소가 그려질 때까지 기다린 뒤, 그 둘레만 밝게 두고 안내 카드를 띄운다.
+   안내 중에는 기록 재생(static-api.js)을 멈추고 전체 기록을 보여 줘 가리킬 요소가 늘 있게 하고, 끝나면 재생을 처음부터 시작한다.
    scripts/build_site_demo.py 가 index.html 에 끼워 넣는다. 이 파일은 빌드가 덮어쓰지 않는다. */
 'use strict';
 (() => {
-  const SEEN = 'reqtrace.tour.seen';
-  const WAIT_MS = 5000; // 가리킬 요소를 기다리는 시간. 넘으면 화면 제목을 가리킨다
+  if (new URLSearchParams(location.search).get('embed') === '1') return; // iframe 에 화면 하나로 넣을 때(embed.js)는 안내 없음
+  // 사용량 저장을 약 15초 기다린 요청(원인 스위치 usage_wait). 별도 보고서도 같은 요청을 시나리오로 쓰므로 바꾸지 않는다
+  const TRACE = '475bca1c4a24463c081eaed3dc262cba';
+  const TOOL_SPAN = 'c752527a39bbdf0f'; // 그 요청의 요약 도구 구간(execute_tool summary)
+  const WAIT_MS = 8000; // 가리킬 요소를 기다리는 시간. 정적 API 가 처음 부르는 경로에 0.9초까지 늦게 답한다
   const PAD = 6; // 밝게 두는 칸의 여유
-  const GAP = 12; // 말풍선과 대상 사이
-  const EDGE = 16; // 말풍선과 화면 가장자리 사이
+  const GAP = 14; // 카드와 대상 사이
+  const EDGE = 16; // 카드와 화면 가장자리 사이
+  const GLIDE_MS = 420; // 단계가 바뀔 때 밝은 칸과 카드가 옮겨 가는 시간
+  const narrow = matchMedia('(max-width: 560px)'); // 좁은 화면은 카드를 아래쪽 시트로 둔다
 
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const shown = el => !!el && el.getClientRects().length > 0;
   const click = s => { const el = $(s); if (el) el.click(); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const storage = (op, v) => { try { return op === 'get' ? localStorage.getItem(SEEN) : localStorage.setItem(SEEN, v); } catch (e) { return null; } };
 
   // 요청 한 건 화면을 실행 트리로 되돌리고, 오른쪽 칸의 탭을 고른다. 이전 단계로 돌아와도 같은 화면이 되게 한다
   const treeView = tab => {
@@ -24,215 +28,91 @@
     if (t && t.getAttribute('aria-selected') !== 'true') t.click();
     if (tab) click(`.tabs button[data-p=${tab}]`);
   };
-  const causeCard = () => $$('#p-causes .cause[data-s]').find(c => !c.classList.contains('pc') && !c.classList.contains('sub'));
-  const withHead = el => (el ? [el.previousElementSibling, el].filter(shown) : null);
 
   /* ---------- 단계 ----------
-     need: manifest 로 이 단계를 보일지(없으면 건너뜀) · route: 옮길 해시 · ready: prep 전에 기다릴 선택자
-     prep: 화면 상태 맞추기 · target: 가리킬 요소(하나 또는 배열, 없으면 null) · alt: target 을 못 찾았을 때
-     act: 이 선택자에 맞는 요소를 누르면 다음 단계로(「직접 눌러 보세요」) */
-  const trace = m => `#/trace/${m.tour.slow}`;
+     route: 옮길 해시 · ready: prep 전에 기다릴 선택자 · prep: 화면 상태 맞추기
+     target: 가리킬 요소(하나 또는 배열, 없으면 화면 가운데 카드) · note: 본문 아래 작은 글 */
   const STEPS = [
     {
       title: 'Tracer 둘러보기',
-      body: 'Tracer 는 AI 채팅 서비스에 들어온 요청이 어디서 시간을 쓰고 어디서 막혔는지 보여 주는 화면입니다. 여기서 요청은 사용자가 질문을 한 번 보낼 때 생기는 처리 한 건을 말합니다. 주요 화면을 차례로 짚어 볼 테니 「다음」(키보드 →)으로 넘기고, 그만 보려면 「건너뛰기」(Esc)를 누르세요.',
+      body: 'Tracer 는 AI 채팅 요청 한 건이 어느 단계에서 시간을 쓰고 어디서 실패했는지 추적해 보여 줍니다. 12월 2일 개발 서버에서 기록한 요청으로 주요 화면을 차례로 안내합니다.',
     },
     {
-      route: () => '#/traces',
-      target: () => { const h = $('.lstwrap thead'); return h ? [h, ...$$('.lstwrap tr.row').slice(0, 4)] : null; },
+      route: '#/traces',
+      target: () => { const h = $('.lstwrap thead'); return h ? [h, ...$$('.lstwrap tr.row').slice(0, 5)] : null; },
       title: '요청 목록',
-      body: '요청 한 건이 한 줄입니다. 언제 시작했는지, 답이 나오기까지 걸린 시간, 모델이 읽고 쓴 글의 양(토큰: AI 모델이 글을 세는 단위), 느려진 원인을 찾았는지가 함께 나와 어느 요청부터 볼지 바로 고를 수 있습니다. 원인 칸의 빨간 표시에 마우스를 올리면 원인 이름이 보입니다.',
+      body: '사용자가 질문을 한 번 보낼 때 생기는 처리 한 건이 한 줄입니다. 시작 시각, 응답 시간, 토큰 수, 감지된 원인을 함께 보여 줘 먼저 살펴볼 요청을 고를 수 있습니다. 안내를 마치면 이 기록이 원래 순서대로 다시 재생됩니다.',
     },
     {
-      route: () => '#/traces',
-      target: () => { const h = $('#hist'); return h ? [h.previousElementSibling, h, h.nextElementSibling].filter(shown) : null; },
-      act: '#hist button',
-      title: '응답 시간 분포',
-      body: '막대 하나는 답이 나오기까지 걸린 시간이 비슷한 요청들의 묶음이고, 막대가 높을수록 요청이 많습니다. 막대의 빨간 부분은 그중 느려진 원인을 찾은 요청이라, 오래 걸린 쪽에 문제가 몰렸는지 한눈에 보입니다. 막대 하나를 눌러 보세요. 그 시간대 요청만 아래 목록에 남습니다.',
+      route: `#/trace/${TRACE}`,
+      ready: '#treeFold',
+      prep: () => {
+        treeView('causes');
+        click('#treeFold button[data-f=open]');
+        // 요약 도구 구간이 트리 칸 위쪽에 오게 내린다
+        const rows = $('#rows'), r = $(`#rows .r[data-s="${TOOL_SPAN}"]`);
+        if (rows && r) rows.scrollTop += r.getBoundingClientRect().top - rows.getBoundingClientRect().top - 60;
+      },
+      target: () => { const r = $('#rows'); return r && r.children.length ? [$('.thead'), r].filter(shown) : null; },
+      title: '요청 한 건의 지연 구간',
+      body: '첨부 파일 요약 요청의 실행 트리를 모두 펼쳤습니다. 막대 하나가 구간 하나의 시작과 길이입니다. 요약 도구 구간은 17.1초인데, 안쪽 모델 호출(1.9초)이 끝난 뒤 사용량 저장(es.write)이 시작되기까지 약 15초가 비어 있습니다.',
     },
     {
-      need: m => m.tour.in_progress,
-      route: () => '#/traces',
-      ready: '#lfil',
-      prep: () => click('#lfil button[data-clear=bin]'),
-      target: m => $(`tr.row[data-trace="${m.tour.in_progress}"]`),
-      title: '진행 중인 요청',
-      body: '「진행 중」 표시가 붙은 줄은 이 기록을 뜬 순간 아직 답이 끝나지 않았던 요청입니다. 끝나기 전에도 열어서 지금까지 진행된 단계를 볼 수 있고, 실제 설치본에서는 끝날 때까지 몇 초마다 새로 그립니다.',
-    },
-    {
-      need: m => m.tour.slow,
-      route: () => '#/traces',
-      ready: '#lfil',
-      prep: () => click('#lfil button[data-clear=bin]'), // 앞 단계에서 고른 응답 시간대를 풀어 이 요청이 보이게 한다
-      target: m => $(`tr.row[data-trace="${m.tour.slow}"]`),
-      act: 'tr.row td:not(.ck)',
-      title: '가장 오래 걸린 요청',
-      body: '이 기록에서 답이 나오기까지 가장 오래 걸린 요청입니다. 열면 요청 안의 어느 단계에서 시간이 걸렸는지 나눠 볼 수 있습니다. 이 줄을 눌러 열어 보세요.',
-    },
-    {
-      need: m => m.tour.slow,
-      route: trace,
+      route: `#/trace/${TRACE}`,
       ready: '.vtabs',
       prep: () => treeView('causes'),
       target: () => { const p = $('#p-causes'); return p && p.children.length ? [p.closest('.side').querySelector('.tabs'), p] : null; },
       title: '원인 카드',
-      body: '오른쪽 카드는 Tracer 가 이 요청에서 찾아낸 느려진 이유입니다. 미리 정해 둔 점검 기준(예: 모델이 첫 글자를 내놓기까지 너무 오래 걸림)에 걸린 것마다 카드가 하나씩 생기고, 무엇이 문제였는지와 그 근거가 된 숫자가 적혀 있습니다. 카드 왼쪽 띠가 빨간색이면 심각한 것, 노란색이면 보통, 회색이면 가벼운 것입니다.',
+      body: 'Tracer 가 규칙으로 찾아낸 지연 원인입니다. 이 요청에서는 도구 결과를 돌려주기 전 사용량 저장을 약 15초 기다린 것이 심각(빨간 띠)으로 잡혔습니다. 카드를 누르면 해당 구간으로 이동합니다.',
     },
     {
-      need: m => m.tour.slow,
-      route: trace,
-      ready: '.vtabs',
-      prep: () => treeView('causes'),
-      target: causeCard,
-      act: '.cause',
-      title: '원인이 생긴 단계로 이동',
-      body: '카드를 눌러 보세요. 그 원인이 생긴 단계가 왼쪽 목록에서 골라지고, 오른쪽에는 그 단계의 자세한 내용이 나옵니다. 문제가 요청 흐름의 어디에서 생겼는지 바로 찾아갈 수 있습니다.',
+      route: '#/errors',
+      target: () => ($('#egs .eg') ? [$('#efil'), $('#egs')] : null),
+      title: '오류',
+      body: '처리 중 난 오류를 같은 종류끼리 묶어 횟수와 발생 시점을 보여 줍니다. 도구가 실패를 예외로 던지지 않고 결과 글로 모델에 넘긴 경우도 「결과로 넘긴 오류」로 따로 모아, 겉으로는 정상인 요청의 숨은 실패를 찾을 수 있습니다.',
     },
     {
-      need: m => m.tour.slow,
-      route: trace,
-      ready: '.vtabs',
-      prep: () => treeView(),
-      target: () => { const r = $('#rows'); return r && r.children.length ? [$('.thead'), r].filter(shown) : null; },
-      act: '#rows .cr[data-tog]',
-      title: '실행 트리',
-      body: '실행 트리는 요청 하나를 처리하면서 거친 단계(화면에서는 「구간」이라고 부릅니다)를 순서대로 늘어놓은 것입니다. 서버 처리, 모델 호출(AI 모델에게 글을 보내 답을 받는 일), 도구 실행, 문서 검색 같은 단계가 한 줄씩, 걸린 시간만큼의 막대로 나옵니다. 처음에는 큰 흐름만 펼쳐 두었으니 줄 앞의 ▸ 를 눌러 접힌 세부 단계를 펼쳐 보세요(줄 끝의 +숫자가 접힌 단계 수입니다).',
-    },
-    {
-      need: m => m.tour.slow,
-      route: trace,
-      ready: '#p-causes',
-      prep: () => {
-        treeView();
-        const c = causeCard(); // 원인이 걸린 단계를 고르면 오른쪽이 구간 상세로 바뀐다
-        if (c) c.click(); else click('.tabs button[data-p=span]');
-      },
-      target: () => { const d = $('#spDist'); return d && !d.hidden && d.children.length ? d : null; },
-      alt: () => $('#p-span'),
-      title: '평소와 비교한 시간',
-      body: '이 그림은 예전 요청들에서 같은 단계가 걸린 시간을 모아 막대로 쌓은 것이고, 굵은 세로선이 이번 요청의 그 단계입니다. 점선 두 개 중 왼쪽(p50)은 예전 요청의 절반이 이보다 빨랐던 시간, 오른쪽(p90)은 열 번 중 아홉 번이 이보다 빨랐던 시간입니다. 세로선이 오른쪽 점선보다 더 오른쪽이면 평소보다 확실히 느렸던 것이고, 그때는 세로선이 빨간색이 됩니다.',
-    },
-    {
-      need: m => m.tour.slow,
-      route: trace,
-      ready: '.vtabs',
-      prep: () => treeView(),
-      target: () => $('.vtabs button[data-vw=chat]'),
-      act: '.vtabs button[data-vw=chat]',
-      title: '대화처럼 보기',
-      body: '같은 요청을 대화 형태로 다시 볼 수 있습니다. 모델에게 무엇을 보냈고 무엇을 돌려받았는지 읽으려면 이쪽이 편합니다. 「대화처럼 보기」를 눌러 보세요.',
-    },
-    {
-      need: m => m.tour.slow,
-      route: trace,
-      ready: '.vtabs',
-      prep: () => { const c = $('#convo'); if (c && c.hidden) click('.vtabs button[data-vw=chat]'); },
-      target: () => { const xs = $$('#convo .cv > *').filter(shown).slice(0, 4); return xs.length ? xs : null; },
-      title: '대화 흐름',
-      body: '사용자 질문 → 모델의 응답 → 모델이 부른 도구와 그 결과 → 최종 답 순서로 보여 줍니다. 답이 이상할 때 어느 단계에서 엇나갔는지 따라가 볼 수 있습니다. 긴 내용은 접혀 있고 「더 보기」로 펼칩니다.',
-    },
-    {
-      need: m => m.tour.precheck_blocked,
-      route: m => `#/trace/${m.tour.precheck_blocked}`,
-      ready: '.vtabs',
-      prep: () => treeView('causes'),
-      target: () => $('#p-causes .cause.pc'),
-      title: '사전 검사에 걸린 요청',
-      body: '질문을 모델에게 보내기 전에 금지어와 개인정보(전화번호, 주민등록번호 모양 등)가 들어 있는지 검사한 결과가 원인 탭 맨 위 카드로 나옵니다. 이 요청은 검사에 걸려 막혔습니다. 카드에는 걸린 금지어와 개인정보 종류별 개수만 보이고, 개인정보 값 자체는 남기지 않습니다.',
-    },
-    {
-      route: () => '#/errors',
-      target: () => $('#efil'),
-      title: '오류 화면',
-      body: '요청을 처리하다 난 오류를 같은 종류끼리 묶어, 몇 번 났고 언제 몰렸는지 보여 줍니다. 위 칸에서 어느 서비스(요청을 나눠 맡아 처리하는 프로그램 하나하나)에서 났는지, 어느 단계에서 났는지(도구, 모델 호출, 문서 검색, 파일 변환 등), 어떻게 처리됐는지로 골라 볼 수 있습니다.',
-    },
-    {
-      route: () => '#/errors',
-      target: () => $$('#egs .eg').find(e => e.querySelector('.swal:not(.cnl)')) || null,
-      alt: () => $('#efil button[data-how=swallowed]'),
-      act: '.eg',
-      title: '결과로 넘긴 오류',
-      body: '「결과로 넘김」 표시가 붙은 묶음은 도구가 실패했는데도 실패로 알리지 않고, 오류 내용을 결과 글에 적어 모델에게 넘긴 경우입니다. 요청은 끝까지 진행돼 겉으로는 오류가 보이지 않지만 답이 틀리거나 늦어질 수 있어 여기서 따로 모아 보여 줍니다. 묶음을 눌러 보세요. 오른쪽에 자동 분석과 이 오류가 난 요청이 나옵니다.',
-    },
-    {
-      need: m => m.tour.hidden_tool_failure,
-      route: m => `#/trace/${m.tour.hidden_tool_failure}`,
-      ready: '.vtabs',
-      prep: () => treeView('causes'),
-      target: () => $$('#p-causes .cause[data-s]').find(c => /^R11$/.test((c.querySelector('.rid') || {}).textContent || '')) || null,
-      title: '오류를 결과로 넘긴 요청',
-      body: '이런 요청을 열면 원인 카드에 「도구가 오류를 결과로 넘김」이 나옵니다. 겉으로는 정상으로 끝난 요청이지만, 어느 도구에서 무엇이 잘못됐는지 카드의 근거로 확인할 수 있습니다.',
-    },
-    {
-      route: () => '#/security',
-      target: () => $('#view .pad > :first-child'),
+      route: '#/security',
+      target: () => $('.sec > :first-child:not(.loading)'),
       title: '데이터 보안',
-      body: '요청을 처리하면서 데이터가 회사 밖(외부 AI 모델, 웹 검색 등)으로 나간 호출을 모아 보는 화면입니다. 어디로 얼마나 나갔는지와 위험 정도를 확인해, 사내 자료가 밖으로 새지 않았는지 점검할 수 있습니다.',
+      body: '요청마다 회사 밖으로 나간 호출과 이메일·전화번호 같은 민감한 값을 세어 위험 등급을 매깁니다. 이 기록에서는 외부 호출이 없었고, 기록을 저장하기 전에 가린 민감한 값 12건이 잡혔습니다.',
     },
     {
-      route: () => '#/map',
-      target: () => withHead($('#map svg') && $('#map')),
-      title: '서비스 지도',
-      body: '요청을 나눠 맡는 서비스를 원으로, 한 서비스가 다른 서비스를 부른 관계를 화살표로 그렸습니다. 원 둘레의 빨간 부분은 그 서비스에서 느려진 원인을 찾은 비율이고 화살표 위 숫자는 평균 걸린 시간과 부른 횟수라, 어느 서비스에서 느려지는지 먼저 짚을 수 있습니다. 원을 누르면 그 서비스의 요청만 요청 목록에 남습니다.',
-    },
-    {
-      need: m => (m.compare || []).length,
-      route: m => `#/compare?ids=${m.compare[0].ids.map(encodeURIComponent).join(',')}`,
-      target: () => ($('#view .pad table') ? $('#view .pad') : null),
-      title: '회차 비교',
-      body: '같은 질문을 여러 번 보낸 요청을 한 줄씩(한 번 보낸 것이 한 회차) 나란히 놓고 단계별로 걸린 시간을 비교합니다. 칸이 진한 빨간색일수록 그 단계에서 가장 빨랐던 회차보다 오래 걸린 것이라, 회차마다 시간이 달라진 까닭이 어느 단계인지 바로 보입니다. 요청 목록 왼쪽 「비교」 칸에 체크해 비교할 요청을 직접 고를 수도 있습니다.',
-    },
-    {
-      route: () => '#/skills',
+      route: '#/skills',
       target: () => ($('#demoSkPick') ? [$('.skc .vlh'), $('#skUrlForm'), $('#demoSkPick')].filter(shown) : null),
-      act: '#demoSkPick button',
       title: '스킬 점검',
-      body: '스킬은 AI 도우미(에이전트)에 덧붙여 새 일을 하게 하는 기능 묶음입니다. 인터넷에서 받은 스킬을 설치하기 전에 저장소 주소나 zip 파일을 넣으면, 실행하지 않고 파일만 읽어서 위험한 부분을 찾아 줍니다. 미리 점검해 둔 스킬 버튼 하나를 눌러 보세요.',
-    },
-    {
-      route: () => '#/skills',
-      ready: '#demoSkPick button',
-      prep: () => { if (!$('#skResult .sksum')) click('#demoSkPick button'); },
-      target: () => { const xs = $$('#skResult > *').filter(shown).slice(0, 3); return $('#skResult .sksum') ? xs : null; },
-      title: '점검 결과',
-      body: '위험도가 높음, 중간, 낮음인 항목이 각각 몇 개인지, 설치하면 사람 확인 없이 저절로 실행되는 설정이 있는지, 파일마다 어떤 위험이 있는지 나옵니다. 설치해도 될지 판단할 때 무엇부터 살펴볼지 알려 주고, 고칠지는 사용하는 사람이 정합니다.',
-    },
-    {
-      route: () => '#/skills',
-      target: () => ($('#skList .ski') ? [$('.skr .vlh'), $('#skCats'), $('#skSearch'), $('#skList .ski')].filter(shown) : null),
-      title: '업무별 추천',
-      body: '업무별로 많이 쓰이는 스킬을 설치 수가 많은 순서로 추천합니다. 위의 업무 버튼으로 골라 보고, 「이 스킬 점검」을 누르면 왼쪽에서 바로 점검합니다.',
-    },
-    {
-      target: () => $('#demoPicks'),
-      title: '상세가 담긴 요청',
-      body: '이 화면은 실제 개발 서버 기록을 떠 둔 정적 데모(새 요청이 들어오지 않는 기록 화면)라, 자세한 기록은 일부 요청에만 담았습니다. 위의 「상세가 담긴 요청」을 누르면 열어 볼 수 있는 요청이 나옵니다. 이 안내는 오른쪽 아래 「튜토리얼 다시 보기」로 언제든 다시 볼 수 있습니다.',
+      body: '외부에서 받은 에이전트 스킬을 설치하기 전에, 실행하지 않고 파일만 읽어 위험한 동작을 찾습니다. 미리 점검해 둔 스킬 버튼을 누르면 결과를 볼 수 있습니다.',
+      note: '이 안내는 오른쪽 아래 「튜토리얼 다시 보기」로 다시 열 수 있습니다.',
     },
   ];
 
   /* ---------- 화면 조각 ---------- */
-  let M = {tour: {}, compare: []};
-  let steps = [], idx = -1, token = 0, raf = 0, cur = null;
+  let idx = -1, token = 0, raf = 0, cur = null, glide = 0;
   const ui = document.createElement('div');
   ui.className = 'tour';
   ui.hidden = true;
-  ui.innerHTML = `<div class="tour-shade"></div><div class="tour-shade"></div><div class="tour-shade"></div><div class="tour-shade"></div>
-    <div class="tour-cover"></div><div class="tour-ring"></div>
-    <div class="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourBody">
-      <span class="tour-act">직접 눌러 보세요</span>
-      <h2 id="tourTitle"></h2><p id="tourBody"></p>
-      <div class="tour-foot"><span class="tour-count"></span><button type="button" class="lnk tour-skip">건너뛰기</button>
-        <span class="tour-sp"></span><button type="button" class="btn tour-prev">이전</button><button type="button" class="btn pri tour-next">다음</button></div>
+  ui.innerHTML = `<div class="tour-block"></div><div class="tour-block"></div><div class="tour-block"></div><div class="tour-block"></div>
+    <div class="tour-hole"></div>
+    <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourBody">
+      <div class="tour-prog" aria-hidden="true">${STEPS.map(() => '<i></i>').join('')}</div>
+      <div class="tour-head"><span class="tour-count"></span><button type="button" class="tour-x" aria-label="안내 닫기">×</button></div>
+      <div class="tour-in"><h2 id="tourTitle"></h2><p id="tourBody"></p><p class="tour-note"></p></div>
+      <div class="tour-foot">
+        <span class="tour-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> 이동 <kbd>Esc</kbd> 닫기</span>
+        <button type="button" class="tour-btn tour-prev"></button><button type="button" class="tour-btn pri tour-next"></button>
+      </div>
     </div>`;
   const again = document.createElement('button');
   again.type = 'button';
   again.className = 'tour-again';
   again.textContent = '튜토리얼 다시 보기';
-  const [shT, shB, shL, shR] = ui.querySelectorAll('.tour-shade');
-  const cover = ui.querySelector('.tour-cover'), ring = ui.querySelector('.tour-ring'), pop = ui.querySelector('.tour-pop');
+  const blocks = ui.querySelectorAll('.tour-block');
+  const hole = ui.querySelector('.tour-hole'), card = ui.querySelector('.tour-card');
   const q = s => ui.querySelector(s);
 
-  const topEdge = () => { const b = $('.demo-banner'); return b ? Math.max(b.getBoundingClientRect().bottom, 0) : 0; };
+  // 위에 붙어 있는 줄(안내 줄, 좁은 화면에서는 가로 메뉴도) 아래부터를 화면으로 본다. 넓은 화면의 세로 메뉴는 아래까지 길어 빠진다
+  const topEdge = () => Math.max(0, ...['.demo-banner', '.nav'].map(s => $(s)).filter(shown)
+    .map(e => e.getBoundingClientRect()).filter(r => r.top < 120 && r.bottom < innerHeight / 2).map(r => r.bottom));
   // 요소의 보이는 부분: 넘침을 자르는 조상(가로 스크롤 표, 트리 칸 등)과 화면 안으로 자른다
   function visibleRect(el) {
     const r = el.getBoundingClientRect();
@@ -245,25 +125,29 @@
     }
     return {l, t, r: rr, b};
   }
+  // 좁은 화면에서는 아래 시트가 덮는 곳 위까지를 화면 끝으로 본다
+  const bottomEdge = () => (narrow.matches ? card.getBoundingClientRect().top - GAP : innerHeight);
   function holeRect(els) {
     const rs = els.filter(shown).map(visibleRect).filter(x => x.r > x.l && x.b > x.t);
     if (!rs.length) return null;
     const u = {l: Math.min(...rs.map(x => x.l)), t: Math.min(...rs.map(x => x.t)), r: Math.max(...rs.map(x => x.r)), b: Math.max(...rs.map(x => x.b))};
-    const top = els.some(e => e.closest('.demo-banner')) ? 0 : topEdge(); // 안내 줄 밑에 가려진 부분은 뺀다
-    const h = {l: Math.max(u.l - PAD, 0), t: Math.max(u.t - PAD, top), r: Math.min(u.r + PAD, innerWidth), b: Math.min(u.b + PAD, innerHeight)};
+    const h = {l: Math.max(u.l - PAD, 0), t: Math.max(u.t - PAD, topEdge()), r: Math.min(u.r + PAD, innerWidth), b: Math.min(u.b + PAD, innerHeight)};
     return h.r - h.l > 4 && h.b - h.t > 4 ? h : null;
   }
   const box = (el, l, t, w, h) => Object.assign(el.style, {left: `${l}px`, top: `${t}px`, width: `${Math.max(w, 0)}px`, height: `${Math.max(h, 0)}px`});
+  // 밝은 칸 둘레의 투명한 막: 칸 밖 클릭만 막고, 가리킨 요소는 스크롤·마우스 올리기를 그대로 쓸 수 있다
   function drawHole(h) {
-    const W = innerWidth, H = innerHeight;
-    if (!h) { box(shT, 0, 0, W, H); [shB, shL, shR, cover, ring].forEach(e => box(e, 0, 0, 0, 0)); return; }
-    box(shT, 0, 0, W, h.t); box(shB, 0, h.b, W, H - h.b);
-    box(shL, 0, h.t, h.l, h.b - h.t); box(shR, h.r, h.t, W - h.r, h.b - h.t);
-    box(cover, h.l, h.t, h.r - h.l, h.b - h.t); box(ring, h.l, h.t, h.r - h.l, h.b - h.t);
+    const W = innerWidth, H = innerHeight, [bT, bB, bL, bR] = blocks;
+    ui.classList.toggle('tour-none', !h);
+    if (!h) { box(bT, 0, 0, W, H); [bB, bL, bR].forEach(e => box(e, 0, 0, 0, 0)); box(hole, W / 2, H / 2, 0, 0); return; }
+    box(bT, 0, 0, W, h.t); box(bB, 0, h.b, W, H - h.b);
+    box(bL, 0, h.t, h.l, h.b - h.t); box(bR, h.r, h.t, W - h.r, h.b - h.t);
+    box(hole, h.l, h.t, h.r - h.l, h.b - h.t);
   }
-  // 말풍선: 아래 → 위 → 오른쪽 → 왼쪽 순으로 화면 안에 들어가는 첫 자리. 없으면 오른쪽 아래 구석
-  function placePop(h) {
-    const w = pop.offsetWidth, ph = pop.offsetHeight, W = innerWidth, H = innerHeight, top = topEdge() + EDGE;
+  // 카드: 아래 → 위 → 오른쪽 → 왼쪽 순으로 화면 안에 들어가는 첫 자리. 없으면 오른쪽 아래 구석. 좁은 화면은 CSS 가 아래 시트로 둔다
+  function placeCard(h) {
+    if (narrow.matches) { card.style.left = card.style.top = ''; return; }
+    const w = card.offsetWidth, ph = card.offsetHeight, W = innerWidth, H = innerHeight, top = topEdge() + EDGE;
     const clampX = x => Math.min(Math.max(x, EDGE), W - w - EDGE), clampY = y => Math.min(Math.max(y, top), H - ph - EDGE);
     let p = null;
     if (h) {
@@ -271,77 +155,88 @@
       p = tries.find(([x, y]) => x >= EDGE && y >= top && x + w <= W - EDGE && y + ph <= H - EDGE);
     }
     if (!p) p = h ? [W - w - EDGE * 2, H - ph - EDGE * 2] : [(W - w) / 2, (H - ph) / 2];
-    pop.style.left = `${Math.round(p[0])}px`;
-    pop.style.top = `${Math.round(p[1])}px`;
+    card.style.left = `${Math.round(p[0])}px`;
+    card.style.top = `${Math.round(p[1])}px`;
   }
   function frame() {
     if (idx < 0) return;
     if (cur && cur.find) {
       const els = resolve(cur.find());
-      if (els) cur.els = els; // 화면이 다시 그려져(5초 새로고침 등) 요소가 바뀌어도 따라간다
+      if (els) cur.els = els; // 화면이 다시 그려져도 바뀐 요소를 따라간다
       else if (!(cur.els || []).some(e => e.isConnected)) cur.els = resolve($('.crumb')); // 다시 그린 화면에 대상이 없으면 제목 줄
     }
     const h = cur && cur.els ? holeRect(cur.els) : null;
     drawHole(h);
-    placePop(h);
+    placeCard(h);
     raf = requestAnimationFrame(frame);
   }
   // 보이는 요소만. 불러오는 중 자리(.loading)는 대상이 아니다
   const resolve = v => { const xs = (Array.isArray(v) ? v : [v]).filter(e => shown(e) && !e.classList.contains('loading')); return xs.length ? xs : null; };
 
-  async function waitFor(fn, my, ms = WAIT_MS) {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+  async function waitFor(fn, my) {
+    for (const end = Date.now() + WAIT_MS; Date.now() < end; await sleep(100)) {
       if (my !== token) return null;
-      const els = resolve(fn(M));
+      const els = resolve(fn());
       if (els) return els;
     }
     return null;
   }
   function bringIntoView(els) {
-    const h = holeRect(els), r = els.map(e => e.getBoundingClientRect());
+    const r = els.map(e => e.getBoundingClientRect());
     const t = Math.min(...r.map(x => x.top)), b = Math.max(...r.map(x => x.bottom));
-    const lo = topEdge() + EDGE, hi = innerHeight - EDGE;
-    if (h && t >= lo && b <= hi) return;
+    const lo = topEdge() + EDGE, hi = bottomEdge() - EDGE;
+    if (t >= lo && b <= hi) return;
     window.scrollBy(0, b - t <= hi - lo ? (t + b) / 2 - (lo + hi) / 2 : t - lo);
   }
-  const here = route => (route.includes('?') ? location.hash === route : location.hash.split('?')[0] === route);
+  // 단계가 바뀔 때만 밝은 칸과 카드가 미끄러져 옮겨 간다. 그 밖에는 스크롤을 바로 따라간다
+  function glideOnce() {
+    ui.classList.add('tour-glide');
+    clearTimeout(glide);
+    glide = setTimeout(() => ui.classList.remove('tour-glide'), GLIDE_MS);
+  }
+
+  function fill(i) {
+    const s = STEPS[i], last = i === STEPS.length - 1;
+    q('#tourTitle').textContent = s.title;
+    q('#tourBody').textContent = s.body;
+    q('.tour-note').textContent = s.note || '';
+    q('.tour-note').hidden = !s.note;
+    q('.tour-count').textContent = `${i + 1} / ${STEPS.length}`;
+    ui.querySelectorAll('.tour-prog i').forEach((b, k) => b.classList.toggle('on', k <= i));
+    q('.tour-prev').textContent = i === 0 ? '건너뛰기' : '이전';
+    q('.tour-next').textContent = i === 0 ? '시작하기' : last ? '마치기' : '다음';
+    const inner = q('.tour-in');
+    inner.classList.remove('tour-enter');
+    void inner.offsetWidth; // 글이 바뀔 때마다 들어오는 움직임을 다시 튼다
+    inner.classList.add('tour-enter');
+  }
 
   async function go(i) {
-    if (i >= steps.length) { end(); return; }
+    if (i >= STEPS.length) { end(); return; }
     i = Math.max(i, 0);
-    const my = ++token, s = steps[i];
+    const my = ++token, s = STEPS[i];
     idx = i;
     cur = null;
-    pop.hidden = true;
-    if (s.route && !here(s.route(M))) location.hash = s.route(M);
+    card.classList.add('tour-wait');
+    if (s.route && location.hash.split('?')[0] !== s.route) location.hash = s.route;
     if (s.ready) await waitFor(() => $(s.ready), my);
     if (my !== token) return;
     if (s.prep) { s.prep(); await sleep(150); }
-    let els = s.target ? await waitFor(s.target, my) : null, find = s.target ? () => s.target(M) : () => null;
+    let els = s.target ? await waitFor(s.target, my) : null, find = s.target || null;
     if (my !== token) return;
-    const found = !!els || !s.target; // 대상이 없는 단계는 화면 가운데에 띄운다 // 못 찾으면 대신 가리킬 곳(alt), 그것도 없으면 화면 제목 줄
-    if (!els && s.target) {
-      find = s.alt && resolve(s.alt()) ? s.alt : () => $('.crumb');
-      els = resolve(find());
-    }
-    cur = {step: s, els, find, done: false, act: !!s.act && found};
+    if (!els && s.target) { find = () => $('.crumb'); els = resolve(find()); } // 못 찾으면 화면 제목 줄
+    fill(i);
+    card.classList.remove('tour-wait');
+    cur = {els, find};
     if (els) bringIntoView(els);
-    q('#tourTitle').textContent = s.title;
-    q('#tourBody').textContent = s.body;
-    q('.tour-count').textContent = `${i + 1} / ${steps.length}`;
-    q('.tour-prev').disabled = i === 0;
-    q('.tour-next').textContent = i === steps.length - 1 ? '마치기' : '다음';
-    q('.tour-act').hidden = !cur.act;
-    ui.classList.toggle('tour-live', !!cur.act);
-    pop.hidden = false;
+    glideOnce();
     q('.tour-next').focus({preventScroll: true});
   }
   function start() {
-    steps = STEPS.filter(s => !s.need || s.need(M));
-    storage('set', '1');
+    if (window.demoReplay) window.demoReplay.hold();
+    document.documentElement.classList.add('tour-open');
     ui.hidden = false;
     again.hidden = true;
-    idx = 0;
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
     go(0);
@@ -352,23 +247,15 @@
     cur = null;
     cancelAnimationFrame(raf);
     ui.hidden = true;
+    document.documentElement.classList.remove('tour-open');
     again.hidden = false;
-    storage('set', '1');
+    if (window.demoReplay) window.demoReplay.release();
   }
 
   q('.tour-next').addEventListener('click', () => go(idx + 1));
-  q('.tour-prev').addEventListener('click', () => go(idx - 1));
-  q('.tour-skip').addEventListener('click', end);
+  q('.tour-prev').addEventListener('click', () => (idx === 0 ? end() : go(idx - 1)));
+  q('.tour-x').addEventListener('click', end);
   again.addEventListener('click', start);
-  // 「직접 눌러 보세요」: 밝게 둔 요소 안의 act 를 누르면 화면이 반응할 틈을 두고 다음 단계로
-  document.addEventListener('click', e => {
-    if (idx < 0 || !cur || !cur.act || cur.done) return;
-    const hit = e.target.closest && e.target.closest(cur.step.act);
-    if (!hit || !(cur.els || []).some(el => el.contains(hit) || hit.contains(el))) return;
-    cur.done = true;
-    const my = token;
-    setTimeout(() => { if (my === token) go(idx + 1); }, 700);
-  }, true);
   window.addEventListener('keydown', e => {
     if (idx < 0) return;
     if (e.key === 'ArrowRight') go(idx + 1);
@@ -380,8 +267,5 @@
   }, true);
 
   document.body.append(ui, again);
-  fetch('data/manifest.json').then(r => (r.ok ? r.json() : null)).catch(() => null).then(m => {
-    if (m) M = {...m, tour: m.tour || {}, compare: m.compare || []};
-    if (storage('get') !== '1') start();
-  });
+  start(); // 열 때마다 시작한다
 })();
