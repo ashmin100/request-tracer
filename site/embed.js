@@ -2,6 +2,8 @@
    embed=1  안내·기록 재생 없이 전체 기록 그대로. 위 안내 줄·왼쪽 메뉴를 숨겨 본문이 칸을 채운다
             (안내는 tour.js, 재생·짧은 응답 지연은 static-api.js 가 같은 값을 보고 끈다)
             알림 줄은 남긴다. 기록에 없는 요청·로그처럼 정적 데모라 빠진 것을 알릴 때만 뜬다
+            요청 한 건 화면은 본문(트리·오른쪽 칸)을 칸 높이에 맞춘다. 칸을 본문 위치로 내려 보여 주므로, 맞추지 않으면
+            트리 줄 영역(창 높이의 64%) 아래의 모델 서버 그래프가 칸 밖으로 밀린다. 좌우로 나란한 넓은 배치에서만
    요청 한 건 화면에서 처음 그려진 뒤 한 번만:
    view=tree|chat  실행 트리 / 대화처럼 보기 · tab=causes|span|logs  오른쪽 칸 탭 · expand=all  모두 펼치기
    span=<span_id>  그 구간을 고른다(app.js 가 받는 #/trace/<id>?span= 로 옮겨 준다)
@@ -15,7 +17,13 @@
   document.documentElement.classList.add('embed');
   const css = document.createElement('style');
   css.textContent = `.embed .demo-banner,.embed .nav,.embed .tour-again{display:none!important}
-    .embed .app{grid-template-columns:minmax(0,1fr)}`;
+    .embed .app{grid-template-columns:minmax(0,1fr)}
+    @media (min-width:1001px){
+      .embed .body{flex:none;height:calc(100vh - 8px);grid-template-rows:minmax(0,1fr)}
+      .embed .tree,.embed .side{display:flex;flex-direction:column;min-height:0}
+      .embed #rows{flex:1 1 0;min-height:0;max-height:none}
+      .embed .side .pane{flex:1 1 0;min-height:0;max-height:none}
+    }`;
   document.head.append(css);
 
   // span= 는 app.js 의 첫 라우팅 전에 해시로 옮긴다
