@@ -31,7 +31,7 @@ def test_check_zip_upload(client):
     r = client.post("/api/skills/check", files={"file": ("s.zip", data, "application/zip")})
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"source", "files_scanned", "summary", "auto_exec", "findings", "notes"}
+    assert set(body) == {"source", "files_scanned", "summary", "auto_exec", "findings", "skipped", "notes"}
     assert body["files_scanned"] == 2 and body["source"] == "zip: s.zip"
     assert body["summary"]["high"] >= 2 and body["summary"]["total"] == len(body["findings"])
     assert [f["kind"] for f in body["auto_exec"]] == ["auto_exec"]
@@ -43,7 +43,7 @@ def test_check_zip_upload(client):
 
 
 def test_check_url_uses_fetch(client, monkeypatch):
-    async def fake(url, transport=None):
+    async def fake(url, transport=None, not_read=None):
         assert url == "https://github.com/acme/skills"
         return {"SKILL.md": b"---\nname: a\n---\nok\n"}, "github.com/acme/skills@main"
 

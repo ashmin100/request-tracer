@@ -1982,15 +1982,17 @@ async function runCheck(payload, label) {
       : errorHtml(e).replace(/<button class="btn" data-act="retry">다시 시도<\/button>/, '');
   }
 }
+const skipText = x => `${x.file}: ${x.reason}${x.partial ? '(나머지는 검사함)' : ''}`;
 function skillSummaryText(d) {
-  const f = asList(d.findings), a = asList(d.auto_exec), sm = d.summary || {};
+  const f = asList(d.findings), a = asList(d.auto_exec), sk = asList(d.skipped), sm = d.summary || {};
   return [`스킬 점검: ${d.source || ''}`, `읽은 파일 ${d.files_scanned ?? '-'}개 · 높음 ${sm.high || 0} · 중간 ${sm.mid || 0} · 낮음 ${sm.low || 0}`,
+    ...(sk.length ? ['', '검사하지 못한 파일:', ...sk.map(x => `- ${skipText(x)}`)] : []),
     ...(a.length ? ['', '확인 없이 실행되는 것:', ...a.map(x => `- ${typeof x === 'string' ? x : `${x.title_ko || x.kind || ''} (${x.file || ''}${x.line ? `:${x.line}` : ''})${x.value ? ` ${x.value}` : ''}`}`)] : []),
     ...(f.length ? ['', '위험 목록:', ...f.map(x => `- [${SEV_KO[x.severity] || x.severity}] ${x.file}${x.line ? `:${x.line}` : ''} ${x.title_ko}`)] : []),
     ...(asList(d.notes).length ? ['', '검사 한계:', ...asList(d.notes).map(n => `- ${n}`)] : [])].join('\n');
 }
 function renderSkillResult(d) {
-  const sm = d.summary || {}, finds = asList(d.findings), auto = asList(d.auto_exec), notes = asList(d.notes);
+  const sm = d.summary || {}, finds = asList(d.findings), auto = asList(d.auto_exec), notes = asList(d.notes), skipped = asList(d.skipped);
   const rank = x => SEV[x.severity] ?? 3;
   const byFile = new Map();
   finds.forEach(f => { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); });
@@ -1999,7 +2001,7 @@ function renderSkillResult(d) {
   COPY.length = 0;
   const ci = COPY.push(skillSummaryText(d)) - 1;
   $('skResult').innerHTML = `
-    <div class="sksum"><div><span class="mute">점검 대상</span> <b class="mono">${esc(d.source || '')}</b> <span class="mute">· 읽은 파일 ${esc(fmtInt(d.files_scanned))}개</span></div>
+    <div class="sksum"><div><span class="mute">점검 대상</span> <b class="mono">${esc(d.source || '')}</b> <span class="mute">· 읽은 파일 ${esc(fmtInt(d.files_scanned))}개${skipped.length ? ` · 검사하지 못한 파일 ${esc(fmtInt(skipped.length))}개` : ''}</span></div>
       <button class="btn" data-copy="${ci}">결과 요약 복사</button></div>
     <div class="skcnt">${['high', 'mid', 'low'].map(k => `<div class="sv ${k}"><b>${esc(fmtInt(sm[k] || 0))}</b><span>위험 ${SEV_KO[k]}</span></div>`).join('')}</div>
     ${auto.length ? `<div class="skauto"><b>확인 없이 실행되는 것 ${auto.length}개</b><p class="mute">설치하면 사람이 승인하지 않아도 실행된다. 먼저 살펴본다.</p>
@@ -2007,6 +2009,7 @@ function renderSkillResult(d) {
     ${files.length ? `<div class="skscroll" title="목록 안에서 위아래로 스크롤">${files.map(([f, xs]) => `<div class="skfile"><div class="skfh"><b class="mono">${esc(f)}</b><span class="mute">${xs.length}건</span></div>
       ${xs.map(x => `<div class="skf ${esc(x.severity)}"><div class="skft"><span class="svb ${esc(x.severity)}">${esc(SEV_KO[x.severity] || x.severity)}</span>${x.line ? `<span class="mono mute">${esc(x.line)}번째 줄</span>` : ''}<b>${esc(x.title_ko)}</b>${x.kind ? `<span class="chip" title="${esc(x.kind)}">${esc(SKILL_KIND_KO[x.kind] || x.kind)}</span>` : ''}</div>
         ${x.why_ko ? `<p>${esc(x.why_ko)}</p>` : ''}${x.snippet ? `<pre>${esc(x.snippet)}</pre>` : ''}</div>`).join('')}</div>`).join('')}</div>` : '<div class="note">찾은 위험 요소가 없다.</div>'}
+    ${skipped.length ? `<details class="note skskip"><summary><b>검사하지 못한 파일 ${esc(fmtInt(skipped.length))}개</b> · 위 결과에 이 파일들의 내용은 들어 있지 않다</summary><ul>${skipped.map(x => `<li><span class="mono">${esc(x.file)}</span> ${esc(x.reason)}${x.partial ? '(나머지는 검사함)' : ''}</li>`).join('')}</ul></details>` : ''}
     ${notes.length ? `<div class="sknotes"><b>검사 한계</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`;
 }
 async function loadRecommend(token) {

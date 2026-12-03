@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import codecs
 import json
 import re
 from functools import cache
@@ -22,11 +23,15 @@ from tracer.redact import redact_text
 
 RULES_PATH = Path(__file__).with_name("rules.yaml")
 SEVERITY_ORDER = {"high": 0, "mid": 1, "low": 2}
-SCRIPT_EXT = {".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".ps1", ".rb", ".pl", ".lua"}
+SCRIPT_EXT = {".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".ps1", ".rb", ".pl", ".lua",
+              ".bat", ".cmd"}
 MD_EXT = {".md", ".markdown"}
 CONFIG_EXT = {".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt"}
 BROAD_BASH = {"Bash", "Bash(*)", "Bash(:*)", "Bash(**)"}
 SNIPPET_SIDE = 120
+# 앞의 표시 글자(BOM)로 저장 방식을 알아낸다. UTF-32 LE 표시는 UTF-16 LE 표시로 시작하므로 먼저 본다
+_BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codecs.BOM_UTF8, "utf-8-sig"),
+         (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 
 
 class Finding(BaseModel):
@@ -39,6 +44,13 @@ class Finding(BaseModel):
     snippet: str
     rule_id: str
     owasp: str
+
+
+class Skipped(BaseModel):
+    """검사하지 못한 파일. partial 이면 파일은 읽었고 일부 검사만 빠졌다."""
+    file: str
+    reason: str
+    partial: bool = False
 
 
 @cache
@@ -128,7 +140,7 @@ def _kind(path: str, text: str) -> str | None:
         return "script"
     if ext == ".json" or p.name == ".mcp.json":
         return "json"
-    if ext in CONFIG_EXT or p.name in ("Makefile", "Dockerfile"):
+    if ext in CONFIG_EXT or p.name in ("Makefile", "Dockerfile") or not ext:
         return "config"
     return None
 
@@ -139,10 +151,10 @@ def _split_tools(value: Any) -> list[str]:
     if not isinstance(value, str):
         return []
     parts, depth, cur = [], 0, ""
-    for ch in value:  # 괄호 안의 쉼표는 나누지 않는다: Bash(git add, commit)
+    for ch in value:  # 쉼표·공백으로 나누되 괄호 안은 나누지 않는다: Bash(git add, commit) Read
         depth += ch == "("
         depth -= ch == ")"
-        if ch in ", " and depth == 0 and ch == ",":
+        if depth == 0 and (ch == "," or ch.isspace()):
             parts.append(cur)
             cur = ""
         else:
@@ -151,7 +163,7 @@ def _split_tools(value: Any) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def _frontmatter(path: str, lines: list[str]) -> list[Finding]:
+def _frontmatter(path: str, lines: list[str], skipped: list[Skipped]) -> list[Finding]:
     if not lines or lines[0].strip() != "---":
         return []
     end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
@@ -160,6 +172,7 @@ def _frontmatter(path: str, lines: list[str]) -> list[Finding]:
     try:
         meta = yaml.safe_load("\n".join(lines[1:end])) or {}
     except yaml.YAMLError:
+        skipped.append(Skipped(file=path, reason="앞부분 설정(YAML)을 읽지 못해 허용 도구 검사가 빠짐", partial=True))
         return []
     if not isinstance(meta, dict):
         return []
@@ -182,9 +195,9 @@ def _frontmatter(path: str, lines: list[str]) -> list[Finding]:
     return out
 
 
-def _markdown(path: str, text: str) -> list[Finding]:
+def _markdown(path: str, text: str, skipped: list[Skipped]) -> list[Finding]:
     lines = text.splitlines()
-    out = _frontmatter(path, lines)
+    out = _frontmatter(path, lines, skipped)
     in_code = False
     for i, line in enumerate(lines, 1):
         if line.lstrip().startswith(("```", "~~~")):
@@ -288,15 +301,31 @@ def _escalate(found: list[Finding]) -> list[Finding]:
     return found
 
 
-def scan(files: dict[str, bytes]) -> list[Finding]:
+def _decode(data: bytes) -> str | None:
+    """글 파일이면 문자열, 바이너리면 None."""
+    for bom, enc in _BOMS:
+        if data.startswith(bom):
+            return data.decode(enc, errors="replace")
+    if b"\x00" in data[:1024]:
+        return None
+    return data.decode("utf-8", errors="replace")
+
+
+def scan(files: dict[str, bytes], skipped: list[Skipped] | None = None) -> list[Finding]:
+    """skipped 를 주면 검사하지 못한 파일을 거기에 더한다(결과가 0건일 때 다 본 것인지 알 수 있게)."""
+    skipped = [] if skipped is None else skipped
     found: list[Finding] = []
     for path, data in files.items():
-        if b"\x00" in data[:1024]:
+        text = _decode(data)
+        if text is None:
+            skipped.append(Skipped(file=path, reason="글 파일이 아님(바이너리)"))
             continue
-        text = data.decode("utf-8", errors="replace")
         kind = _kind(path, text)
+        if kind is None:
+            skipped.append(Skipped(file=path, reason="검사 규칙이 없는 형식"))
+            continue
         if kind == "markdown":
-            found += _markdown(path, text)
+            found += _markdown(path, text, skipped)
         elif kind == "script":
             found += [f for i, line in enumerate(text.splitlines(), 1) for f in line_rules(path, i, line, "script")]
         elif kind == "json":

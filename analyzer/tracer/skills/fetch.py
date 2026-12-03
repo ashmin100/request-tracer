@@ -17,7 +17,7 @@ import httpx
 MAX_FILES = 500
 MAX_BYTES = 10 * 1024 * 1024
 TEXT_EXT = {".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".toml", ".sh", ".bash", ".zsh", ".py", ".js",
-            ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".ps1", ".rb", ".pl", ".lua", ".ini", ".cfg"}
+            ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".ps1", ".rb", ".pl", ".lua", ".ini", ".cfg", ".bat", ".cmd"}
 TEXT_NAMES = {"Makefile", "Dockerfile", ".mcp.json"}
 _NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -30,8 +30,9 @@ class FetchError(Exception):
 
 
 def is_text_path(path: str) -> bool:
+    """검사할 파일인지. 확장자 없는 파일은 #! 로 시작하는 스크립트일 수 있어 받는다."""
     p = PurePosixPath(path)
-    return p.suffix.lower() in TEXT_EXT or p.name in TEXT_NAMES
+    return p.suffix.lower() in TEXT_EXT or p.name in TEXT_NAMES or not p.suffix
 
 
 def parse_github_url(url: str) -> tuple[str, str, str | None, str]:
@@ -64,7 +65,9 @@ def _check_limits(count: int, total: int) -> None:
         raise FetchError(413, "파일 크기 합이 10MB 를 넘습니다. 스킬 폴더 하나의 링크로 다시 보내 주세요")
 
 
-async def from_github(url: str, transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, bytes], str]:
+async def from_github(url: str, transport: httpx.AsyncBaseTransport | None = None,
+                      not_read: list[str] | None = None) -> tuple[dict[str, bytes], str]:
+    """not_read 를 주면 검사하지 않는 형식이라 받지 않은 파일 이름을 거기에 더한다."""
     owner, repo, ref, path = parse_github_url(url)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "request-tracer-skill-check"}
     async with httpx.AsyncClient(timeout=15.0, transport=transport, headers=headers, follow_redirects=False) as c:
@@ -81,9 +84,11 @@ async def from_github(url: str, transport: httpx.AsyncBaseTransport | None = Non
             raise FetchError(502, "GitHub 에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요") from None
         if body.get("truncated"):
             raise FetchError(413, "저장소 파일이 너무 많아 목록이 잘렸습니다. 스킬 폴더 하나의 링크로 다시 보내 주세요")
-        blobs = [b for b in body.get("tree") or [] if b.get("type") == "blob"
-                 and (not path or b["path"] == path or b["path"].startswith(path.rstrip("/") + "/"))
-                 and is_text_path(b["path"])]
+        under = [b for b in body.get("tree") or [] if b.get("type") == "blob"
+                 and (not path or b["path"] == path or b["path"].startswith(path.rstrip("/") + "/"))]
+        blobs = [b for b in under if is_text_path(b["path"])]
+        if not_read is not None:
+            not_read += [b["path"] for b in under if not is_text_path(b["path"])]
         if not blobs:
             raise FetchError(404, "그 경로에서 읽을 파일을 찾지 못했습니다")
         _check_limits(len(blobs), sum(int(b.get("size") or 0) for b in blobs))
@@ -112,7 +117,8 @@ def _raise_for(r: httpx.Response, not_found: str) -> None:
         raise FetchError(502, f"GitHub 응답 오류({r.status_code})")
 
 
-def from_zip(data: bytes) -> dict[str, bytes]:
+def from_zip(data: bytes, not_read: list[str] | None = None) -> dict[str, bytes]:
+    """not_read 를 주면 검사하지 않는 형식이라 읽지 않은 파일 이름을 거기에 더한다."""
     if len(data) > MAX_BYTES:
         raise FetchError(413, "zip 파일이 10MB 를 넘습니다")
     try:
@@ -130,6 +136,8 @@ def from_zip(data: bytes) -> dict[str, bytes]:
         total = 0
         for i in infos:
             if not is_text_path(i.filename):
+                if not_read is not None:
+                    not_read.append(i.filename)
                 continue
             buf = bytearray()
             with z.open(i) as fh:  # 머리글의 크기를 믿지 않고 실제로 풀리는 양을 센다(압축 폭탄 방지)
