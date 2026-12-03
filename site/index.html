@@ -11,9 +11,14 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="map.css">
 <link rel="stylesheet" href="tour.css">
+<link rel="stylesheet" href="motion.css">
+<script src="embed.js"></script>
 <style>
 .demo-banner{display:flex;align-items:center;gap:14px;height:36px;box-sizing:border-box;padding:0 16px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:13px;position:sticky;top:0;z-index:30}
-.nav{top:36px;height:calc(100vh - 36px)}
+.nav{top:36px}
+@media (min-width:761px){.nav{height:calc(100vh - 36px)}}
+@media (max-width:560px){.demo-banner{gap:10px;padding:0 10px;font-size:12px}.demo-banner > b,.demo-banner details{display:none}}
+@media (max-width:760px){.lstwrap table{min-width:0}.lstwrap td{white-space:normal}.lstwrap td.nmcell{display:block;text-align:left}.lstwrap td.nmcell::before{display:block}.lstwrap .qp{max-width:none}}
 .demo-banner a{color:inherit}
 .demo-banner .demo-sub{opacity:.75}
 .demo-banner details{position:relative}
@@ -28,7 +33,7 @@
 </head>
 <body>
 <div class="demo-banner" role="note"><b>정적 데모 · 12-02 실제 개발 서버 기록</b>
-  <span class="demo-sub">분석 화면을 기록 스냅숏으로 돌린다 · 새 요청은 들어오지 않는다</span>
+  <span class="demo-sub demo-rp" id="demoReplay"><i aria-hidden="true"></i><span class="rp-t">기록 재생</span><button type="button" hidden></button></span>
   <details id="demoPicks"><summary>상세가 담긴 요청</summary><ul id="demoPickList"></ul></details>
   </div>
 <div class="demo-note" id="demoNote" role="status" hidden></div>
@@ -77,6 +82,7 @@
 <script src="static-api.js"></script>
 <script src="app.js"></script>
 <script src="tour.js"></script>
+<script src="motion.js"></script>
 <script src="map.js"></script>
 </body>
 </html>
