@@ -97,6 +97,7 @@ a.cap:hover{border-color:var(--sub)}
 .live figcaption a{white-space:nowrap;color:var(--llm)}
 .live img{display:block;width:100%;height:auto;background:#fff}
 .live iframe{display:block;width:100%;height:var(--h,640px);border:0;background:#fff}
+.live iframe:focus-visible{outline:2px solid var(--llm);outline-offset:-2px}
 .live .open{display:none}
 @media (min-width:601px){.step .live{margin-left:-72px}}
 .live.cap-only .open{display:block;width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:var(--bg);color:var(--llm);font:500 15px/1.4 "IBM Plex Sans KR",system-ui,sans-serif;cursor:pointer}
@@ -312,7 +313,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
         <p>요청을 열면 웹 서버에서 에이전트까지 이어지는 큰 흐름과 원인이 붙은 구간까지 가는 길만 펼쳐지고, 나머지 가지는 접혀 있습니다. 줄마다 언제 시작해 얼마나 걸렸는지가 막대로 그려지고, 「모두 펼치기」를 누르면 구간 <span class="num">141</span>개가 모두 보입니다. 원인이 붙은 요약 도구(초록 막대)를 펼치면 도구는 <span class="num">17.1</span>초인데 그 안의 모델 호출(파란 막대)은 <span class="num">1.9</span>초 만에 끝납니다. 그 뒤 <span class="num">15.0</span>초 동안 기록된 하위 구간이 없다가, 도구가 끝나기 직전에 사용량 저장(ES 쓰기, <span class="num">81</span>ms)이 빨간 점과 함께 나옵니다.</p>
         <figure class="live" style="--h:780px" data-scroll=".body" data-focus="c752527a39bbdf0f" data-open="c752527a39bbdf0f" data-rows="21" data-src="app/index.html?embed=1&amp;tab=causes&amp;span=c752527a39bbdf0f#/trace/475bca1c4a24463c081eaed3dc262cba" data-href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba">
           <figcaption><span><b>요청 한 건 · 실행 트리</b> · 칸 안에서 위아래로 넘겨 보세요</span><a href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba" target="_blank" rel="noopener">새 창에서 크게 보기</a></figcaption>
-          <img src="shots/02-tree.webp" width="1720" height="8776" alt="모두 펼친 실행 트리 전체. 구간 141개가 한 줄씩 이어지고, AI 서버 부분에서 요약 도구 17.1초 초록 막대 안에 모델 호출 1.9초 파란 막대, 끝에 ES 쓰기 81ms 빨간 점" loading="lazy">
+          <img src="shots/02-tree-ai.webp" width="1720" height="610" alt="실행 트리의 AI 서버 부분. agent.run 아래 요약 도구 17.1초 초록 막대 안에 모델 호출 1.9초 파란 막대, 끝에 ES 쓰기 81ms 빨간 점" loading="lazy">
           <button type="button" class="open">이 자리에서 화면 열기</button>
         </figure>
         <details class="how"><summary>동작 원리</summary><div class="hb">
@@ -825,7 +826,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
 
   // 실제 화면: 넓은 화면은 iframe 을 지연 로드로 바로 띄우고, 좁은 화면은 캡처와 「화면 열기」 버튼
   const wide = window.matchMedia('(min-width:700px)');
-  const boot = fig => {
+  const boot = (fig, byBtn) => {
     if (fig.querySelector('iframe')) return;
     const f = document.createElement('iframe');
     f.loading = 'lazy';
@@ -834,6 +835,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
     f.addEventListener('load', () => steer(f, fig));
     fig.querySelector('img').replaceWith(f);
     fig.classList.remove('cap-only');
+    if (byBtn) f.focus({preventScroll: true}); // 누른 버튼이 사라지므로 포커스를 새 화면으로 옮긴다
   };
   // 요청 한 건 화면은 iframe 안쪽만 트리·오른쪽 칸 영역으로 내린다(바깥 페이지 스크롤은 건드리지 않음).
   // data-focus 가 있으면 트리 칸을 그 구간 줄 근처로 옮긴다. data-rows 는 트리가 다 그려졌다고 볼 줄 수, data-open 은 처음에 펼쳐 둘 구간
@@ -845,7 +847,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       n++;
       let doc, win;
       try { doc = f.contentDocument; win = f.contentWindow; } catch (e) { clearInterval(t); return; }
-      if (!doc) return;
+      if (!doc) { if (n >= 50) clearInterval(t); return; }
       const box = go ? doc.querySelector(go) : null;
       const row = focus ? doc.querySelector(`#rows .r[data-s="${focus}"]`) : null;
       const ready = (!go || box) && (!focus || row) && doc.querySelectorAll('#rows .r[data-s]').length >= need;
@@ -853,7 +855,12 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       clearInterval(t);
       if (box) win.scrollTo(0, box.getBoundingClientRect().top + win.scrollY - 8);
       const tog = fig.dataset.open && doc.querySelector(`#rows .cr[data-tog="${fig.dataset.open}"]`);
-      if (tog && tog.textContent === '▸') tog.click();
+      // 앱은 펼친 줄에 포커스를 주므로, 바깥 페이지의 포커스를 iframe 에 뺏기지 않게 되돌린다
+      if (tog && tog.textContent === '▸') {
+        const prev = document.activeElement;
+        tog.click();
+        if (document.activeElement === f && prev !== f) { f.blur(); if (prev && prev !== document.body) prev.focus({preventScroll: true}); }
+      }
       const rows = doc.getElementById('rows'), at = focus && doc.querySelector(`#rows .r[data-s="${focus}"]`);
       if (at && rows) rows.scrollTop += at.getBoundingClientRect().top - rows.getBoundingClientRect().top - 4 * at.offsetHeight;
     }, 200);
@@ -861,7 +868,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
   document.querySelectorAll('figure.live').forEach(fig => {
     if (wide.matches) boot(fig);
     else fig.classList.add('cap-only');
-    fig.querySelector('.open').addEventListener('click', () => boot(fig));
+    fig.querySelector('.open').addEventListener('click', () => boot(fig, true));
   });
 
   // 펼친 트리 캡처: 처음에는 AI 서버 구간이 보이게 두고, 버튼으로 전체 길이를 펼친다
