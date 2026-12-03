@@ -347,7 +347,7 @@ $('searchForm').addEventListener('submit', e => {
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
-const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, q: '', bin: null, auto: true};
+const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
 const picked = new Set();
 
 ROUTES.traces = async (r, token) => {
@@ -371,6 +371,7 @@ function renderFilters() {
     <button data-tog="error" ${pressed(LF.error)}>오류만</button>
     <button data-tog="causes" ${pressed(LF.causes)}>원인 있음</button>
     <button data-tog="precheck" ${pressed(LF.precheck)}>검사에 걸림</button>
+    <button data-tog="bg" ${pressed(LF.bg)} title="응답을 보낸 뒤에도 학습·색인·저장 같은 작업이 이어진 요청">응답 뒤 작업 있음</button>
     ${LF.q ? `<button data-clear="q" aria-pressed="true">검색: ${esc(LF.q)} ✕</button>` : ''}
     ${LF.bin ? `<button data-clear="bin" aria-pressed="true">${esc(fmtMs(LF.bin[0]))}–${LF.bin[1] === Infinity ? '' : esc(fmtMs(LF.bin[1]))} ✕</button>` : ''}
     <span class="sp"></span>
@@ -392,7 +393,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.min) LF.min = +b.dataset.min;
   else if (b.dataset.tog) LF[b.dataset.tog] = !LF[b.dataset.tog];
   else if (b.dataset.clear) LF[b.dataset.clear] = b.dataset.clear === 'q' ? '' : null;
-  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.tog === 'precheck' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
+  if (b.dataset.tog === 'auto' || b.dataset.tog === 'causes' || b.dataset.tog === 'precheck' || b.dataset.tog === 'bg' || b.dataset.clear === 'bin') { renderFilters(); renderList(); return; }
   LF.bin = null;
   reloadList();
 });
@@ -443,7 +444,7 @@ async function renderList() {
   if (!data.length) { el.innerHTML = await emptyHtml(); return; }
   const {bins, hi} = histBins(data);
   const mx = Math.max(...bins.map(b => b.all), 1);
-  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.precheck || t.precheck_blocked || t.precheck_hits > 0) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
+  const rows = data.filter(t => (!LF.causes || (t.causes || []).length) && (!LF.precheck || t.precheck_blocked || t.precheck_hits > 0) && (!LF.bg || t.background_ms != null) && (!LF.bin || (t.total_ms >= LF.bin[0] && t.total_ms < LF.bin[1])));
   const hist = bins.map((b, i) => {
     const on = LF.bin && LF.bin[0] === b.lo;
     const label = `${fmtMs(b.lo)}${b.hi === Infinity ? ' 이상' : `–${fmtMs(b.hi)}`} · ${b.all}건${b.cz ? ` (원인 ${b.cz})` : ''}`;
@@ -456,13 +457,13 @@ async function renderList() {
     <div class="hist" id="hist">${hist}</div>
     <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
     <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
-    ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">전체</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">응답</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
       <td data-l="시작" class="mono">${esc(fmtTime(t.started_us))}</td>
-      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.in_progress ? '<span class="ip"><i></i>진행 중</span>' : ''}${t.incomplete ? '<span class="cn inc" title="끝 구간이 들어오지 않은 기록">끊김</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}${t.query_preview ? `<div class="qp" title="${esc(t.query_preview)}">${esc(t.query_preview)}</div>` : ''}</td>
+      <td data-l="요청" class="nmcell">${t.error ? '<span class="rid">오류</span>' : ''}${t.in_progress ? (t.background_in_progress ? '<span class="ip" title="응답은 끝났고 응답 뒤 작업이 아직 도는 중"><i></i>뒤 작업 중</span>' : '<span class="ip"><i></i>진행 중</span>') : ''}${t.incomplete ? '<span class="cn inc" title="끝 구간이 들어오지 않은 기록">끊김</span>' : ''}${t.cancelled ? '<span class="cn">중단</span>' : ''}${t.precheck_blocked ? '<span class="pcb">검사 차단</span>' : t.precheck_hits > 0 ? `<span class="pch">검사 ${esc(fmtInt(t.precheck_hits))}건</span>` : ''}${esc(t.root_name)}${t.query_preview ? `<div class="qp" title="${esc(t.query_preview)}">${esc(t.query_preview)}</div>` : ''}</td>
       <td data-l="서비스">${esc(svcLabel(t.service))}</td>
-      <td data-l="전체" class="num">${t.in_progress ? `경과 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}</td>
+      <td data-l="응답" class="num">${t.in_progress && !t.background_in_progress ? `경과 ${esc(fmtMs(t.total_ms))}` : esc(fmtMs(t.total_ms))}${t.background_ms != null ? `<small class="bgt" title="응답을 보낸 뒤 마지막 작업이 끝날 때까지">뒤 작업 ${t.background_in_progress ? '경과 ' : ''}${esc(fmtMs(t.background_ms))}</small>` : ''}</td>
       <td data-l="토큰" class="num">${t.tokens_in || t.tokens_out ? `${esc(fmtK(t.tokens_in))} / ${esc(fmtK(t.tokens_out))}` : '—'}</td>
       <td data-l="원인"><span>${(t.causes || []).map(c => `<span class="rid" title="규칙 ${esc(c)}">${esc(RULES[c] || c)}</span>`).join('') || '<span class="mute">없음</span>'}</span></td></tr>`).join('')}
     </tbody></table></div>` : stateHtml('empty', '조건에 맞는 요청이 없습니다. 필터를 풀어 보세요.').replace('<button class="btn" data-act="retry">다시 시도</button>', '')}`;
@@ -537,7 +538,7 @@ function drawTraceData(id, d, refresh) {
   if (!spans.length) return false;
   const live = d.in_progress != null ? !!d.in_progress : spans.some(s => s.in_progress);
   const oldLogs = refresh ? $('p-logs') : null;
-  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks), live, oldLogs, asList(d.skills_used), d.tokens || null, {query: d.query, answer: d.answer, chatroom: d.chatroom_id});
+  renderTrace(id, spans, asList(d.causes || (d.trace && d.trace.causes)), asList(d.metrics || (d.trace && d.trace.metrics)), d.baseline || null, d.usual_total_ms, !!d.cancelled, asList(d.prechecks), live, oldLogs, asList(d.skills_used), d.tokens || null, {query: d.query, answer: d.answer, chatroom: d.chatroom_id, responseMs: d.total_ms, bgMs: d.background_ms, bgLive: !!d.background_in_progress});
   return live;
 }
 
@@ -594,6 +595,8 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
   const t1 = Math.max(...spans.map(s => s.start_us + s.duration_us));
   const T = Math.max(t1 - t0, 1);
   const pct = us => ((us - t0) / T) * 100;
+  // 응답을 다 보낸 시각. 이 뒤로 이어진 구간(응답 뒤 작업)과 나눠 보이게 시간 막대마다 세로선을 긋는다
+  const respLine = meta.bgMs != null ? `<b class="resp" style="left:${pct(t0 + meta.responseMs * 1000).toFixed(2)}%" title="응답 완료"></b>` : '';
   causes = [...causes].sort((a, b) => (SEV[a.severity] ?? 3) - (SEV[b.severity] ?? 3));
   const causeBy = new Map();
   causes.forEach(c => { if (!causeBy.has(c.span_id)) causeBy.set(c.span_id, []); causeBy.get(c.span_id).push(c); });
@@ -657,8 +660,9 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
 
   view.innerHTML = `
     <div class="tsum">
-      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}${prechecks.some(p => p.blocked) ? '<span class="st pcb">검사 차단</span>' : ''}${live ? '<span class="st ip"><i></i>진행 중</span>' : ''}
-      <span class="kv">${live ? '경과' : '전체'}<b>${esc(fmtMs(T / 1000))}</b></span>
+      <span class="t">${esc(root.name)}</span>${st}${cancelled ? '<span class="st cn" title="사용자나 브라우저가 응답 도중 연결을 끊음">중단</span>' : ''}${prechecks.some(p => p.blocked) ? '<span class="st pcb">검사 차단</span>' : ''}${live ? (meta.bgLive ? '<span class="st ip" title="응답은 끝났고 응답 뒤 작업이 아직 도는 중"><i></i>뒤 작업 중</span>' : '<span class="st ip"><i></i>진행 중</span>') : ''}
+      ${meta.bgMs != null ? `<span class="kv">응답<b>${esc(fmtMs(meta.responseMs))}</b></span><span class="kv" title="응답을 보낸 뒤 마지막 작업이 끝날 때까지">응답 뒤 작업${meta.bgLive ? ' 경과' : ''}<b>${esc(fmtMs(meta.bgMs))}</b></span>`
+        : `<span class="kv">${live ? '경과' : '전체'}<b>${esc(fmtMs(T / 1000))}</b></span>`}
       ${usual != null ? `<span class="kv" title="고른 평소 기준으로 분석 API 가 계산한 값">평소<b>${esc(fmtMs(usual))}</b></span>` : ''}
       <span class="kv">서비스<b>${services.size}</b></span><span class="kv">구간<b>${spans.length}</b></span>
       ${tokens ? `<button type="button" class="kv kvbtn" id="tokBtn" aria-expanded="${!!TV.tokOpen}" title="토큰 자세히">토큰<b>${esc(fmtK(tokens.input))} / ${esc(fmtK(tokens.output))}</b> ${TV.tokOpen ? '▴' : '▾'}</button>`
@@ -745,7 +749,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
         const ms = (gap[1] - gap[0]) / 1000;
         return `<div class="gp" title="하위 구간이 기록되지 않은 시간 ${esc(fmtMs(ms))}. 기다린 시간일 수도, 구간으로 감싸지 않은 처리 시간일 수도 있습니다">
           <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="cr"></span><span>하위 기록 없는 시간</span></span>
-          <span class="lane"><i class="gap" style="left:${pct(gap[0]).toFixed(2)}%;width:${Math.max(((gap[1] - gap[0]) / T) * 100, .3).toFixed(2)}%"></i></span>
+          <span class="lane">${respLine}<i class="gap" style="left:${pct(gap[0]).toFixed(2)}%;width:${Math.max(((gap[1] - gap[0]) / T) * 100, .3).toFixed(2)}%"></i></span>
           <span class="d">${esc(fmtMs(ms))}</span></div>`;
       }
       const nk = sub.get(s.span_id).n, shut = nk > 0 && TV.collapsed.has(s.span_id);
@@ -755,8 +759,8 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       const cz = causeBy.get(s.span_id);
       const newSvc = !parent || parent.service !== s.service;
       return `<button class="r${cz ? ' hot' : ''}${s.error ? ' bad' : ''}${s.span_id === sel ? ' on' : ''}" data-s="${esc(s.span_id)}" aria-pressed="${s.span_id === sel}"${nk ? ` aria-expanded="${!shut}"` : ''}>
-        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="cr"${nk ? ` data-tog="${esc(s.span_id)}" title="${shut ? '하위 구간 펼치기 (→)' : '하위 구간 접기 (←)'}"` : ''} aria-hidden="true">${nk ? (shut ? '▸' : '▾') : ''}</span><span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${s.skill ? `<span class="chip sk">스킬 ${esc(s.skill)}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<span class="chip sum" title="자손 구간 포함 합계 · 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}">Σ ${esc(fmtK(s.tokens_in_total))}/${esc(fmtK(s.tokens_out_total))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}${shut ? `<span class="chip hid" title="접힌 하위 구간 ${esc(fmtInt(nk))}개${sub.get(s.span_id).hot ? ' · 오류나 원인 포함' : ''}">+${esc(fmtInt(nk))}${sub.get(s.span_id).hot ? ' !' : ''}</span>` : ''}</span>
-        <span class="lane"><i class="${s.in_progress ? 'open' : ''}" style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background-color:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
+        <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="cr"${nk ? ` data-tog="${esc(s.span_id)}" title="${shut ? '하위 구간 펼치기 (→)' : '하위 구간 접기 (←)'}"` : ''} aria-hidden="true">${nk ? (shut ? '▸' : '▾') : ''}</span><span class="k" style="background:${kbg}">${esc(kl)}</span><span title="${esc(spanTitle(s))}">${esc(spanTitle(s))}</span>${s.background && !(parent && parent.background) ? '<span class="chip bgc" title="응답을 보낸 뒤에도 이어진 작업">응답 뒤</span>' : ''}${newSvc ? `<span class="chip">${esc(svcLabel(s.service))}</span>` : ''}${s.skill ? `<span class="chip sk">스킬 ${esc(s.skill)}</span>` : ''}${tin != null || tout != null ? `<span class="chip">${esc(fmtK(tin))}/${esc(fmtK(tout))}</span>` : ''}${parents.has(s.span_id) && (s.tokens_in_total || s.tokens_out_total) ? `<span class="chip sum" title="자손 구간 포함 합계 · 입력 ${esc(fmtInt(s.tokens_in_total))} · 출력 ${esc(fmtInt(s.tokens_out_total))}">Σ ${esc(fmtK(s.tokens_in_total))}/${esc(fmtK(s.tokens_out_total))}</span>` : ''}${cz ? `<i class="cz" title="원인 ${esc(cz.map(c => c.rule_id).join(', '))}"></i>` : ''}${shut ? `<span class="chip hid" title="접힌 하위 구간 ${esc(fmtInt(nk))}개${sub.get(s.span_id).hot ? ' · 오류나 원인 포함' : ''}">+${esc(fmtInt(nk))}${sub.get(s.span_id).hot ? ' !' : ''}</span>` : ''}</span>
+        <span class="lane">${respLine}<i class="${s.in_progress ? 'open' : ''}" style="left:${pct(s.start_us).toFixed(2)}%;width:${Math.max((s.duration_us / T) * 100, .3).toFixed(2)}%;background-color:${s.error ? 'var(--red)' : kc}"></i>${ft ? `<u style="left:${pct(ft).toFixed(2)}%" title="첫 토큰 ${esc(fmtMs((ft - s.start_us) / 1000))}"></u>` : ''}</span>
         <span class="d">${esc(fmtMs(s.duration_us / 1000))}${s.in_progress ? '째' : ''}</span></button>`;
     }).join('');
   };

@@ -86,6 +86,31 @@ class Trace(BaseModel):
     def total_ms(self) -> float:
         return (self.end_us - self.start_us) / 1000
 
+    def _response_root(self) -> Span | None:
+        """응답 끝을 알려 주는 맨 위 구간. 부모가 없거나 SERVER 인 루트만 믿는다(조각만 온 trace 는 나누지 않는다)."""
+        r = self.root()
+        return r if r and (r.parent_id is None or r.kind == "server") else None
+
+    def background(self) -> list[Span]:
+        """응답 뒤 작업: 맨 위 구간이 끝난 뒤에도 이어진 구간(BackgroundTasks, 기다리지 않는 비동기 작업)."""
+        r = self._response_root()
+        return [s for s in self.spans if s.end_us > r.end_us + BACKGROUND_GRACE_US] if r else []
+
+    @property
+    def response_ms(self) -> float:
+        """응답까지 걸린 시간. 응답 뒤 작업이 없으면 total_ms 와 같다."""
+        return (self._response_root().end_us - self.start_us) / 1000 if self.background() else self.total_ms
+
+    @property
+    def background_ms(self) -> float | None:
+        """응답이 끝난 뒤 마지막 작업이 끝날 때까지. 응답 뒤 작업이 없으면 None."""
+        bg = self.background()
+        return (max(s.end_us for s in bg) - self._response_root().end_us) / 1000 if bg else None
+
+
+# 서버마다 시계가 조금씩 달라 하위 구간이 루트보다 몇 ms 늦게 끝난 것처럼 보일 수 있다. 그 정도는 응답 뒤 작업으로 세지 않는다
+BACKGROUND_GRACE_US = 1_000_000
+
 
 class MetricPoint(BaseModel):
     ts_us: int

@@ -109,8 +109,10 @@ class TraceSummary(BaseModel):
     error: bool
     cancelled: bool  # 사용자가 중단한 요청(오류율·오류 묶음에서 뺀다)
     query_preview: str | None  # 질문 앞 80자(개발 서버에서만 있음)
-    in_progress: bool  # 아직 끝나지 않은 요청
+    in_progress: bool  # 아직 끝나지 않은 요청(응답 뒤 작업만 남은 경우 포함)
     incomplete: bool  # 루트 없이 끊긴 요청
+    background_ms: float | None  # 응답 뒤 작업 시간(응답이 끝난 뒤 마지막 작업이 끝날 때까지), 없으면 null
+    background_in_progress: bool  # 응답은 끝났고 응답 뒤 작업이 아직 도는 중
     precheck_blocked: bool  # 사전 검사에서 막힌 요청
     precheck_hits: int  # 금지어 수 + 개인정보 건수
     causes: list[str]
@@ -132,6 +134,7 @@ class SpanView(Span):
     io: dict[str, Any] | None  # 입력·출력 원문(개발 서버에서만, 없으면 null)
     tokens_in_total: int | None  # 자기 + 모든 하위 LLM 호출 입력 합(LLM 이 없으면 null)
     tokens_out_total: int | None
+    background: bool  # 응답이 끝난 뒤에도 이어진 구간
 
 
 class TraceDetail(BaseModel):
@@ -144,6 +147,8 @@ class TraceDetail(BaseModel):
     cancelled: bool
     in_progress: bool
     incomplete: bool
+    background_ms: float | None
+    background_in_progress: bool
     prechecks: list[Precheck]
     skills_used: list[str]  # agent.run 의 app.skills.used, 없으면 구간들의 app.skill.name
     tokens: TraceTokens
@@ -340,8 +345,14 @@ class Analyzer:
         self.clock = time.time  # 테스트에서 바꿔 끼운다
 
     def total_ms(self, t: Trace) -> float:
-        """진행 중이면 지금까지 걸린 시간."""
-        return (self.now_us() - t.start_us) / 1000 if t.in_progress else t.total_ms
+        """응답까지 걸린 시간. 응답이 아직 안 끝났으면 지금까지 걸린 시간."""
+        return (self.now_us() - t.start_us) / 1000 if t.in_progress and not t.background() else t.response_ms
+
+    @staticmethod
+    def background_fields(t: Trace) -> dict[str, Any]:
+        """응답 뒤 작업 시간. 아직 열린 구간은 지금까지로 합성돼 있어 그대로 지금까지 걸린 시간이 된다."""
+        return {"background_ms": t.background_ms,
+                "background_in_progress": any(s.in_progress for s in t.background())}
 
     def now_us(self) -> int:
         return int(self.clock() * 1e6)
@@ -476,6 +487,8 @@ def build_router() -> APIRouter:
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         # 서버 기동 때 DB 만들기, 브라우저 페이지 로드, CORS 사전 확인(OPTIONS)처럼 사용자가 보낸 요청이 없는 추적은 목록에서 뺀다
         traces = [t for t in traces if t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans)]
+        if min_ms:  # 저장소는 응답 뒤 작업까지 합친 길이로 거르므로 응답 시간으로 다시 거른다
+            traces = [t for t in traces if a.total_ms(t) >= min_ms]
         if sort == "time":
             traces = traces[:limit]
         if q:
@@ -500,6 +513,7 @@ def build_router() -> APIRouter:
                 trace_id=t.trace_id, started_us=t.start_us, root_name=root.name if root else "",
                 service=root.service if root else "", total_ms=a.total_ms(t),
                 in_progress=t.in_progress, incomplete=t.incomplete, query_preview=preview(query_of(t), 80),
+                **a.background_fields(t),
                 tokens_in=_tokens(t, "gen_ai.usage.input_tokens"), tokens_out=_tokens(t, "gen_ai.usage.output_tokens"),
                 error=any(s.error for s in t.spans), cancelled=is_cancelled(t),
                 precheck_blocked=any(p.blocked for p in pcs), precheck_hits=sum(p.hits for p in pcs),
@@ -538,6 +552,7 @@ def build_router() -> APIRouter:
         causes = [c for c in causes if c.span_id not in hidden]
         totals = subtree_tokens(t)
         views = []
+        bg_ids = {s.span_id for s in t.background()}
         for s, depth in tree_order(t):
             if s.span_id in hidden:
                 continue
@@ -550,11 +565,13 @@ def build_router() -> APIRouter:
                 skill=text(s, "app.skill.name"), io=span_io(s),
                 tokens_in_total=totals[s.span_id][0] if s.span_id in totals else None,
                 tokens_out_total=totals[s.span_id][1] if s.span_id in totals else None,
+                background=s.span_id in bg_ids,
             ))
         if t.in_progress and response is not None:
             response.headers["Cache-Control"] = "no-store"
         return TraceDetail(trace_id=t.trace_id, started_us=t.start_us, total_ms=a.total_ms(t),
                            in_progress=t.in_progress, incomplete=t.incomplete, skills_used=skills_used(t),
+                           **a.background_fields(t),
                            tokens=tokens_with_usual(t, b), query=query_of(t), answer=answer_of(t), chatroom_id=chatroom_of(t),
                            root_name=root.name if root else "", services=_services(t), usual_total_ms=usual,
                            cancelled=is_cancelled(t), prechecks=prechecks(t), spans=views, causes=causes, metrics=pts, metrics_source=a.metrics_source,
@@ -819,10 +836,10 @@ def build_router() -> APIRouter:
                                 error_rate=round(errored[n] / touched[n], 4)) for n in touched if dur[n]]
         n_req = len(traces)
         n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
-        totals = [t.total_ms for t in traces]
+        totals = [t.response_ms for t in traces]
         prev = [t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000)
                 if not t.in_progress]
-        prev_totals = [t.total_ms for t in prev]
+        prev_totals = [t.response_ms for t in prev]
         return Overview(
             requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,
             p50_ms=round(percentile(totals, 0.5), 1) if totals else None,
