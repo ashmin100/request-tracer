@@ -29,40 +29,71 @@
     if (tab) click(`.tabs button[data-p=${tab}]`);
   };
 
+  // 같은 질문 3건(재현 스위치 없음 / 저장 대기 / 모델 서버 대기열)을 찾는 검색어와 그 3건의 회차 비교 묶음(manifest.json 의 compare)
+  const QUERY = '첨부 파일을 세 줄로';
+  const CMP = ['e90684d7410c99df770d6e2093871b4b', TRACE, 'd26382f158c684eb88393d48cdf7a92e'];
+  const SKILL_PICK = '1'; // 미리 점검한 스킬 중 결과가 있는 playwright-cli
+  // 위쪽 검색창으로 목록 검색어를 넣는다(app.js 의 searchForm 이 LF.q 를 바꾸고 목록으로 옮긴다)
+  const search = v => { const b = $('#searchBox'), f = $('#searchForm'); if (b && f) { b.value = v; f.requestSubmit(); } };
+  // 트리 줄의 깊이(들여쓰기 칸 수)
+  const depth = r => r.querySelectorAll('.nm > .g').length;
+  // 스킬 점검 결과는 화면 안의 스크롤 칸에 그려진다. 예시를 골라 결과를 띄우고, 그려지면 sel 을 칸과 화면 안으로 한 번 옮긴다
+  const showSkill = sel => {
+    if (!/playwright-cli/.test(($('#skResult .sksum') || {}).textContent || '')) click(`#demoSkPick [data-demo-skill="${SKILL_PICK}"]`);
+    const bring = n => { const f = $(sel); if (f && /playwright-cli/.test($('#skResult .sksum').textContent)) f.scrollIntoView({block: 'center', behavior: 'instant'}); else if (n) setTimeout(() => bring(n - 1), 100); };
+    bring(30);
+  };
+
   /* ---------- 단계 ----------
      route: 옮길 해시 · ready: prep 전에 기다릴 선택자 · prep: 화면 상태 맞추기
      target: 가리킬 요소(하나 또는 배열, 없으면 화면 가운데 카드) · note: 본문 아래 작은 글 */
   const STEPS = [
     {
       title: 'Tracer 둘러보기',
-      body: 'Tracer 는 AI 채팅 요청 한 건이 어느 단계에서 시간을 쓰고 어디서 실패했는지 추적해 보여 줍니다. 12월 2일 개발 서버에서 기록한 요청으로 주요 화면을 차례로 안내합니다.',
+      body: 'Tracer 는 AI 채팅 요청 한 건이 어느 단계에서 시간을 쓰고 어디서 실패했는지 추적해 보여 줍니다. 실제로 도입하면 요청이 들어오는 대로 목록에 쌓이고, 아직 처리 중인 요청은 구간이 하나씩 채워지는 모습이 보입니다. 이 데모는 그 모습을 보여 주려고 12월 2일 개발 서버에서 약 35분 동안 기록한 요청 28건을 들어온 순서대로 다시 흘립니다. 기다리지 않도록 12배 빠르게 흘리고, 진행 중인 요청을 열면 실제 속도로 바꿉니다.',
+      note: '안내 중에는 재생을 멈추고 기록 전체를 보여 줍니다. 안내를 마치면 처음부터 다시 재생합니다.',
     },
     {
       route: '#/traces',
       ready: '#lfil',
-      // 남아 있는 검색어·응답 시간대 거르기는 목록의 해제 칩으로 푼다(검색어를 풀면 시간대도 같이 풀린다)
-      prep: () => ['q', 'bin'].forEach(k => click(`#lfil [data-clear=${k}]`)),
-      // 다른 거르기로 목록이 비면 빈 목록 안내 칸을 가리킨다
+      prep: () => { click('#lfil [data-clear=bin]'); search(QUERY); },
+      // 검색어가 걸린 뒤 다시 그려진 목록을 가리킨다
       target: () => {
-        const h = $('.lstwrap thead'), b = $('#lbody');
-        return h ? [h, ...$$('.lstwrap tr.row').slice(0, 5)] : b && b.children.length && !b.querySelector('.loading') ? b : null;
+        const rs = $$('.lstwrap tr.row');
+        return $('#lfil [data-clear=q]') && rs.length && rs.length <= 5 ? [$('.lstwrap thead'), ...rs] : null;
       },
-      title: '요청 목록',
-      body: '사용자가 질문을 한 번 보낼 때 생기는 처리 한 건이 한 줄입니다. 시작 시각, 응답 시간, 토큰 수, 감지된 원인을 함께 보여 줘 먼저 살펴볼 요청을 고를 수 있습니다. 안내를 마치면 이 기록이 원래 순서대로 다시 재생됩니다.',
+      title: '목록에서 같은 질문 찾기',
+      body: '사용자가 질문을 한 번 보낼 때 생기는 처리 한 건이 한 줄입니다. 검색창에 질문 일부(「첨부 파일을 세 줄로」)를 넣으면 같은 질문을 보낸 요청 3건이 남습니다. 가장 오래 걸린 29.3초 요청에는 「모델 서버 대기열」, 22.4초 요청에는 「저장 대기」 원인이 붙어 있습니다. 22.4초 요청을 따라가 봅니다.',
+    },
+    {
+      route: `#/trace/${TRACE}`,
+      ready: '.tsum',
+      prep: () => treeView('causes'),
+      target: () => [$('.tsum'), $('.mini')].filter(Boolean),
+      title: '요청 한 건 열기',
+      body: '맨 위 줄은 이 요청의 전체 시간(22.4초), 고른 평소 기준으로 계산한 평소 시간(21.0초), 거친 서비스 수, 구간 수(141개), 토큰 수입니다. 아래 작은 그림은 구간 141개를 시간축에 한 번에 펼친 것입니다.',
     },
     {
       route: `#/trace/${TRACE}`,
       ready: '#treeFold',
       prep: () => {
         treeView('causes');
-        click('#treeFold button[data-f=open]');
-        // 요약 도구 구간이 트리 칸 위쪽에 오게 내린다
+        // 앱의 기본 펼침(원인이 붙은 구간까지 가는 길)에서 요약 도구만 펼친다
+        const t = $(`#rows .cr[data-tog="${TOOL_SPAN}"]`);
+        if (t && t.textContent === '▸') t.click();
         const rows = $('#rows'), r = $(`#rows .r[data-s="${TOOL_SPAN}"]`);
         if (rows && r) rows.scrollTop += r.getBoundingClientRect().top - rows.getBoundingClientRect().top - 60;
       },
-      target: () => { const r = $('#rows'); return r && r.children.length ? [$('.thead'), r].filter(shown) : null; },
-      title: '요청 한 건의 지연 구간',
-      body: '첨부 파일 요약 요청의 실행 트리를 모두 펼쳤습니다. 막대 하나가 구간 하나의 시작과 길이입니다. 요약 도구 구간은 17.1초인데, 안쪽 모델 호출(1.9초)이 끝난 뒤 사용량 저장(es.write)이 시작되기까지 약 15초가 비어 있습니다.',
+      // 요약 도구 줄과 그 아래 하위 줄(빈칸 줄 포함)
+      target: () => {
+        const all = [...($('#rows') || {children: []}).children], i = all.findIndex(r => r.dataset.s === TOOL_SPAN);
+        if (i < 0) return null;
+        const d = depth(all[i]), out = [all[i]];
+        for (let k = i + 1; k < all.length && depth(all[k]) > d; k++) out.push(all[k]);
+        return out.length > 1 ? out : null;
+      },
+      title: '요약 도구 구간 펼치기',
+      body: '막대 하나가 구간 하나의 시작과 길이입니다. 요약 도구는 17.1초인데 안쪽 모델 호출은 1.9초 만에 끝납니다. 그 뒤 하위 구간이 기록되지 않은 15.0초가 빗금 줄로 표시되고, 도구가 끝나기 직전에 사용량 저장(es.write, 81ms)이 나옵니다.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -70,25 +101,72 @@
       prep: () => treeView('causes'),
       target: () => { const p = $('#p-causes'); return p && p.children.length ? [p.closest('.side').querySelector('.tabs'), p] : null; },
       title: '원인 카드',
-      body: 'Tracer 가 규칙으로 찾아낸 지연 원인입니다. 이 요청에서는 도구 결과를 돌려주기 전 사용량 저장을 약 15초 기다린 것이 심각(빨간 띠)으로 잡혔습니다. 카드를 누르면 해당 구간으로 이동합니다.',
+      body: '원인 규칙에 걸린 구간에 이름과 근거 수치를 붙입니다. 「도구 결과 반환 전 저장 대기 15.08초」는 도구 안 마지막 모델 호출이 끝난 뒤 도구가 끝날 때까지 15.08초가 비었고, 그 사이 ES 쓰기는 0.08초였다는 뜻입니다. 저장이 느렸던 것이 아니라 저장 앞에서 멈춰 있던 시간입니다. 카드를 누르면 그 구간으로 이동합니다.',
+    },
+    {
+      route: `#/trace/${TRACE}`,
+      ready: '.vtabs',
+      prep: () => { click(`#rows .r[data-s="${TOOL_SPAN}"]`); treeView('span'); },
+      target: () => { const d = $('#spDist'); return d && d.querySelector('svg') ? d : null; },
+      title: '평소 걸리는 시간과 비교',
+      body: '요약 도구 구간을 고르면 「구간 상세」에 같은 이름 구간의 최근 7일 기록 분포가 나옵니다. 평소 가운데값(p50)은 4.9초, 느린 쪽 10%가 시작되는 값(p90)은 16.5초이고 이번은 17.1초입니다. 평소 기준으로 삼을 기간과 묶음은 위쪽에서 바꿀 수 있습니다.',
+    },
+    {
+      route: `#/compare?ids=${CMP.join(',')}`,
+      target: () => { const t = $('#view .scroll'); return t ? [t, t.nextElementSibling].filter(Boolean) : null; },
+      title: '같은 질문의 다른 회차와 비교',
+      body: '같은 질문 3건의 구간별 시간을 한 표에 놓았습니다. 2회(이 요청)는 모델 구간이 셋 중 가장 짧은데(도구 안 LLM 1.9초, 메인 LLM 3.3초) 전체는 22.4초라, 시간이 모델 밖에서 쓰였습니다. 1회는 ES 저장이 6.1초, 3회는 모델 서버 대기열로 메인 LLM 이 16.6초입니다. 같은 증상이어도 회차마다 원인이 다릅니다.',
+    },
+    {
+      title: '여기까지의 결론',
+      body: '이 요청이 늦게 끝난 이유는 모델이 아니라, 요약 도구가 결과를 돌려주기 전 사용량 저장 앞에서 약 15초 멈춰 있었던 것입니다. 살펴볼 곳은 모델 서버나 ES 쓰기 속도가 아니라 도구가 저장을 기다리는 부분입니다. 목록, 실행 트리, 원인 카드, 평소 분포, 회차 비교로 여기까지 좁혀집니다.',
+      note: '다음부터는 같은 기록을 오류·데이터 보안·서비스 단위로 묶어 보는 화면과, 기록과 별개로 쓰는 스킬 점검입니다.',
     },
     {
       route: '#/errors',
-      target: () => ($('#egs .eg') ? [$('#efil'), $('#egs')] : null),
+      target: () => ($('#egs .eg') ? [$('#efil'), $('#egs'), $('#edet')].filter(shown) : null),
       title: '오류',
-      body: '처리 중 난 오류를 같은 종류끼리 묶어 횟수와 발생 시점을 보여 줍니다. 도구가 실패를 예외로 던지지 않고 결과 글로 모델에 넘긴 경우도 「결과로 넘긴 오류」로 따로 모아, 겉으로는 정상인 요청의 숨은 실패를 찾을 수 있습니다.',
+      body: '처리 중 난 오류를 같은 종류끼리 묶어 횟수와 발생 시점을 보여 주고, 묶음을 고르면 어느 구간의 오류가 요청 실패로 번졌는지 경로로 보여 줍니다. 도구가 실패를 예외로 던지지 않고 결과 글로 모델에 넘긴 경우는 「결과로 넘김」으로 따로 표시해, 겉으로는 정상인 요청의 숨은 실패를 찾습니다.',
     },
     {
       route: '#/security',
       target: () => $('.sec > :first-child:not(.loading)'),
       title: '데이터 보안',
-      body: '요청마다 회사 밖으로 나간 호출과 이메일·전화번호 같은 민감한 값을 세어 위험 등급을 매깁니다. 이 기록에서는 외부 호출이 없었고, 기록을 저장하기 전에 가린 민감한 값 12건이 잡혔습니다.',
+      body: '요청마다 회사 밖으로 나간 호출과 이메일·전화번호 같은 민감한 값을 세어 위험 등급을 매깁니다. 이 기록에서는 외부 호출이 없었고, 기록을 저장하기 전에 가린 민감한 값 12건이 잡혔습니다. 사람 단위 기록은 만들지 않고 요청 단위로만 셉니다.',
+    },
+    {
+      route: '#/map',
+      target: () => { const b = $('#mpBody'); return b && b.querySelector('#map') ? b : null; },
+      title: '서비스 지도',
+      body: '브라우저, 웹 서버, AI 서버, DB, 사내 LLM, Elasticsearch, 파일 서버를 요청 흐름 순으로 놓고, 카드마다 호출 수·평균·p90·느린 원인 비율·에러율을 적습니다. 이 기록에서는 AI 서버 카드가 느린 원인 86.7%로 「문제」 표시입니다. 카드를 누르면 그 서비스에서 오래 걸린 구간과 요청이 나옵니다.',
+    },
+    {
+      route: '#/skills',
+      target: () => ($('#skList') && $('#skList').children.length ? [$('#skCats'), $('#skList')] : null),
+      title: '스킬 추천',
+      body: '업무 분류(문서 작성, 코드 리뷰, 테스트 등 10가지)를 고르면 공개 스킬 모음 사이트의 설치 수가 많은 순으로 스킬을 보여 줍니다. 목록은 12월 2일에 모은 82개입니다. 줄마다 있는 「이 스킬 점검」을 누르면 설치 전 점검으로 이어집니다.',
     },
     {
       route: '#/skills',
       target: () => ($('#demoSkPick') ? [$('.skc .vlh'), $('#skUrlForm'), $('#demoSkPick')].filter(shown) : null),
-      title: '스킬 점검',
-      body: '외부에서 받은 에이전트 스킬을 설치하기 전에, 실행하지 않고 파일만 읽어 위험한 동작을 찾습니다. 미리 점검해 둔 스킬 버튼을 누르면 결과를 볼 수 있습니다.',
+      title: '스킬 점검 시작',
+      body: '외부 스킬을 설치하기 전에, 공개 GitHub 주소를 붙여 넣거나 zip 파일을 올리면 실행하지 않고 파일만 읽어 위험한 동작을 찾습니다. 이 데모에서는 미리 점검해 둔 스킬 3개를 골라 결과를 볼 수 있습니다.',
+    },
+    {
+      route: '#/skills',
+      ready: '#demoSkPick',
+      prep: () => showSkill('#skResult .skcnt'),
+      target: () => (/playwright-cli/.test(($('#skResult .sksum') || {}).textContent || '') ? [$('#skResult .sksum'), $('#skResult .skcnt'), $('#skResult .skauto')].filter(shown) : null),
+      title: '점검 결과',
+      body: 'Playwright CLI 스킬을 점검한 결과입니다. 파일 34개를 읽어 위험 중간 6건을 찾았고, 그중 설치하면 사람이 승인하지 않아도 실행되는 명령이 1개 있습니다(SKILL.md 의 allowed-tools 에 적힌 Bash 명령). 확인 없이 실행되는 것은 맨 위에 따로 모아 먼저 살펴보게 합니다.',
+    },
+    {
+      route: '#/skills',
+      ready: '#demoSkPick',
+      prep: () => showSkill('#skResult .skfile'),
+      target: () => $('#skResult .skfile'),
+      title: '근거 확인',
+      body: '찾은 항목마다 파일 이름, 줄 번호, 해당 코드와 이유가 붙습니다. 예를 들어 scripts/update.js 26번째 줄은 폴더를 통째로 지우는 코드라 지우는 경로를 확인하라고 알려 줍니다. 고치지는 않고, 설치할지는 읽어 본 사람이 정합니다.',
       note: '이 안내는 오른쪽 아래 「튜토리얼 다시 보기」로 다시 열 수 있습니다.',
     },
   ];
@@ -260,6 +338,13 @@
     // 열기 전 포커스로 돌려준다. 없으면(처음 자동으로 열린 경우) 다시 보기 버튼
     (back && back !== document.body && back.isConnected ? back : again).focus({preventScroll: true});
     back = null;
+    // 안내가 넣은 목록 검색어는 거둔다(사용자가 바꾼 검색어는 그대로 둔다). LF·route 는 app.js 의 전역
+    if (typeof LF !== 'undefined' && LF.q === QUERY) {
+      LF.q = '';
+      const b = $('#searchBox');
+      if (b) b.value = '';
+      if (location.hash.startsWith('#/traces') && typeof route === 'function') route();
+    }
     if (window.demoReplay) window.demoReplay.release();
   }
 
