@@ -290,9 +290,16 @@ def build_index(label: str, home_url: str) -> str:
     return html
 
 
+# 공개 데모에 사내 서버 주소가 남지 않게 중립 이름으로 바꾼다
+HOST_ALIASES = {"192.168.1.51": "internal-llm", "192.168.1.84": "internal-embedding"}
+
+
 def dump(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    for host, alias in HOST_ALIASES.items():
+        text = text.replace(host, alias)
+    path.write_text(text, encoding="utf-8")
 
 
 def main() -> int:
