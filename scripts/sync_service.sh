@@ -5,7 +5,7 @@
 # 사용: scripts/sync_service.sh   (커밋하지 않은 변경이 없을 때만)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-DEMO_ONLY=(site intro scripts/build_site_demo.py docs/plan.md docs/ui-mockup.html)
+DEMO_ONLY=(site intro scripts/build_site_demo.py docs/plan.md)
 
 [ -z "$(git status --porcelain)" ] || { echo "커밋하지 않은 변경이 있어 멈춘다." >&2; exit 1; }
 back="$(git branch --show-current)"
