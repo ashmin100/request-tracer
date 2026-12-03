@@ -347,7 +347,8 @@ $('searchForm').addEventListener('submit', e => {
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
-const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
+const LIMITS = [100, 300, 500]; // 분석 API 의 limit 상한이 500
+const LF = {sort: 'time', limit: 100, service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
 const picked = new Set();
 
 ROUTES.traces = async (r, token) => {
@@ -365,6 +366,7 @@ function renderFilters() {
   const pressed = b => `aria-pressed="${b}"`;
   $('lfil').innerHTML = `
     <select id="fSort" aria-label="정렬"><option value="time"${LF.sort === 'time' ? ' selected' : ''}>최근 순</option><option value="tokens"${LF.sort === 'tokens' ? ' selected' : ''}>토큰 많은 순</option></select>
+    <select id="fLimit" aria-label="최대 건수">${LIMITS.map(n => `<option value="${n}"${LF.limit === n ? ' selected' : ''}>최대 ${n}건</option>`).join('')}</select>
     <select id="fSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(s => `<option value="${esc(s)}"${s === LF.service ? ' selected' : ''}>${esc(svcLabel(s))}</option>`).join('')}</select>
     ${RANGES.map(([k, l]) => `<button data-range="${k}" ${pressed(LF.range === k)}>${l === '전체' ? '전체 기간' : `최근 ${esc(l)}`}</button>`).join('')}
     ${MINS.map(([v, l]) => `<button data-min="${v}" ${pressed(LF.min === v)}>${esc(l)}</button>`).join('')}
@@ -380,6 +382,7 @@ function renderFilters() {
 document.addEventListener('change', e => {
   if (e.target.id === 'fSvc') { LF.service = e.target.value; LF.bin = null; reloadList(); }
   if (e.target.id === 'fSort') { LF.sort = e.target.value; reloadList(); }
+  if (e.target.id === 'fLimit') { LF.limit = +e.target.value; reloadList(); }
   if (e.target.matches('input[data-pick]')) {
     const id = e.target.dataset.pick;
     if (e.target.checked) picked.add(id); else picked.delete(id);
@@ -411,6 +414,7 @@ async function loadList(token, showLoading) {
   if (LF.error) p.set('error', 'true');
   if (LF.q) p.set('q', LF.q);
   if (LF.sort === 'tokens') p.set('sort', 'tokens');
+  p.set('limit', String(LF.limit));
   if (showLoading) $('lbody').innerHTML = loadingHtml();
   try {
     const d = await api(`/api/traces?${p}`);
@@ -456,7 +460,7 @@ async function renderList() {
     <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">막대 하나는 응답 시간이 비슷한 요청 묶음입니다 &nbsp;<i class="sw" style="background:var(--red)"></i>느려진 원인을 찾은 요청 &nbsp;막대를 누르면 그 응답 시간대 요청만 아래 목록에 남습니다</span></div>
     <div class="hist" id="hist">${hist}</div>
     <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
-    <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
+    <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${[data.length >= LF.limit ? `${LF.sort === 'tokens' ? '토큰 많은' : '최근'} ${fmtInt(LF.limit)}건까지만 받았습니다. 더 보려면 최대 건수를 늘리거나 기간을 좁히세요` : '', rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''].filter(Boolean).join(' · ')}</span></div>
     ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">응답</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>

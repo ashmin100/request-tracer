@@ -107,6 +107,12 @@ def test_trace_list_search_by_chatroom_or_trace_id(client):
     assert client.get("/api/traces", params={"error": True}).json()[0]["trace_id"] == ERR
 
 
+def test_trace_list_search_reaches_past_limit(client, store):
+    # 검색은 limit 으로 자르기 전에 걸러야 기간 안의 오래된 요청도 찾는다(SLOW 가 ERR 보다 오래됨)
+    assert [x["trace_id"] for x in client.get("/api/traces", params={"q": "room-7", "limit": 1}).json()] == [SLOW]
+    assert store.calls[0]["limit"] == 1000  # 목록 조회(뒤의 평소 값 조회가 아니라)
+
+
 def test_trace_detail(client):
     body = client.get(f"/api/traces/{SLOW}").json()
     assert body["trace_id"] == SLOW and body["total_ms"] == 64000.0
