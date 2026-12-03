@@ -118,6 +118,7 @@ button{font:inherit;color:inherit}
 .chip.sk{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,var(--line))}
 .r .chip.sk{flex:0 1 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nm>span[title]{flex:0 1 auto;min-width:72px}
+.nm>span.chip.hid{flex:none;min-width:0}
 .kv.skl{display:inline-flex;gap:4px;align-items:center;white-space:normal;flex-wrap:wrap}
 .chip.sum{color:var(--ink);font-weight:600;border-style:dashed}
 .tsort{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 16px 2px;font-size:12px}
@@ -273,6 +274,9 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r:hover{background:var(--panel)}
 .r:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .r.on{background:var(--sel);border-left-color:var(--blue)}
+.gp{display:grid;grid-template-columns:minmax(200px,40%) minmax(0,1fr) 64px;gap:10px;align-items:center;padding:2px 16px;font-size:12px;color:var(--mute);border-left:3px solid transparent}
+.gp .d{color:var(--mute)}
+.lane i.gap{background:repeating-linear-gradient(135deg,var(--mute) 0 1.5px,transparent 1.5px 5px)}
 .r.hot .d{color:var(--redt);font-weight:600}
 .r.bad .nm>span:not(.g):not(.k):not(.cr):not(.chip){color:var(--redt)}
 .nm{display:flex;align-items:center;gap:6px;overflow:hidden}
@@ -404,8 +408,8 @@ tr.row td.nmcell{overflow-wrap:anywhere}
   .nav .logo,.nav .env{display:none}.nav a.tab{white-space:nowrap;flex:none}.nav small{display:none}
   .bbar .actual{margin-left:0}.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.seg button{text-align:center;padding:4px 0;border-bottom:1px solid var(--line)}.seg button:nth-child(4n){border-right:0}.seg button:nth-last-child(-n+4){border-bottom:0}.segm{grid-template-columns:repeat(3,minmax(0,1fr))}.segm button,.segm button:nth-child(4n){border-right:1px solid var(--line);border-bottom:0}.segm button:last-child{border-right:0}.search{margin-left:0;width:100%}.search input{width:100%}
   .thead{display:none}
-  .r{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"n d" "l l";row-gap:4px}
-  .r .nm{grid-area:n}.r .lane{grid-area:l}.r .d{grid-area:d}
+  .r,.gp{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"n d" "l l";row-gap:4px}
+  .r .nm,.gp .nm{grid-area:n}.r .lane,.gp .lane{grid-area:l}.r .d,.gp .d{grid-area:d}
   .two{grid-template-columns:1fr}
   table{font-size:13px}th,td{padding:6px 4px}
   .stack thead{display:none}

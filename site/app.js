@@ -621,6 +621,18 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     return s.duration_us - cov;
   };
   const slow = spans.map(s => [s, selfUs(s)]).filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // 하위 기록 없는 시간: 끝난 구간 안에서 자손 구간이 하나도 덮지 않은 빈칸. 대기인지 감싸지 않은 처리인지는 모르므로 이름을 붙이지 않는다.
+  // 1초·부모 시간 30% 미만은 서버 사이 시계 차이로 생기는 빈칸과 섞여 그리지 않는다
+  const holes = new Map();
+  spans.forEach(s => {
+    const d = desc(s), end = s.start_us + s.duration_us;
+    if (s.in_progress || !d.length || d.some(c => c.in_progress)) return;
+    const iv = d.map(c => [Math.max(c.start_us, s.start_us), Math.min(c.start_us + c.duration_us, end)]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+    const h = [];
+    let at = s.start_us;
+    [...iv, [end, end]].forEach(([a, b]) => { if (a - at >= Math.max(1e6, s.duration_us * 0.3)) h.push([at, a]); at = Math.max(at, b); });
+    if (h.length) holes.set(s.span_id, h);
+  });
   // 원인 카드는 규칙별로 묶는다. 묶음 안은 대상 구간 시간이 긴 순, 묶음 사이는 심각도(카드 색) 먼저, 그다음 대표의 시간 순
   const impact = c => (byId.get(c.span_id) || {duration_us: 0}).duration_us;
   const sev = g => Math.min(...g.map(c => SEV[c.severity] ?? 3));
@@ -717,7 +729,25 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
     });
   };
   const drawRows = () => {
-    $('rows').innerHTML = visibleRows().map(({s, depth, parent}) => {
+    // 시간순일 때만 빈칸 줄을 자식 줄 사이 제자리에 끼운다
+    const out = [], open = [];
+    const flush = o => out.push(...o.h.map(gap => ({gap, depth: o.depth + 1})));
+    visibleRows().forEach(x => {
+      while (open.length && x.depth <= open.at(-1).depth) flush(open.pop());
+      const top = open.at(-1);
+      if (top && x.depth === top.depth + 1) while (top.h.length && top.h[0][1] <= x.s.start_us) out.push({gap: top.h.shift(), depth: x.depth});
+      out.push(x);
+      if (TV.order === 'time' && holes.has(x.s.span_id) && !TV.collapsed.has(x.s.span_id)) open.push({depth: x.depth, h: [...holes.get(x.s.span_id)]});
+    });
+    while (open.length) flush(open.pop());
+    $('rows').innerHTML = out.map(({s, depth, parent, gap}) => {
+      if (gap) {
+        const ms = (gap[1] - gap[0]) / 1000;
+        return `<div class="gp" title="하위 구간이 기록되지 않은 시간 ${esc(fmtMs(ms))}. 기다린 시간일 수도, 구간으로 감싸지 않은 처리 시간일 수도 있습니다">
+          <span class="nm">${'<span class="g"></span>'.repeat(depth)}<span class="cr"></span><span>하위 기록 없는 시간</span></span>
+          <span class="lane"><i class="gap" style="left:${pct(gap[0]).toFixed(2)}%;width:${Math.max(((gap[1] - gap[0]) / T) * 100, .3).toFixed(2)}%"></i></span>
+          <span class="d">${esc(fmtMs(ms))}</span></div>`;
+      }
       const nk = sub.get(s.span_id).n, shut = nk > 0 && TV.collapsed.has(s.span_id);
       const [kl, kc, kbg] = KC[category(s)];
       const tin = s.attrs && s.attrs['gen_ai.usage.input_tokens'], tout = s.attrs && s.attrs['gen_ai.usage.output_tokens'];
