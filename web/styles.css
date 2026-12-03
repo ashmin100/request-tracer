@@ -118,7 +118,7 @@ button{font:inherit;color:inherit}
 .chip.sk{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,var(--line))}
 .r .chip.sk{flex:0 1 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nm>span[title]{flex:0 1 auto;min-width:72px}
-.nm>span.chip.hid{flex:none;min-width:0}
+.nm>span.chip.hid,.nm>span.chip.bgc{flex:none;min-width:0}
 .kv.skl{display:inline-flex;gap:4px;align-items:center;white-space:normal;flex-wrap:wrap}
 .chip.sum{color:var(--ink);font-weight:600;border-style:dashed}
 .tsort{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 16px 2px;font-size:12px}
@@ -288,6 +288,9 @@ td.lq{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lane{position:relative;height:18px;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
 .lane i{position:absolute;top:4px;height:10px;border-radius:3px;min-width:2px}
 .lane u{position:absolute;top:1px;width:2px;height:16px;background:var(--ink)}
+.lane b.resp{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--mute)}
+.chip.bgc{font-family:var(--disp);color:var(--mute);border-style:dashed}
+.num small.bgt{display:block;margin-top:2px;font:400 11px/1.2 var(--disp);color:var(--mute)}
 .d{text-align:right;font:12px var(--mono);color:var(--ink);white-space:nowrap}
 .side{background:var(--panel);display:flex;flex-direction:column}
 .tabs{display:flex;border-bottom:1px solid var(--line)}

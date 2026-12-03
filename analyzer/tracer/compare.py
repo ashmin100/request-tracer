@@ -40,6 +40,6 @@ def compare(traces: list[Trace]) -> list[CompareRow]:
             k = segment_of(t, s)
             if k:
                 seg[k] += s.duration_us / 1000
-        rows.append(CompareRow(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.total_ms,
+        rows.append(CompareRow(trace_id=t.trace_id, started_us=t.start_us, total_ms=t.response_ms,
                                segments={k: round(v, 1) for k, v in seg.items()}))
     return rows
