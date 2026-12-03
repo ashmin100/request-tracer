@@ -1,8 +1,9 @@
 /* 정적 데모의 화면 전환 움직임(motion.js)과 기록 재생 표시. 색은 styles.css 의 토큰을 쓴다 */
 .lane i,.mini i{transform-origin:left center}
 @media (prefers-reduced-motion:no-preference){
-  tr.rp-new{animation:rp-in .45s cubic-bezier(.2,.7,.2,1) both}
-  tr.rp-new td{animation:rp-glow 2.4s ease-out both}
+  /* --rp-d: 다시 그려진 줄은 motion.js 가 음수 지연을 줘 움직이던 자리부터 잇는다 */
+  tr.rp-new{animation:rp-in .45s cubic-bezier(.2,.7,.2,1) var(--rp-d,0s) both}
+  tr.rp-new td{animation:rp-glow 2.4s ease-out var(--rp-d,0s) both}
   @keyframes rp-in{from{opacity:0;transform:translateY(-8px)}}
   @keyframes rp-glow{from{background-color:var(--sel)}}
 }

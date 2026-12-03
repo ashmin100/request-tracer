@@ -59,6 +59,15 @@
     if (!LF.auto || document.hidden || !/^(#\/?(traces)?(\?.*)?)?$/.test(location.hash)) return;
     loadList(gen, false);
   }
+  // 시계가 움직인 뒤 새로 시작한 요청을 도착으로 적고, 시작·끝난 요청이 있으면 목록을 다시 부른다
+  function settle(t) {
+    const n = started(), live = liveIds();
+    if (n === RP.seen && live === RP.live) return;
+    RP.rows.slice(RP.seen, n).forEach(x => RP.arrived.set(x.trace_id, t));
+    RP.seen = n;
+    RP.live = live;
+    pushList();
+  }
   function tick() {
     const t = performance.now(), dt = Math.min(t - RP.last, 1000) / 1000; // 탭이 숨었다 돌아와도 한 번에 1초까지만
     RP.last = t;
@@ -68,13 +77,17 @@
     const next = RP.rows.find(x => x.started_us > RP.now);
     if (next && !liveIds() && next.started_us - RP.now > SKIP_S * SPEED * 1e6) RP.now = next.started_us - LEAD_S * SPEED * 1e6;
     if (RP.now >= RP.t1) { RP.now = RP.t1; RP.state = 'done'; }
-    const n = started(), live = liveIds();
-    if (n !== RP.seen || live !== RP.live) {
-      RP.rows.slice(RP.seen, n).forEach(x => RP.arrived.set(x.trace_id, t));
-      RP.seen = n;
-      RP.live = live;
-      pushList();
-    }
+    settle(t);
+    banner();
+  }
+  // 아직 시작 전인 요청을 직접 열면(상세 목록·링크) 시계를 그 요청의 시작으로 당겨 진행 중으로 연다.
+  // 그대로 두면 목록에 없는 요청이 끝난 모습으로 열리고, 시계가 시작에 닿는 순간 화면은 그대로인데 1배속으로 묶인다
+  function catchUp(id) {
+    if (RP.state !== 'play' && RP.state !== 'pause') return;
+    const t = RP.rows.find(x => x.trace_id === id);
+    if (!t || t.started_us <= RP.now) return;
+    RP.now = t.started_us;
+    settle(performance.now());
     banner();
   }
   if (!EMBED) setInterval(tick, 250);
@@ -113,7 +126,8 @@
   function replayRow(t) {
     if (t.started_us > RP.now) return null;
     if (!openAt(t, RP.now)) return t;
-    return {...t, in_progress: true, total_ms: (RP.now - t.started_us) / 1000, causes: [], tokens_in: 0, tokens_out: 0, error: false};
+    return {...t, in_progress: true, total_ms: (RP.now - t.started_us) / 1000, causes: [], tokens_in: 0, tokens_out: 0, error: false,
+      cancelled: false, incomplete: false, precheck_blocked: false, precheck_hits: 0};
   }
   // 요청 한 건: 재생 시계보다 늦게 시작한 구간은 빼고, 아직 안 끝난 구간은 시계까지만 그리고 진행 중으로 둔다.
   // 실제 분석 API 가 진행 중 요청에 주는 모양을 따른다(app.js 는 d.in_progress 와 구간의 in_progress 로 판단)
@@ -127,13 +141,17 @@
         io: null, error: false, error_message: null, ttft_ms: null, tokens_in: null, tokens_out: null, tokens_per_sec: null, tokens_in_total: null, tokens_out_total: null};
     });
     return {...d, spans, in_progress: true, total_ms: (now - d.started_us) / 1000, answer: null, tokens: null,
+      cancelled: false, incomplete: false, prechecks: [],
+      skills_used: asList(d.skills_used).filter(k => d.spans.some(s => s.start_us <= now && s.attrs && s.attrs['app.skill.name'] === k)),
       causes: asList(d.causes).filter(c => done.has(c.span_id)).map(c => ({...c, provisional: true})),
       metrics: asList(d.metrics).filter(p => p.ts_us <= now)};
   }
 
   /* ---------- 알림 줄 ---------- */
   const notes = new Map();
-  function note(key, html) {
+  let nav = 0; // 화면이 바뀔 때마다 올린다. 요청을 보낼 때 값을 잡아 두고, 그 사이 화면이 바뀌었으면 알림을 띄우지 않는다
+  function note(at, key, html) {
+    if (at !== nav) return;
     notes.set(key, html);
     const el = document.getElementById('demoNote');
     if (!el) return;
@@ -141,6 +159,7 @@
     el.hidden = false;
   }
   window.addEventListener('hashchange', () => { // app.js 의 라우터보다 먼저 등록돼 먼저 지운다
+    nav++;
     notes.clear();
     const el = document.getElementById('demoNote');
     if (el) { el.hidden = true; el.innerHTML = ''; }
@@ -151,9 +170,9 @@
   const json = (data, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
   const notFound = () => json({detail: {status: 'not_found', message: '정적 데모 기록에 없음'}}, 404);
 
-  function checkBaseline(q) {
+  function checkBaseline(q, at) {
     const nonDefault = BL_KEYS.some(k => q.has(k) && q.get(k) !== (DEFAULT_BL[k] ?? ''));
-    if (nonDefault) note('bl', '정적 데모: 평소 기준은 기본값(최근 7일·같은 구간·300건)만 담았습니다. 바꾼 기준 대신 기본값 결과를 보여 줍니다.');
+    if (nonDefault) note(at, 'bl', '정적 데모: 평소 기준은 기본값(최근 7일·같은 구간·300건)만 담았습니다. 바꾼 기준 대신 기본값 결과를 보여 줍니다.');
   }
 
   async function traceList(m, q) {
@@ -176,11 +195,11 @@
     return q.get('sort') === 'tokens' ? out : out.sort((a, b) => b.started_us - a.started_us);
   }
 
-  async function traceLogs(m, id, q) {
+  async function traceLogs(m, id, q, at) {
     const t = m.traces[id];
     const pack = t && t.logs ? await load(t.logs) : null;
     if (!pack) {
-      if (t) note('logs', '정적 데모: 이 요청의 로그 줄은 용량 때문에 담지 않았습니다.');
+      if (t) note(at, 'logs', '정적 데모: 이 요청의 로그 줄은 용량 때문에 담지 않았습니다.');
       return {enabled: true, request_ids: [], lines: [], truncated: false, searched_files: []};
     }
     const want = (q.get('files') || '').split(',').filter(Boolean);
@@ -191,11 +210,11 @@
     return {...src, lines: asList(src.lines).filter(l => keep(l.file)), searched_files: asList(src.searched_files).filter(keep)};
   }
 
-  async function compare(m, body) {
+  async function compare(m, body, at) {
     const ids = [...new Set(asList(body && body.trace_ids))].sort();
     const hit = m.compare.find(c => c.ids.length === ids.length && [...c.ids].sort().every((x, i) => x === ids[i]));
     if (hit) return load(hit.file);
-    note('cmp', `정적 데모: 회차 비교는 미리 계산한 묶음만 볼 수 있습니다 — ${m.compare.map(c => `<a href="#/compare?ids=${c.ids.map(encodeURIComponent).join(',')}">${esc(c.label)}</a>`).join(' · ')}`);
+    note(at, 'cmp', `정적 데모: 회차 비교는 미리 계산한 묶음만 볼 수 있습니다 — ${m.compare.map(c => `<a href="#/compare?ids=${c.ids.map(encodeURIComponent).join(',')}">${esc(c.label)}</a>`).join(' · ')}`);
     return [];
   }
 
@@ -218,29 +237,31 @@
     return {...d, items};
   }
 
-  async function answer(url, init) {
+  async function answer(url, init, at) {
     const m = await manifest;
     if (!m) return json({detail: '정적 데모 기록(data/manifest.json)을 읽지 못했습니다'}, 503);
     const p = url.pathname, q = url.searchParams;
     if (p === '/healthz') return json({status: 'ok', jaeger: true, metrics_source: m.metrics_source});
-    if (!p.startsWith('/api/skills')) checkBaseline(q);
+    if (!p.startsWith('/api/skills')) checkBaseline(q, at);
     let x;
     if (p === '/api/traces') return json(await traceList(m, q));
     if ((x = /^\/api\/traces\/([0-9a-f]{32})$/.exec(p))) {
       const t = m.traces[x[1]];
       if (!t) {
-        note('trace', `정적 데모: 이 요청은 상세 기록을 담지 않았습니다. 상세가 담긴 요청 — ${traceLinks(m)}`);
+        note(at, 'trace', `정적 데모: 이 요청은 상세 기록을 담지 않았습니다. 상세가 담긴 요청 — ${traceLinks(m)}`);
         return notFound();
       }
       await RP.ready;
+      catchUp(x[1]);
       return json(replayTrace(await load(t.file)));
     }
     if ((x = /^\/api\/traces\/([0-9a-f]{32})\/causes$/.exec(p))) {
       const t = m.traces[x[1]];
       await RP.ready;
+      if (t) catchUp(x[1]);
       return t ? json(asList(replayTrace(await load(t.file)).causes)) : notFound();
     }
-    if ((x = /^\/api\/traces\/([0-9a-f]{32})\/logs$/.exec(p))) return json(await traceLogs(m, x[1], q));
+    if ((x = /^\/api\/traces\/([0-9a-f]{32})\/logs$/.exec(p))) return json(await traceLogs(m, x[1], q, at));
     if ((x = /^\/api\/threads\/(.+)$/.exec(p))) {
       const id = decodeURIComponent(x[1]), f = m.threads[id];
       return json(f ? await load(f) : {chatroom_id: id, requests: []});
@@ -251,7 +272,7 @@
       const hit = d && d[`${q.get('name') || ''}\t${q.get('service') || ''}`];
       return hit ? json(hit) : notFound(); // 404 면 화면이 분포 칸을 숨긴다
     }
-    if (p === '/api/compare') return json(await compare(m, init && typeof init.body === 'string' ? JSON.parse(init.body) : null));
+    if (p === '/api/compare') return json(await compare(m, init && typeof init.body === 'string' ? JSON.parse(init.body) : null, at));
     if (p === '/api/skills/check') return skillsCheck(m, init);
     if (p === '/api/skills/recommend') return json(await recommend(q));
     const fixed = m.files[p];
@@ -271,8 +292,9 @@
   window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.origin !== location.origin || !(url.pathname === '/healthz' || url.pathname.startsWith('/api/'))) return realFetch(input, init);
+    const at = nav;
     await wait(url.pathname);
-    return answer(url, init); // 기다린 뒤에 만들어 재생 시계가 답하는 순간과 맞게 한다
+    return answer(url, init, at); // 기다린 뒤에 만들어 재생 시계가 답하는 순간과 맞게 한다
   };
 
   /* ---------- 화면 덧붙임: 상세가 담긴 요청 목록, 미리 점검한 스킬 고르기 ---------- */

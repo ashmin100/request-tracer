@@ -1,10 +1,11 @@
 /* 정적 데모를 다른 페이지의 iframe 안에 화면 하나로 넣을 때 쓰는 모드. ?embed=1 일 때만 움직이고, 없으면 아무것도 하지 않는다.
-   embed=1  안내·기록 재생 없이 전체 기록 그대로. 위 안내 줄·알림 줄·왼쪽 메뉴를 숨겨 본문이 칸을 채운다
+   embed=1  안내·기록 재생 없이 전체 기록 그대로. 위 안내 줄·왼쪽 메뉴를 숨겨 본문이 칸을 채운다
             (안내는 tour.js, 재생·짧은 응답 지연은 static-api.js 가 같은 값을 보고 끈다)
+            알림 줄은 남긴다. 기록에 없는 요청·로그처럼 정적 데모라 빠진 것을 알릴 때만 뜬다
    요청 한 건 화면에서 처음 그려진 뒤 한 번만:
    view=tree|chat  실행 트리 / 대화처럼 보기 · tab=causes|span|logs  오른쪽 칸 탭 · expand=all  모두 펼치기
    span=<span_id>  그 구간을 고른다(app.js 가 받는 #/trace/<id>?span= 로 옮겨 준다)
-   요청 목록: q=<글>  검색 칸에 넣고 찾은 것처럼 걸러서 연다
+   요청 목록: q=<글>  검색 칸에 넣고 찾은 것처럼 걸러서 연다. 요청 번호 모양(16진수)이어도 그 한 건으로 옮기지 않고 목록을 거른다
    스킬 점검 화면: skill=<번호>  data/manifest.json 의 skills 순서로 미리 점검한 스킬 결과를 연다
    app.js 보다 먼저(head 에서) 읽혀야 한다. scripts/build_site_demo.py 가 index.html 에 끼워 넣는다. */
 'use strict';
@@ -13,7 +14,7 @@
   if (P.get('embed') !== '1') return;
   document.documentElement.classList.add('embed');
   const css = document.createElement('style');
-  css.textContent = `.embed .demo-banner,.embed .demo-note,.embed .nav,.embed .tour-again{display:none!important}
+  css.textContent = `.embed .demo-banner,.embed .nav,.embed .tour-again{display:none!important}
     .embed .app{grid-template-columns:minmax(0,1fr)}`;
   document.head.append(css);
 
@@ -37,11 +38,13 @@
     }
   }
   document.addEventListener('DOMContentLoaded', () => {
-    // q= 는 app.js 의 검색 칸 제출 처리를 그대로 탄다(app.js 는 이때 이미 읽혀 첫 화면을 그리는 중이다)
+    // q= 는 목록 검색어로 넣고 목록을 다시 그린다(app.js 는 이때 이미 읽혀 첫 화면을 그리는 중이다).
+    // 검색 칸 제출은 16-32자리 16진수를 요청 번호로 보고 그 한 건으로 옮기므로, app.js 의 전역(LF·route)을 빌려 검색어만 넣는다.
+    // 이름이 바뀌면 검색 칸 제출로 돌아간다
     const q = P.get('q'), form = document.getElementById('searchForm');
     if (q && form && /^(#\/?(traces)?(\?.*)?)?$/.test(location.hash)) {
       document.getElementById('searchBox').value = q;
-      form.requestSubmit();
+      if (typeof LF === 'object' && typeof route === 'function') { LF.q = q.trim(); route(); } else form.requestSubmit();
     }
     const view = document.getElementById('view');
     if (view) new MutationObserver(apply).observe(view, {childList: true, subtree: true});

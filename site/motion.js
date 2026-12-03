@@ -10,7 +10,8 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const EASE = 'cubic-bezier(.2,.7,.2,1)';
   const done = new WeakSet(); // 이미 본 요소. 같은 요소를 두 번 움직이지 않는다
-  const shownAt = new Map(); // 목록 줄 id → 움직인 도착 시각. 5초 새로고침으로 다시 그려져도 한 번만
+  const GLOW_MS = 2400; // motion.css 의 rp-glow 길이
+  const shownAt = new Map(); // 목록 줄 id → {at: 도착 시각, t: 움직이기 시작한 시각}. 다시 그려져도 처음부터 다시 움직이지 않는다
   let traceId = null, bars = new Map(); // 지금 열린 요청과, 구간마다 마지막으로 그린 막대 자리
 
   function newRows() {
@@ -18,28 +19,38 @@
     view.querySelectorAll('tr.row[data-trace]').forEach(tr => {
       if (done.has(tr)) return;
       done.add(tr);
-      const id = tr.dataset.trace, at = window.demoReplay.arrivedAt(id);
-      if (!at || performance.now() - at > 2000 || shownAt.get(id) === at) return;
-      shownAt.set(id, at);
+      const id = tr.dataset.trace, at = window.demoReplay.arrivedAt(id), now = performance.now(), s = shownAt.get(id);
+      if (!at) return;
+      if (!s || s.at !== at) {
+        if (now - at > 2000) return;
+        shownAt.set(id, {at, t: now});
+      } else if (now - s.t < GLOW_MS) {
+        // 목록이 통째로 다시 그려져도(도착·종료·5초 새로고침) 움직이던 자리부터 이어 간다
+        tr.style.setProperty('--rp-d', `${Math.round(s.t - now)}ms`);
+      } else return;
       tr.classList.add('rp-new');
     });
   }
 
   function countUp(el) {
-    const parts = el.textContent.split(/(\d+(?:\.\d+)?)/);
+    const text = el.textContent, parts = text.split(/(\d+(?:\.\d+)?)/);
     if (parts.length < 2) return;
     const t0 = performance.now(), D = 650;
-    const step = now => {
-      if (!el.isConnected) return;
-      const p = Math.min((now - t0) / D, 1), k = 1 - (1 - p) ** 3;
+    let over = false;
+    // rAF 가 넘기는 시각은 가려진 iframe 등에서 performance.now() 보다 수 초 이를 수 있어 쓰지 않는다
+    const step = () => {
+      if (over || !el.isConnected) return;
+      const p = Math.min(Math.max((performance.now() - t0) / D, 0), 1), k = 1 - (1 - p) ** 3;
       el.textContent = parts.map((x, i) => {
         if (i % 2 === 0) return x;
         const dec = (x.split('.')[1] || '').length;
         return (+x * k).toFixed(dec);
       }).join('');
-      if (p < 1) requestAnimationFrame(step);
+      if (p < 1) requestAnimationFrame(step); else over = true;
     };
     requestAnimationFrame(step);
+    // 프레임이 멈춰도(숨은 탭·화면 밖 iframe) 중간 값이 남지 않게 원래 글로 되돌린다
+    setTimeout(() => { over = true; if (el.isConnected && el.textContent !== text) el.textContent = text; }, D + 100);
   }
 
   function traceView() {
@@ -60,8 +71,11 @@
     });
     if (!first) return;
     view.querySelectorAll('.mini i').forEach((b, i) => b.animate([{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], {duration: 420, delay: Math.min(i * 6, 300), easing: EASE, fill: 'backwards'}));
-    // 시작 시각·요청 id 는 세지 않는다
-    view.querySelectorAll('.tsum .kv').forEach(kv => { const b = kv.querySelector('b'); if (b && !/^시작/.test(kv.textContent.trim())) countUp(b); });
+    // 시작 시각·요청 id 는 세지 않는다. 세는 동안은 aria-busy 로 화면 읽기가 중간 값을 읽지 않게 한다
+    const sum = view.querySelector('.tsum');
+    sum.setAttribute('aria-busy', 'true');
+    setTimeout(() => sum.removeAttribute('aria-busy'), 750);
+    sum.querySelectorAll('.kv').forEach(kv => { const b = kv.querySelector('b'); if (b && !/^시작/.test(kv.textContent.trim())) countUp(b); });
   }
 
   new MutationObserver(recs => {

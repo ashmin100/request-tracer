@@ -39,7 +39,14 @@
     },
     {
       route: '#/traces',
-      target: () => { const h = $('.lstwrap thead'); return h ? [h, ...$$('.lstwrap tr.row').slice(0, 5)] : null; },
+      ready: '#lfil',
+      // 남아 있는 검색어·응답 시간대 거르기는 목록의 해제 칩으로 푼다(검색어를 풀면 시간대도 같이 풀린다)
+      prep: () => ['q', 'bin'].forEach(k => click(`#lfil [data-clear=${k}]`)),
+      // 다른 거르기로 목록이 비면 빈 목록 안내 칸을 가리킨다
+      target: () => {
+        const h = $('.lstwrap thead'), b = $('#lbody');
+        return h ? [h, ...$$('.lstwrap tr.row').slice(0, 5)] : b && b.children.length && !b.querySelector('.loading') ? b : null;
+      },
       title: '요청 목록',
       body: '사용자가 질문을 한 번 보낼 때 생기는 처리 한 건이 한 줄입니다. 시작 시각, 응답 시간, 토큰 수, 감지된 원인을 함께 보여 줘 먼저 살펴볼 요청을 고를 수 있습니다. 안내를 마치면 이 기록이 원래 순서대로 다시 재생됩니다.',
     },
@@ -87,7 +94,7 @@
   ];
 
   /* ---------- 화면 조각 ---------- */
-  let idx = -1, token = 0, raf = 0, cur = null, glide = 0;
+  let idx = -1, token = 0, raf = 0, cur = null, glide = 0, back = null; // back: 안내를 열기 전 포커스
   const ui = document.createElement('div');
   ui.className = 'tour';
   ui.hidden = true;
@@ -233,6 +240,7 @@
     q('.tour-next').focus({preventScroll: true});
   }
   function start() {
+    back = document.activeElement;
     if (window.demoReplay) window.demoReplay.hold();
     document.documentElement.classList.add('tour-open');
     ui.hidden = false;
@@ -249,6 +257,9 @@
     ui.hidden = true;
     document.documentElement.classList.remove('tour-open');
     again.hidden = false;
+    // 열기 전 포커스로 돌려준다. 없으면(처음 자동으로 열린 경우) 다시 보기 버튼
+    (back && back !== document.body && back.isConnected ? back : again).focus({preventScroll: true});
+    back = null;
     if (window.demoReplay) window.demoReplay.release();
   }
 
@@ -257,7 +268,15 @@
   q('.tour-x').addEventListener('click', end);
   again.addEventListener('click', start);
   window.addEventListener('keydown', e => {
-    if (idx < 0) return;
+    if (idx < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Tab') { // 안내 중에는 포커스가 카드 버튼 안에서만 돈다
+      const fs = [...card.querySelectorAll('button')], i = fs.indexOf(document.activeElement), n = fs.length;
+      fs[i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? n - 1 : 1)) % n].focus();
+      e.preventDefault();
+      return;
+    }
+    // 밝은 칸 안의 입력 칸·실행 트리에서 누른 화살표·Esc 는 화면 몫이다
+    if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable],#rows')) return;
     if (e.key === 'ArrowRight') go(idx + 1);
     else if (e.key === 'ArrowLeft') { if (idx > 0) go(idx - 1); }
     else if (e.key === 'Escape') end();
