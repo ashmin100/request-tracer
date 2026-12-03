@@ -10,13 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://request-tracer-site.vercel.app"><img alt="라이브 데모" src="https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EB%B8%8C_%EB%8D%B0%EB%AA%A8-%EC%97%B4%EA%B8%B0-0f766e?style=flat-square"></a>
   <a href="https://claude.ai/artifact/XK8Niso2vrhveBbVqX3R6H"><img alt="설명 페이지" src="https://img.shields.io/badge/%EC%84%A4%EB%AA%85_%ED%8E%98%EC%9D%B4%EC%A7%80-%EB%B3%B4%EA%B8%B0-334155?style=flat-square"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-OTLP-425CF8?style=flat-square&logo=opentelemetry&logoColor=white">
   <img alt="Jaeger 2.23.0" src="https://img.shields.io/badge/Jaeger-2.23.0-60D0E4?style=flat-square">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-analyzer-009688?style=flat-square&logo=fastapi&logoColor=white">
 </p>
+
+<p align="center"><sub>정식 서비스용 브랜치입니다. 튜토리얼이 있는 데모(<a href="https://request-tracer-site.vercel.app">라이브 데모</a>)와 소개 페이지는 <code>main</code> 브랜치에서 관리하고, 변경은 <code>main</code> 에 먼저 넣은 뒤 <code>scripts/sync_service.sh</code> 로 이 브랜치에 합칩니다.</sub></p>
 
 <p align="center">
   <a href="#화면-둘러보기">화면</a> ·
@@ -123,8 +124,8 @@ flowchart LR
 | `web` | 분석 화면. 의존성 없는 HTML·JS. `?fixtures=1` 이면 `web/fixtures` 의 고정 데이터로 표시 |
 | `deploy` | Collector·Jaeger 설정과 받기·시작·종료 스크립트. docker 없이 실행 파일로 실행 |
 | `skills/skill-check` | Claude Code 안에서 쓰는 스킬 점검 스킬. analyzer 와 같은 규칙 파일 사용 |
-| `examples` | 추적 번호가 브라우저부터 이어지는 것을 보여 주는 시연용 웹 서버(`demo-spring`)·브라우저 화면(`demo-front`)·첨부(`demo-files`), 원인 재현 점검(`e2e_faults.sh`) |
-| `scripts` | 정적 데모 빌드 |
+| `examples` | 계측을 붙이는 예제. 추적 번호가 브라우저부터 이어지는 것을 보여 주는 웹 서버(`demo-spring`)·브라우저 화면(`demo-front`)·첨부(`demo-files`), 원인 재현 점검(`e2e_faults.sh`) |
+| `scripts` | `main` 브랜치 변경을 이 브랜치로 합치는 스크립트(`sync_service.sh`) |
 
 ## 빠른 시작
 
@@ -133,7 +134,7 @@ docker 없이 한 대에서 띄웁니다. 실행 파일은 `.tools/` 에만 받�
 ```bash
 deploy/fetch_tools.sh            # Jaeger 2.23.0, otelcol-contrib 0.166.0, Java agent 2.34.0, JDK 21
 deploy/start.sh                  # Collector(4317·4318) + Jaeger(16686)
-deploy/start.sh spring front     # 시연용 웹 서버(8102) + 브라우저 화면(8103)
+deploy/start.sh spring front     # (선택) 예제 웹 서버(8102) + 브라우저 화면(8103)
 analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 ```
 
@@ -171,7 +172,7 @@ AI 서버(`reqtrace`)
 | `TRACE_CONTENT_ENABLED` | `true` 일 때만 입력·출력 원문 기록. 이미지는 `[image]` 표시만 | 꺼짐 |
 | `TRACE_CONTENT_MAX_CHARS` | 원문을 실을 때 길이 상한 | `20000` |
 | `TRACE_INFLIGHT_MARKERS` | `false` 면 진행 중 표시 구간을 보내지 않음 | 켜짐 |
-| `TRACER_FAULTS_ENABLED` | `true` 일 때만 `X-Fault` 헤더의 원인 재현 스위치 동작 | 꺼짐 |
+| `TRACER_FAULTS_ENABLED` | `true` 일 때만 `X-Fault` 헤더의 원인 재현 스위치 동작. 요청 헤더만으로 서버를 일부러 늦출 수 있어 운영 서버에서는 켜지 않음 | 꺼짐 |
 
 analyzer
 

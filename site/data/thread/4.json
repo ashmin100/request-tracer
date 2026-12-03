@@ -1,1 +1,0 @@
-{"chatroom_id":"demo-2e7f2163-0dd5-49e9-be4c-41fe82a9bc2f","requests":[{"trace_id":"bbb82c3f5ca1f7ce954c111f7689d793","started_us":1796193494739626,"query":"안녕하세요. 한 문장으로 답해 주세요.","answer_preview":null,"total_ms":130287.671,"tokens_in":0,"tokens_out":0,"causes":["C4","R7","C3"],"error":true}]}

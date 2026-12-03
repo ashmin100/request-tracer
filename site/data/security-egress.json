@@ -1,1 +1,0 @@
-{"external_calls":0,"internal_only_ratio":1.0,"redacted":{"total":12,"spans":4,"requests":1},"content_enabled":true,"egress":[{"target":"vllm","kind":"internal_llm","calls":93,"chars_sent":1217581}]}
