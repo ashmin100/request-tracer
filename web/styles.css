@@ -506,13 +506,16 @@ tr.in td{color:var(--mute)}
 .skel .srow .blk{flex:1;height:64px;border-radius:10px}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.skel i{animation:none}}
-/* 스킬 점검: 두 칸이 화면 높이를 똑같이 채우고, 각 칸 안에서 스크롤(왼쪽은 결과 전체, 오른쪽은 추천 목록) */
-.skl2{height:calc(100vh - 48px);align-items:stretch}
-.skl2>.skc,.skl2>.skr{min-height:0}
-.skl2 #skResult{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
-.skl2 .skscroll{max-height:none;overflow:visible}
-.skl2 #skList{flex:1;min-height:0;max-height:none}
-.skl2 #skResult>*{flex-shrink:0}
+/* 스킬 점검: 두 칸이 화면 높이를 똑같이 채우고, 각 칸 안에서 스크롤(왼쪽은 결과 전체, 오른쪽은 추천 목록).
+   창이 낮거나 좁으면 입력 칸만으로 높이가 차 결과 칸이 0 이 되므로, 그때는 페이지 스크롤로 둔다 */
+@media (min-height:600px) and (min-width:1001px){
+  .skl2{height:calc(100vh - 48px);align-items:stretch}
+  .skl2>.skc,.skl2>.skr{min-height:0}
+  .skl2 #skResult{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+  .skl2 .skscroll{max-height:none;overflow:visible}
+  .skl2 #skList{flex:1;min-height:0;max-height:none}
+  .skl2 #skResult>*{flex-shrink:0}
+}
 /* 토큰 구성 상자를 낮게: 두 막대를 한 줄에 나란히, 막대 두께 8px */
 .tcomp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;padding:8px 14px;margin:8px 16px 4px}
 .tcomp .tch{grid-column:1/-1;margin-bottom:0;font-size:13px}
