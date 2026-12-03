@@ -481,22 +481,22 @@ def build_router() -> APIRouter:
         traces = await a.search(service=service, start_us=start, end_us=end,
                                       min_duration_us=int(min_ms * 1000) if min_ms else None,
                                       error_only=error,
-                                      # 토큰 순은 기간 안 전체에서 골라야 하므로 넉넉히 읽고 정렬 뒤 자른다.
+                                      # 토큰 순·검색은 기간 안 전체에서 골라야 하므로 넉넉히 읽고 거른 뒤 자른다.
                                       # 시간 순도 요청 아닌 추적을 빼고 limit 을 채우도록 더 읽는다
-                                      limit=SORT_SCAN_LIMIT if sort == "tokens" else limit * 3)
+                                      limit=SORT_SCAN_LIMIT if sort == "tokens" or q else limit * 3)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         # 서버 기동 때 DB 만들기, 브라우저 페이지 로드, CORS 사전 확인(OPTIONS)처럼 사용자가 보낸 요청이 없는 추적은 목록에서 뺀다
         traces = [t for t in traces if t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans)]
         if min_ms:  # 저장소는 응답 뒤 작업까지 합친 길이로 거르므로 응답 시간으로 다시 거른다
             traces = [t for t in traces if a.total_ms(t) >= min_ms]
-        if sort == "time":
-            traces = traces[:limit]
         if q:
             ids = ("app.chatroom.id", "app.request.id")
             needle = q.lower()
             traces = [t for t in traces if t.trace_id.startswith(q)
                       or any(str(s.attrs.get(k)) == q for s in t.spans for k in ids)
                       or needle in (query_of(t) or "").lower()]
+        if sort == "time":
+            traces = traces[:limit]
         if sort == "tokens":  # 원인 계산 전에 잘라 둔다
             used = lambda t: _tokens(t, "gen_ai.usage.input_tokens") + _tokens(t, "gen_ai.usage.output_tokens")  # noqa: E731
             traces = sorted(traces, key=lambda t: -used(t))[:limit]

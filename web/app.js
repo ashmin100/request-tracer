@@ -347,7 +347,8 @@ $('searchForm').addEventListener('submit', e => {
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
-const LF = {sort: 'time', service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
+const LIMITS = [100, 300, 500]; // 분석 API 의 limit 상한이 500
+const LF = {sort: 'time', limit: 100, service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
 const picked = new Set();
 
 ROUTES.traces = async (r, token) => {
@@ -365,6 +366,7 @@ function renderFilters() {
   const pressed = b => `aria-pressed="${b}"`;
   $('lfil').innerHTML = `
     <select id="fSort" aria-label="정렬"><option value="time"${LF.sort === 'time' ? ' selected' : ''}>최근 순</option><option value="tokens"${LF.sort === 'tokens' ? ' selected' : ''}>토큰 많은 순</option></select>
+    <select id="fLimit" aria-label="최대 건수">${LIMITS.map(n => `<option value="${n}"${LF.limit === n ? ' selected' : ''}>최대 ${n}건</option>`).join('')}</select>
     <select id="fSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(s => `<option value="${esc(s)}"${s === LF.service ? ' selected' : ''}>${esc(svcLabel(s))}</option>`).join('')}</select>
     ${RANGES.map(([k, l]) => `<button data-range="${k}" ${pressed(LF.range === k)}>${l === '전체' ? '전체 기간' : `최근 ${esc(l)}`}</button>`).join('')}
     ${MINS.map(([v, l]) => `<button data-min="${v}" ${pressed(LF.min === v)}>${esc(l)}</button>`).join('')}
@@ -380,6 +382,7 @@ function renderFilters() {
 document.addEventListener('change', e => {
   if (e.target.id === 'fSvc') { LF.service = e.target.value; LF.bin = null; reloadList(); }
   if (e.target.id === 'fSort') { LF.sort = e.target.value; reloadList(); }
+  if (e.target.id === 'fLimit') { LF.limit = +e.target.value; reloadList(); }
   if (e.target.matches('input[data-pick]')) {
     const id = e.target.dataset.pick;
     if (e.target.checked) picked.add(id); else picked.delete(id);
@@ -411,6 +414,7 @@ async function loadList(token, showLoading) {
   if (LF.error) p.set('error', 'true');
   if (LF.q) p.set('q', LF.q);
   if (LF.sort === 'tokens') p.set('sort', 'tokens');
+  p.set('limit', String(LF.limit));
   if (showLoading) $('lbody').innerHTML = loadingHtml();
   try {
     const d = await api(`/api/traces?${p}`);
@@ -456,7 +460,7 @@ async function renderList() {
     <div class="vlh"><b>응답 시간 분포 <span class="mute">· ${fmtInt(data.length)}건</span></b><span class="mute">막대 하나는 응답 시간이 비슷한 요청 묶음입니다 &nbsp;<i class="sw" style="background:var(--red)"></i>느려진 원인을 찾은 요청 &nbsp;막대를 누르면 그 응답 시간대 요청만 아래 목록에 남습니다</span></div>
     <div class="hist" id="hist">${hist}</div>
     <div class="hax"><span>0s</span><span>${fmtMs(hi / 4)}</span><span>${fmtMs(hi / 2)}</span><span>${fmtMs(hi * 3 / 4)}</span><span>${fmtMs(hi)}+</span></div>
-    <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''}</span></div>
+    <div class="vlh" style="margin-bottom:4px"><span class="mute" id="lstale"></span><span class="mute">${[data.length >= LF.limit ? `${LF.sort === 'tokens' ? '토큰 많은' : '최근'} ${fmtInt(LF.limit)}건까지만 받았습니다. 더 보려면 최대 건수를 늘리거나 기간을 좁히세요` : '', rows.length !== data.length ? `${fmtInt(rows.length)}건 표시` : ''].filter(Boolean).join(' · ')}</span></div>
     ${rows.length ? `<div class="scroll lstwrap"><table class="stack"><thead><tr><th class="ck"><span class="mute" title="회차 비교에 담기">비교</span></th><th>시작</th><th>요청</th><th>서비스</th><th class="num">응답</th><th class="num">토큰</th><th>원인</th></tr></thead><tbody>
     ${rows.map(t => `<tr class="row" tabindex="0" data-trace="${esc(t.trace_id)}">
       <td class="ck" data-l="비교"><input type="checkbox" data-pick="${esc(t.trace_id)}" aria-label="회차 비교에 담기"${picked.has(t.trace_id) ? ' checked' : ''}></td>
@@ -1982,15 +1986,17 @@ async function runCheck(payload, label) {
       : errorHtml(e).replace(/<button class="btn" data-act="retry">다시 시도<\/button>/, '');
   }
 }
+const skipText = x => `${x.file}: ${x.reason}${x.partial ? '(나머지는 검사함)' : ''}`;
 function skillSummaryText(d) {
-  const f = asList(d.findings), a = asList(d.auto_exec), sm = d.summary || {};
+  const f = asList(d.findings), a = asList(d.auto_exec), sk = asList(d.skipped), sm = d.summary || {};
   return [`스킬 점검: ${d.source || ''}`, `읽은 파일 ${d.files_scanned ?? '-'}개 · 높음 ${sm.high || 0} · 중간 ${sm.mid || 0} · 낮음 ${sm.low || 0}`,
+    ...(sk.length ? ['', '검사하지 못한 파일:', ...sk.map(x => `- ${skipText(x)}`)] : []),
     ...(a.length ? ['', '확인 없이 실행되는 것:', ...a.map(x => `- ${typeof x === 'string' ? x : `${x.title_ko || x.kind || ''} (${x.file || ''}${x.line ? `:${x.line}` : ''})${x.value ? ` ${x.value}` : ''}`}`)] : []),
     ...(f.length ? ['', '위험 목록:', ...f.map(x => `- [${SEV_KO[x.severity] || x.severity}] ${x.file}${x.line ? `:${x.line}` : ''} ${x.title_ko}`)] : []),
     ...(asList(d.notes).length ? ['', '검사 한계:', ...asList(d.notes).map(n => `- ${n}`)] : [])].join('\n');
 }
 function renderSkillResult(d) {
-  const sm = d.summary || {}, finds = asList(d.findings), auto = asList(d.auto_exec), notes = asList(d.notes);
+  const sm = d.summary || {}, finds = asList(d.findings), auto = asList(d.auto_exec), notes = asList(d.notes), skipped = asList(d.skipped);
   const rank = x => SEV[x.severity] ?? 3;
   const byFile = new Map();
   finds.forEach(f => { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); });
@@ -1999,7 +2005,7 @@ function renderSkillResult(d) {
   COPY.length = 0;
   const ci = COPY.push(skillSummaryText(d)) - 1;
   $('skResult').innerHTML = `
-    <div class="sksum"><div><span class="mute">점검 대상</span> <b class="mono">${esc(d.source || '')}</b> <span class="mute">· 읽은 파일 ${esc(fmtInt(d.files_scanned))}개</span></div>
+    <div class="sksum"><div><span class="mute">점검 대상</span> <b class="mono">${esc(d.source || '')}</b> <span class="mute">· 읽은 파일 ${esc(fmtInt(d.files_scanned))}개${skipped.length ? ` · 검사하지 못한 파일 ${esc(fmtInt(skipped.length))}개` : ''}</span></div>
       <button class="btn" data-copy="${ci}">결과 요약 복사</button></div>
     <div class="skcnt">${['high', 'mid', 'low'].map(k => `<div class="sv ${k}"><b>${esc(fmtInt(sm[k] || 0))}</b><span>위험 ${SEV_KO[k]}</span></div>`).join('')}</div>
     ${auto.length ? `<div class="skauto"><b>확인 없이 실행되는 것 ${auto.length}개</b><p class="mute">설치하면 사람이 승인하지 않아도 실행된다. 먼저 살펴본다.</p>
@@ -2007,6 +2013,7 @@ function renderSkillResult(d) {
     ${files.length ? `<div class="skscroll" title="목록 안에서 위아래로 스크롤">${files.map(([f, xs]) => `<div class="skfile"><div class="skfh"><b class="mono">${esc(f)}</b><span class="mute">${xs.length}건</span></div>
       ${xs.map(x => `<div class="skf ${esc(x.severity)}"><div class="skft"><span class="svb ${esc(x.severity)}">${esc(SEV_KO[x.severity] || x.severity)}</span>${x.line ? `<span class="mono mute">${esc(x.line)}번째 줄</span>` : ''}<b>${esc(x.title_ko)}</b>${x.kind ? `<span class="chip" title="${esc(x.kind)}">${esc(SKILL_KIND_KO[x.kind] || x.kind)}</span>` : ''}</div>
         ${x.why_ko ? `<p>${esc(x.why_ko)}</p>` : ''}${x.snippet ? `<pre>${esc(x.snippet)}</pre>` : ''}</div>`).join('')}</div>`).join('')}</div>` : '<div class="note">찾은 위험 요소가 없다.</div>'}
+    ${skipped.length ? `<details class="note skskip"><summary><b>검사하지 못한 파일 ${esc(fmtInt(skipped.length))}개</b> · 위 결과에 이 파일들의 내용은 들어 있지 않다</summary><ul>${skipped.map(x => `<li><span class="mono">${esc(x.file)}</span> ${esc(x.reason)}${x.partial ? '(나머지는 검사함)' : ''}</li>`).join('')}</ul></details>` : ''}
     ${notes.length ? `<div class="sknotes"><b>검사 한계</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`;
 }
 async function loadRecommend(token) {
