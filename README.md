@@ -1,85 +1,145 @@
-# 요청 추적기 (request-tracer)
+<p align="center">
+  <img src="docs/readme/logo.svg" width="84" alt="Tracer 로고">
+</p>
 
-사용자 요청 하나가 브라우저 → 웹 서버 → AI 서버 → LLM 을 거치는 동안 어디서 얼마나 걸렸는지 한 화면에 보여 주고, 느린 구간과 오류에 원인을 자동으로 붙이는 사내 설치형 추적 도구다. 추적 데이터는 회사 밖으로 나가지 않는다.
+<h1 align="center">Tracer</h1>
 
-- 서버·언어와 무관한 표준(OpenTelemetry)으로 추적 번호를 이어서, 팀마다 따로 보던 로그를 한 타임라인으로 본다
-- LangChain 에이전트의 LLM 호출·도구·도구 안 LLM 을 구간으로 만들고 토큰·첫 토큰 시간·생성 속도를 남긴다
-- 실제로 겪은 지연 14가지를 규칙으로 만들어 원인 카드로 보여 준다(예: "도구 결과 반환 전 저장 대기 15.20초")
-- 프롬프트·답변·첨부 원문은 기본으로 저장하지 않고, 이메일·전화번호·주민등록번호·API 키 모양의 값은 저장 전에 지운다
+<p align="center">
+  <b>AI 서비스 지연·오류 추적과 보안 점검</b><br>
+  사내 AI 서비스를 위한 요청 단위 관측 도구
+</p>
 
-## 구조
+<p align="center">
+  <a href="https://request-tracer-site.vercel.app"><img alt="라이브 데모" src="https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EB%B8%8C_%EB%8D%B0%EB%AA%A8-%EC%97%B4%EA%B8%B0-0f766e?style=flat-square"></a>
+  <a href="https://claude.ai/artifact/XK8Niso2vrhveBbVqX3R6H"><img alt="설명 페이지" src="https://img.shields.io/badge/%EC%84%A4%EB%AA%85_%ED%8E%98%EC%9D%B4%EC%A7%80-%EB%B3%B4%EA%B8%B0-334155?style=flat-square"></a>
+  <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-OTLP-425CF8?style=flat-square&logo=opentelemetry&logoColor=white">
+  <img alt="Jaeger 2.23.0" src="https://img.shields.io/badge/Jaeger-2.23.0-60D0E4?style=flat-square">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-analyzer-009688?style=flat-square&logo=fastapi&logoColor=white">
+</p>
 
+<p align="center">
+  <a href="#화면-둘러보기">화면</a> ·
+  <a href="#동작-구조">동작 구조</a> ·
+  <a href="#빠른-시작">빠른 시작</a> ·
+  <a href="#ai-서버에-붙이기">AI 서버에 붙이기</a> ·
+  <a href="#원인-규칙-15개">원인 규칙</a> ·
+  <a href="#테스트">테스트</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
+  <img alt="요청 한 건 화면. 브라우저, 웹 서버, AI 서버, 사내 모델 호출이 하나의 타임라인으로 이어지고 오른쪽에 원인 카드가 붙어 있다" src="docs/readme/hero-light.webp" width="100%">
+</picture>
+
+<p align="center"><sub>요청 한 건 화면. 브라우저부터 사내 모델 호출까지 하나의 추적 번호로 이어지고, 원인 카드가 근거 수치와 함께 붙습니다.</sub></p>
+
+Tracer 는 사용자 요청 하나가 브라우저, 웹 서버, AI 서버, 언어 모델을 거치는 동안 어디서 얼마나 걸렸고 왜 실패했는지 한 화면에 보여 줍니다. 실제로 겪은 지연과 실패를 15개 규칙으로 만들어 원인을 자동으로 붙이고, 추적 기록은 회사 밖으로 나가지 않습니다.
+
+## 주요 기능
+
+- **하나의 타임라인** · 서버·언어와 무관한 OpenTelemetry 표준으로 추적 번호를 이어, 서버마다 따로 보던 기록을 한 줄로 봅니다. LangChain 에이전트의 모델 호출, 도구, 도구 안의 모델 호출이 구간으로 남고 토큰·첫 토큰 시간·생성 속도가 붙습니다.
+- **원인 자동 판정** · 15개 규칙이 "도구 결과 반환 전 저장 대기 15.08초"처럼 원인 이름과 근거 수치를 카드로 보여 줍니다. 무엇을 "평소"로 볼지(기간, 비교 묶음, 읽는 추적 수)는 화면에서 고르고, 바꾸면 바로 다시 계산합니다.
+- **진행 중인 요청과 서버 로그** · 끝나지 않은 요청도 지금 어느 구간에 있는지 보이고, 요청을 열면 그 요청 동안 서버가 남긴 로그 줄을 바로 옆에서 봅니다.
+- **데이터 보안** · 회사 밖으로 나간 호출(외부 모델, 웹 검색, 웹 페이지 읽기)과 저장 전에 지운 민감 값을 요청 단위로 세고, 요청마다 위험 등급을 붙입니다.
+- **설치 전 스킬 점검** · Claude Code 스킬·플러그인을 설치하기 전에 파일을 읽어 위험 요소를 파일·줄 단위로 찾고, 업무별 추천 목록을 함께 보여 줍니다.
+
+## 화면 둘러보기
+
+### 요청 목록
+
+응답 시간 분포에서 원인이 잡힌 요청은 빨간 막대로 표시됩니다. 서비스, 기간, 응답 시간, 오류, 원인, 사전 검사 결과로 걸러 내고 행마다 걸린 시간·토큰·원인 배지를 봅니다.
+
+<img src="docs/readme/traces.webp" alt="요청 목록 화면. 응답 시간 분포 막대와 원인 배지가 붙은 요청 목록" width="100%">
+
+### 진행 중인 요청
+
+아직 끝나지 않은 요청은 3초마다 다시 읽어, 진행 중인 구간을 빗금 막대와 경과 시간("8.4s째")으로 보여 줍니다. 원인 규칙은 진행 중에도 먼저 판정해 「진행 중 판정」으로 표시하고, 요청이 끝나면 다시 판정합니다.
+
+<img src="docs/readme/inprogress.webp" alt="진행 중인 요청 화면. 끝나지 않은 구간이 빗금 막대로 표시되고 원인 카드에 진행 중 판정 표시가 붙어 있다" width="100%">
+
+### 요청별 서버 로그
+
+로그를 따로 모아 두지 않고, 서버 로그 파일에서 그 요청의 줄만 찾아 시간순으로 붙입니다. 고른 구간 안에서 나온 줄은 강조되고, 지난 날짜의 보관 폴더도 찾습니다.
+
+<img src="docs/readme/logs.webp" alt="요청 한 건 화면의 로그 탭. 요청 번호로 찾은 로그 줄이 구간 시각과 함께 나열되어 있다" width="100%">
+
+<sub>진행 중인 요청과 서버 로그 화면은 시험용 고정 데이터로 그렸습니다.</sub>
+
+### 오류
+
+같은 종류의 오류를 메시지 모양으로 묶고, 오류가 어느 경로로 번졌는지 보여 줍니다. 도구가 오류를 예외로 던지지 않고 결과 글로 넘겨 화면에는 정상처럼 보인 경우도 따로 잡습니다.
+
+<img src="docs/readme/errors.webp" alt="오류 화면. 오류 묶음 목록과 오류가 이어진 경로" width="100%">
+
+### 데이터 보안
+
+외부 모델·웹 검색·웹 페이지 읽기로 나간 호출과, 저장 전에 지운 민감 값(이메일, 전화번호, 주민등록번호, 비밀번호, API 키 모양)을 요청 단위로 셉니다. 사람 단위 집계는 만들지 않습니다. 위험 등급 기준은 설정 파일에서 정하고 화면에 그대로 보여 줍니다.
+
+<img src="docs/readme/security.webp" alt="데이터 보안 화면. 요약 숫자, 요청이 어디까지 갔는지 보여 주는 단계별 건수, 위험 등급 기준" width="100%">
+
+### 서비스 지도
+
+서비스를 요청 흐름 순서로 왼쪽에서 오른쪽에 놓고, 카드마다 호출 수·평균·p90·느린 원인 비율·에러율을 적습니다. 외부 모델과 웹 검색 같은 회사 밖 대상은 오른쪽 「회사 밖」 구역에 모입니다. 카드를 누르면 그 서비스에서 오래 걸린 구간과 요청이 나옵니다.
+
+<img src="docs/readme/map.webp" alt="서비스 지도 화면. 브라우저, 웹 서버, AI 서버, DB, 사내 LLM, Elasticsearch, 파일 서버 카드가 흐름 순으로 이어져 있다" width="100%">
+
+### 스킬 점검
+
+GitHub 공개 저장소 주소나 zip 파일을 받아, 실행하지 않고 읽기만 해서 위험 요소를 찾습니다. 허용 도구의 Bash, 훅, MCP 서버, 스킬 본문의 `` !`명령` ``처럼 설치하면 확인 없이 실행되는 것을 맨 위에 모읍니다. 오른쪽은 10개 업무 분류별 추천 목록입니다. 같은 규칙 파일(29개 규칙)을 Claude Code 안의 `/skill-check` 스킬도 씁니다.
+
+<img src="docs/readme/skills.webp" alt="스킬 점검 화면. 위험 높음·중간·낮음 건수와 확인 없이 실행되는 항목, 오른쪽에 업무별 추천 목록" width="100%">
+
+이 밖에 같은 채팅방의 요청을 대화로 이어 보는 **대화**, 요청 목록에서 고른 여러 건을 구간별로 나란히 놓는 **여러 요청 비교**, 요청 수·응답 시간 p50·p90·원인 규칙별 발생 수·구간별 시간을 모은 **현황** 화면이 있습니다. 화면은 밝은·어두운 테마를 따르고, 데이터를 불러오는 동안 자리 골격을 먼저 그립니다.
+
+## 동작 구조
+
+```mermaid
+flowchart LR
+  subgraph apps["추적 대상"]
+    B["브라우저<br/>OpenTelemetry JS"]
+    W["웹 서버<br/>Java agent"]
+    A["AI 서버<br/>reqtrace"]
+  end
+  B -- OTLP --> C
+  W -- OTLP --> C
+  A -- OTLP --> C
+  C["Collector<br/>저장 전 민감 값 지우기"] --> J[("Jaeger")]
+  J --> Z["analyzer<br/>원인 규칙 15개 · 집계"]
+  M["모델 서버 /metrics"] -. 선택 .-> Z
+  L["서버 로그 파일"] -. 선택 .-> Z
+  Z --> UI["web 화면"]
 ```
-[demo-front] 브라우저 OTel ──┐
-[demo-spring] Java agent ────┼─ OTLP ─> [Collector] ─> [Jaeger]
-[AI 서버] reqtrace(Python) ──┘        (민감 값 지우기)     │
-                                                          ▼
-                     [web 화면] <── [analyzer API] ── 조회 모듈
-                                      ├ 원인 규칙 14개 + 평소 값
-                                      ├ 오류 묶기 · 데이터 보안 · 서비스 지도 · 회차 비교
-                                      └ 모델 서버 상태(지표 또는 trace 기반 추정)
-```
+
+- AI 서버의 `reqtrace` 패키지가 LangChain `astream_events(v2)` 이벤트를 구간으로 바꿉니다. 구간을 열 때 표시 구간을 먼저 보내, 끝나지 않은 요청도 화면에 그려집니다.
+- Collector 가 저장 전에 이메일·휴대전화·주민등록번호·비밀 키 이름의 값·알려진 키 모양을 지웁니다. analyzer 도 화면으로 내보내는 모든 문자열에 같은 규칙을 한 번 더 적용합니다.
+- analyzer 는 Jaeger 에서 추적을 읽어 원인 규칙과 집계를 계산하고, `web/` 화면을 같이 내려 줍니다. 모델 서버 지표 주소가 없으면 추적 안의 동시 호출 수로 모델 서버 상태를 추정합니다.
 
 | 폴더 | 내용 |
 |---|---|
-| `instrumentation/python/reqtrace` | LangChain `astream_events(v2)` 이벤트를 OpenTelemetry span 으로 바꾸는 패키지. FastAPI 자동 계측 설정, 구간 헬퍼, 원인 재현 스위치 |
-| `analyzer` | 분석 API(FastAPI). Jaeger 조회 모듈, 원인 규칙, 집계. `web/` 화면도 같이 내려준다 |
-| `web` | 분석 화면 7개(요청 목록, 요청 한 건, 오류, 데이터 보안, 서비스 지도, 회차 비교, 현황). 의존성 없는 HTML+JS |
-| `deploy` | Collector·Jaeger 설정과 시작·종료 스크립트. docker 없이 실행 파일로 띄운다 |
-| `demo-spring`, `demo-front`, `demo-files` | 추적 번호가 이어지는 것을 보여 주는 시연용 웹 서버와 브라우저 화면 |
-| `scripts/e2e_faults.sh` | 원인 재현 스위치마다 요청을 보내 기대한 원인이 뜨는지 확인 |
+| `instrumentation/python/reqtrace` | AI 서버 계측 패키지. FastAPI·httpx·requests 자동 계측, LangChain 이벤트 변환, 구간 헬퍼, 원인 재현 스위치 |
+| `analyzer` | 분석 API(FastAPI). Jaeger 조회, 원인 규칙, 오류·보안·서비스 지도·로그·스킬 점검 API |
+| `web` | 분석 화면. 의존성 없는 HTML·JS. `?fixtures=1` 이면 `web/fixtures` 의 고정 데이터로 표시 |
+| `deploy` | Collector·Jaeger 설정과 받기·시작·종료 스크립트. docker 없이 실행 파일로 실행 |
+| `skills/skill-check` | Claude Code 안에서 쓰는 스킬 점검 스킬. analyzer 와 같은 규칙 파일 사용 |
+| `demo-spring`, `demo-front`, `demo-files` | 추적 번호가 브라우저부터 이어지는 것을 보여 주는 시연용 웹 서버와 브라우저 화면 |
+| `scripts` | 원인 재현 점검(`e2e_faults.sh`), 정적 데모 빌드 |
 
-## 화면
+## 빠른 시작
 
-| 화면 | 보여 주는 것 |
-|---|---|
-| 요청 목록 | 응답 시간 분포(원인 걸린 요청 강조), 느린 것·오류·원인 필터 |
-| 요청 한 건 | 추적 요약, 미니맵, 실행 트리와 타임라인, 원인 카드, 같은 시각 모델 서버 상태 |
-| 오류 | 같은 종류 오류 묶음, 발생 추이, 오류가 이어진 경로, 도구가 결과로 넘긴 오류 |
-| 데이터 보안 | 외부 모델·웹 검색으로 나간 호출, 저장 전에 지운 민감 값 개수(요청 단위 집계만) |
-| 서비스 지도 | 서버 간 평균 지연과 원인 걸린 요청 비율 |
-| 회차 비교 | 같은 요청 여러 건을 구간별로 나란히 |
-| 현황 | 서비스별 지연·오류율, 규칙별 발생 수 |
-
-화면 위쪽에서 "평소" 기준을 고른다: 기간(1시간-30일 또는 시작~끝 직접 입력), 비교 묶음(같은 구간 + 같은 요청 경로·모델·첨부 형식을 겹쳐 선택), 읽는 추적 수. 표본이 5개 미만이면 조건을 하나씩 풀어 넓은 묶음으로 비교하고, 실제로 쓴 기준을 원인 카드에 적는다.
-
-## 원인 규칙
-
-| 규칙 | 걸리는 조건 |
-|---|---|
-| R1 생성 속도 저하 | 출력 50토큰 이상인 LLM 호출의 초당 토큰이 평소의 70% 미만 |
-| R2 저장 대기 | 도구 안 마지막 LLM 이 끝난 뒤 도구가 끝날 때까지 2초 이상 비고, 그 사이 저장소 쓰기가 있음 |
-| R3 모델 서버 대기열 | 첫 토큰까지 시간이 예상의 3배 이상이고 같은 시각 대기 요청이 있음 |
-| R4 큰 파일 파싱 | 파싱이 MB 당 평소의 3배 이상이거나 10초 이상 |
-| R5 답 붙잡기 | 마지막 LLM 이 끝나고 사용자에게 첫 조각이 나가기까지 1초 이상 |
-| R6 답 되돌림 | 답변 근거 확인이 답을 되돌린 이벤트가 있음(횟수와 늘어난 시간 표시) |
-| R7 첫 응답 없음 | LLM 호출이 첫 토큰 없이 타임아웃 |
-| R8 도구 반복 실패 | 같은 도구가 2번 이상 실패하고 실패 시간이 요청의 30% 이상 |
-| R9 모델 한도 초과 | context length 오류와 직전 도구 결과 크기 |
-| R10 에이전트 준비 지연 | 준비 구간이 평소의 5배 이상 |
-| C1 느린 DB 쿼리 | 500ms 이상, 또는 100ms 이상이면서 평소의 5배 이상 |
-| C2 외부 호출 대기 | 외부 호출이 부모 구간 시간의 50% 이상 |
-| C3 평소보다 느림 | 같은 구간 평소 중앙값의 3배 이상(표본 5개 이상일 때만) |
-| C4 오류 연쇄 | 자식 구간 오류가 요청 오류로 이어진 경로 |
-
-임계값은 `analyzer/tracer/rules/config.yaml` 에 있다.
-
-## 실행
-
-docker 없이 한 대에서 띄운다. 바이너리는 `.tools/` 에만 받는다.
+docker 없이 한 대에서 띄웁니다. 실행 파일은 `.tools/` 에만 받습니다.
 
 ```bash
-deploy/fetch_tools.sh                 # Jaeger 2.23.0, otelcol-contrib 0.166.0, Java agent 2.34.0, JDK 21
-deploy/start.sh                       # Collector(4317·4318) + Jaeger(16686)
-deploy/start.sh spring front          # 시연용 웹 서버(8102) + 브라우저 화면(8103)
-analyzer/scripts/run.sh               # 분석 API + 화면(8104)
+deploy/fetch_tools.sh            # Jaeger 2.23.0, otelcol-contrib 0.166.0, Java agent 2.34.0, JDK 21
+deploy/start.sh                  # Collector(4317·4318) + Jaeger(16686)
+deploy/start.sh spring front     # 시연용 웹 서버(8102) + 브라우저 화면(8103)
+analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 ```
 
-실제 AI 서버에 붙일 때는 연결 정보를 `deploy/local.env`(git 제외, `deploy/local.env.example` 참고)에 두고, 토큰·비밀번호는 실행할 때 입력한다.
+추적을 모으기 전에 화면만 보려면 `http://127.0.0.1:8104/?fixtures=1` 을 엽니다. 끌 때는 `deploy/stop.sh` 와 `analyzer/scripts/run.sh stop` 을 씁니다.
 
-```bash
-deploy/start_spring_with_auth.sh
-```
+시연용 웹 서버를 실제 AI 서버에 연결할 때는 비밀이 아닌 연결 정보를 `deploy/local.env`(git 제외, `deploy/local.env.example` 참고)에 두고 `deploy/start_spring_with_auth.sh` 로 띄웁니다. 토큰·비밀번호는 실행할 때마다 입력하며 파일에 남기지 않습니다.
 
 ## AI 서버에 붙이기
 
@@ -91,28 +151,83 @@ setup_tracing(app)                     # OTEL_TRACING_ENABLED=true 일 때만 �
 builder = SpanBuilder()
 try:
     async for event in agent.astream_events(state, version="v2"):
-        builder.observe(event)         # LLM·도구·도구 안 LLM 이 구간으로 남는다
+        builder.observe(event)         # 모델 호출·도구·도구 안 모델 호출이 구간으로 남는다
         ...
 finally:
     builder.close_all()
 ```
 
-주요 환경 변수
+경로 함수 하나를 통째로 감쌀 때는 `@trace_route("chat.stream")` 처럼 데코레이터를 씁니다. 스트리밍 응답이면 본문을 다 보낸 뒤 구간을 닫습니다. gunicorn 처럼 워커를 fork 하는 서버는 워커마다 앱을 만들 때 `setup_tracing` 을 불러야 합니다.
 
-| 변수 | 뜻 |
-|---|---|
-| `OTEL_TRACING_ENABLED` | `true` 일 때만 추적을 켠다 |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Collector 주소(기본 `http://127.0.0.1:4318`) |
-| `TRACE_CONTENT_ENABLED` | `true` 일 때만 프롬프트 앞 200자를 싣는다(기본 꺼짐) |
-| `TRACER_FAULTS_ENABLED` | `true` 일 때만 `X-Fault` 헤더의 원인 재현 스위치가 동작 |
-| `JAEGER_QUERY_URL` | analyzer 가 읽는 Jaeger 주소(기본 `http://127.0.0.1:16686`) |
-| `VLLM_METRICS_URL` | 모델 서버 `/metrics` 주소. 비우면 trace 안의 동시 LLM 호출 수로 추정 |
-| `INTERNAL_LLM_PROVIDERS` | 사내 모델로 볼 제공자 이름(기본 `vllm,local`) |
+<details>
+<summary><b>환경 변수</b></summary>
+
+AI 서버(`reqtrace`)
+
+| 변수 | 뜻 | 기본 |
+|---|---|---|
+| `OTEL_TRACING_ENABLED` | `true` 일 때만 추적 | 꺼짐 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | OpenTelemetry 표준 변수. Collector 주소와 서비스 이름 | SDK 기본값 |
+| `TRACE_CONTENT_ENABLED` | `true` 일 때만 입력·출력 원문 기록. 이미지는 `[image]` 표시만 | 꺼짐 |
+| `TRACE_CONTENT_MAX_CHARS` | 원문을 실을 때 길이 상한 | `20000` |
+| `TRACE_INFLIGHT_MARKERS` | `false` 면 진행 중 표시 구간을 보내지 않음 | 켜짐 |
+| `TRACER_FAULTS_ENABLED` | `true` 일 때만 `X-Fault` 헤더의 원인 재현 스위치 동작 | 꺼짐 |
+
+analyzer
+
+| 변수 | 뜻 | 기본 |
+|---|---|---|
+| `JAEGER_QUERY_URL` | 추적을 읽을 Jaeger 주소 | `http://127.0.0.1:16686` |
+| `ANALYZER_PORT` | `run.sh` 가 띄우는 포트 | `8104` |
+| `VLLM_METRICS_URL` | 모델 서버 `/metrics` 주소. 비우면 추적 안의 동시 호출 수로 추정 | 비어 있음 |
+| `INTERNAL_LLM_PROVIDERS` | 사내 모델로 볼 제공자 이름. 나머지는 회사 밖 호출로 집계 | `vllm,local` |
+| `WEB_SEARCH_TOOLS`, `URL_READ_TOOLS` | 웹 검색·웹 페이지 읽기로 볼 도구 이름 | 일반적인 도구 이름 목록 |
+| `LOG_SOURCES` | `서비스이름=로그폴더` 를 쉼표로. 비우면 로그 기능 꺼짐 | 비어 있음 |
+| `LOG_FILES_ALLOWED`, `LOG_FILES_DEFAULT` | 고를 수 있는 로그 파일과 기본 선택 | `info.log,warning.log,middleware.log` / `info.log,warning.log` |
+| `TRACER_WEB_DIR` | 함께 내려 줄 화면 폴더 | `web/` |
+
+</details>
+
+## 원인 규칙 15개
+
+AI 서버 규칙 11개(R1-R11)와 서비스 공통 규칙 4개(C1-C4)입니다. 임계값은 [`analyzer/tracer/rules/config.yaml`](analyzer/tracer/rules/config.yaml) 에서 바꿉니다. "평소" 값과 비교할 기록이 5개보다 적으면 비교 조건을 하나씩 풀고, 그래도 모자라면 설정의 기본값을 쓰며, 실제로 쓴 기준을 원인 카드에 적습니다.
+
+<details>
+<summary><b>규칙별 조건 보기</b></summary>
+
+| 규칙 | 걸리는 조건 | 등급 |
+|---|---|---|
+| R1 생성 속도 저하 | 출력 50토큰 이상인 모델 호출의 초당 토큰이 같은 모델 평소의 70% 미만 | 높음 |
+| R2 저장 대기 | 도구 안 마지막 모델 호출이 끝난 뒤 도구가 끝날 때까지 2초 이상 비고, 그 사이 ES 쓰기가 있음 | 높음 |
+| R3 모델 서버 대기열 | 첫 토큰 시간이 입력 크기로 예상한 값의 3배 이상이고, 같은 시각 대기 요청이 있음 | 중간 |
+| R4 큰 파일 파싱 | 파싱이 MB 당 평소의 3배 이상이거나 10초 이상 | 중간 |
+| R5 답 붙잡기 | 마지막 메인 모델 호출이 끝나고 사용자에게 첫 조각이 나가기까지 1초 이상 | 중간 |
+| R6 답 되돌림 | 답변 근거 확인이 답을 버리고 모델을 다시 부른 이벤트가 있음(늘어난 시간 표시) | 높음 |
+| R7 첫 토큰 없음 | 모델 호출이 첫 토큰 없이 타임아웃 | 높음 |
+| R8 도구 오류 반복 | 한 요청에서 도구 오류 2번 이상, 오류 시간 합이 요청의 30% 이상 | 높음 |
+| R9 모델 입력 한도 초과 | 모델 오류가 입력 길이 한도 초과이고, 직전 도구 결과 크기를 함께 표시 | 높음 |
+| R10 에이전트 준비 지연 | 에이전트 준비 구간이 같은 서비스 평소 중앙값의 5배 이상 | 중간 |
+| R11 도구가 오류를 결과로 넘김 | 도구는 정상으로 끝났는데 오류를 결과 글로 바꾼 이벤트가 있거나, 그 아래 파일·ES·HTTP 호출이 오류 또는 HTTP 4xx·5xx 로 끝남 | 높음 |
+| C1 느린 DB 쿼리 | 500ms 이상, 또는 100ms 이상이면서 평소 중앙값의 5배 이상 | 중간 |
+| C2 외부 호출 대기 | 추적되지 않는 곳으로 나간 HTTP 호출이 300ms 이상이고 부모 구간 시간의 50% 이상 | 낮음 |
+| C3 평소보다 느림 | 같은 이름 구간이 200ms 이상이고 평소 중앙값의 3배 이상(표본 5개 이상일 때만) | 낮음 |
+| C4 오류 연쇄 | 자식 구간 오류가 부모 오류로 이어진 경로. 처음 난 오류에 표시 | 높음 |
+
+</details>
+
+## 데이터 처리
+
+- 질문·답변·첨부 원문은 기본으로 저장하지 않습니다. `TRACE_CONTENT_ENABLED=true` 일 때만 길이 상한을 두고 싣습니다.
+- 민감 값은 저장 전(Collector)과 화면으로 내보내기 전(analyzer) 두 번 지우고, 개수만 남깁니다.
+- 집계는 요청 단위로만 합니다. 사용자·계정 단위 집계는 만들지 않습니다.
+- 스킬 점검은 요청 추적 기록과 잇지 않고, 사내 모델을 부르지 않습니다.
 
 ## 테스트
 
 ```bash
-cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q
-cd instrumentation/python && uv run pytest -q
-scripts/e2e_faults.sh                 # 서버를 모두 띄운 뒤, 한 건씩 보낸다
+(cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 432개
+(cd instrumentation/python && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)   # 계측 패키지 102개
+scripts/e2e_faults.sh                                                               # 서버를 모두 띄운 뒤 실행
 ```
+
+`e2e_faults.sh` 는 원인 재현 스위치 9개(느린 모델, 저장 대기, 대기열, 큰 파일 파싱, 답 붙잡기, 답 되돌림, 도구 반복 실패, 느린 DB 쿼리, 첫 토큰 없음)마다 시연용 웹 서버를 거쳐 요청을 한 건씩 보내고, 분석 API 가 기대한 원인을 찾는지 확인합니다. 모델 서버 부하를 줄이려고 한 번에 한 건씩, 요청 사이에 간격을 둡니다.
