@@ -14,6 +14,122 @@
   const manifest = load('manifest.json');
   const ESC = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
+  const asList = v => (Array.isArray(v) ? v : []);
+
+  /* ---------- 기록 재생 ----------
+     요청 목록과 진행 중인 요청 한 건만 재생 시계에 맞춰 잘라 준다. 시각은 기록 그대로 두고 시계만 흐르게 한다.
+     현황·오류·보안·지도 같은 집계 화면은 전체 기록 그대로다.
+     빠르게 돌리면 진행 중인 요청이 1-2초 만에 끝나므로, 진행 중인 요청을 열어 보는 동안은 느리게 돈다.
+     요청이 하나도 진행 중이 아니고 다음 요청까지 오래 비면 그 빈 시간을 건너뛴다. 끝에 닿으면 멈춘다(되감지 않음). */
+  const SPEED = 12, WATCH_SPEED = 1; // 배속. 기록의 바쁜 구간에서 새 줄이 3-4초마다 들어오고, 진행 중인 요청을 보는 동안은 실제 속도
+  const START_ROWS = 3; // 처음에 보여 줄 앞쪽 요청 수
+  const SKIP_S = 5, LEAD_S = 2; // 다음 요청까지 실제 시간으로 5초 넘게 비면 2초 전으로 건너뛴다
+  const EMBED = new URLSearchParams(location.search).get('embed') === '1'; // iframe 에 화면 하나로 넣을 때(embed.js). 재생 없이 전체 기록
+  const RP = {rows: [], t1: 0, now: 0, state: EMBED ? 'hold' : 'play', speed: SPEED, last: 0, seen: 0, live: '', arrived: new Map(), ready: null};
+  const endUs = t => t.started_us + Math.round((t.total_ms || 0) * 1000);
+  const openAt = (t, now) => t.started_us <= now && endUs(t) > now;
+  const pad2 = n => String(n).padStart(2, '0');
+  const clock = us => { const d = new Date(us / 1000); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
+  // 지금 열어 둔 요청이 재생 시계로 진행 중이면 그 동안은 느리게 돈다
+  const watching = () => {
+    const x = /^#\/trace\/([0-9a-f]{32})/.exec(location.hash);
+    return !!x && RP.rows.some(t => t.trace_id === x[1] && openAt(t, RP.now));
+  };
+  const started = () => RP.rows.filter(t => t.started_us <= RP.now).length;
+  const liveIds = () => RP.rows.filter(t => openAt(t, RP.now)).map(t => t.trace_id).join();
+  function restart() {
+    RP.now = RP.rows.length ? RP.rows[Math.min(START_ROWS, RP.rows.length) - 1].started_us + 1e6 : RP.t1;
+    RP.arrived.clear();
+    RP.seen = started();
+    RP.live = liveIds();
+    RP.state = 'play';
+    RP.last = performance.now();
+  }
+  RP.ready = load('traces.json').then(rows => {
+    RP.rows = asList(rows).slice().sort((a, b) => a.started_us - b.started_us);
+    RP.t1 = Math.max(0, ...RP.rows.map(endUs));
+    if (RP.state === 'hold') RP.now = RP.t1;
+    else restart();
+    banner();
+  });
+  // 새 요청이 들어오거나 진행 중이던 요청이 끝나면 목록을 바로 다시 불러온다(5초 새로고침을 기다리지 않게).
+  // app.js 의 전역(LF·gen·loadList)을 빌려 쓴다. 이름이 바뀌면 app.js 의 5초 새로고침으로만 반영된다
+  function pushList() {
+    if (typeof loadList !== 'function' || typeof LF === 'undefined' || typeof gen === 'undefined') return;
+    if (!LF.auto || document.hidden || !/^(#\/?(traces)?(\?.*)?)?$/.test(location.hash)) return;
+    loadList(gen, false);
+  }
+  function tick() {
+    const t = performance.now(), dt = Math.min(t - RP.last, 1000) / 1000; // 탭이 숨었다 돌아와도 한 번에 1초까지만
+    RP.last = t;
+    if (RP.state !== 'play' || !RP.rows.length) return;
+    RP.speed = watching() ? WATCH_SPEED : SPEED;
+    RP.now += dt * RP.speed * 1e6;
+    const next = RP.rows.find(x => x.started_us > RP.now);
+    if (next && !liveIds() && next.started_us - RP.now > SKIP_S * SPEED * 1e6) RP.now = next.started_us - LEAD_S * SPEED * 1e6;
+    if (RP.now >= RP.t1) { RP.now = RP.t1; RP.state = 'done'; }
+    const n = started(), live = liveIds();
+    if (n !== RP.seen || live !== RP.live) {
+      RP.rows.slice(RP.seen, n).forEach(x => RP.arrived.set(x.trace_id, t));
+      RP.seen = n;
+      RP.live = live;
+      pushList();
+    }
+    banner();
+  }
+  if (!EMBED) setInterval(tick, 250);
+
+  function banner() {
+    const el = document.getElementById('demoReplay');
+    if (!el) return;
+    const [text, btn, tip] = RP.state === 'hold' ? ['기록 재생 · 안내를 마치면 시작합니다', '', '안내 중에는 멈추고 전체 기록을 보여 줍니다']
+      : RP.state === 'done' ? [`기록 재생 끝 · ${clock(RP.now)}`, '처음부터', '']
+      : RP.state === 'pause' ? [`기록 재생 멈춤 · ${clock(RP.now)}`, '재생', '']
+      : [`기록 재생 · ${clock(RP.now)} · ${RP.speed}배속`, '일시 정지',
+        RP.speed === WATCH_SPEED ? '진행 중인 요청을 보는 동안은 느리게 재생합니다' : '요청이 없는 긴 시간은 건너뜁니다'];
+    const t = el.querySelector('.rp-t'), b = el.querySelector('button');
+    if (!t || !b) return;
+    if (t.textContent !== text) t.textContent = text;
+    el.title = tip;
+    el.dataset.state = RP.state;
+    b.hidden = !btn;
+    if (b.textContent !== btn) { b.textContent = btn; b.setAttribute('aria-label', `기록 재생 ${btn}`); }
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#demoReplay button')) return;
+    if (RP.state === 'play') RP.state = 'pause';
+    else if (RP.state === 'pause') { RP.state = 'play'; RP.last = performance.now(); }
+    else if (RP.state === 'done') { restart(); pushList(); }
+    banner();
+  });
+  // 안내(tour.js)가 쓰는 손잡이: 안내 중에는 전체 기록으로 멈춰 가리킬 요소가 늘 있게 하고, 끝나면 처음부터 다시 튼다
+  window.demoReplay = {
+    hold() { RP.state = 'hold'; if (RP.rows.length) RP.now = RP.t1; banner(); pushList(); },
+    release() { if (RP.state !== 'hold' || EMBED) return; if (RP.rows.length) restart(); else RP.state = 'play'; banner(); pushList(); },
+    arrivedAt: id => RP.arrived.get(id) || 0,
+  };
+
+  // 목록 한 줄: 아직 시작 전이면 빼고, 진행 중이면 경과 시간만 둔다(원인·토큰은 끝나야 나온다)
+  function replayRow(t) {
+    if (t.started_us > RP.now) return null;
+    if (!openAt(t, RP.now)) return t;
+    return {...t, in_progress: true, total_ms: (RP.now - t.started_us) / 1000, causes: [], tokens_in: 0, tokens_out: 0, error: false};
+  }
+  // 요청 한 건: 재생 시계보다 늦게 시작한 구간은 빼고, 아직 안 끝난 구간은 시계까지만 그리고 진행 중으로 둔다.
+  // 실제 분석 API 가 진행 중 요청에 주는 모양을 따른다(app.js 는 d.in_progress 와 구간의 in_progress 로 판단)
+  function replayTrace(d) {
+    const now = RP.now;
+    if (!d || !Array.isArray(d.spans) || !RP.rows.some(t => t.trace_id === d.trace_id && openAt(t, now))) return d;
+    const done = new Set();
+    const spans = d.spans.filter(s => s.start_us <= now).map(s => {
+      if (s.start_us + s.duration_us <= now) { done.add(s.span_id); return s; }
+      return {...s, duration_us: now - s.start_us, in_progress: true, attrs: {}, events: asList(s.events).filter(e => !e.ts_us || e.ts_us <= now),
+        io: null, error: false, error_message: null, ttft_ms: null, tokens_in: null, tokens_out: null, tokens_per_sec: null, tokens_in_total: null, tokens_out_total: null};
+    });
+    return {...d, spans, in_progress: true, total_ms: (now - d.started_us) / 1000, answer: null, tokens: null,
+      causes: asList(d.causes).filter(c => done.has(c.span_id)).map(c => ({...c, provisional: true})),
+      metrics: asList(d.metrics).filter(p => p.ts_us <= now)};
+  }
 
   /* ---------- 알림 줄 ---------- */
   const notes = new Map();
@@ -34,7 +150,6 @@
   /* ---------- 응답 ---------- */
   const json = (data, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
   const notFound = () => json({detail: {status: 'not_found', message: '정적 데모 기록에 없음'}}, 404);
-  const asList = v => (Array.isArray(v) ? v : []);
 
   function checkBaseline(q) {
     const nonDefault = BL_KEYS.some(k => q.has(k) && q.get(k) !== (DEFAULT_BL[k] ?? ''));
@@ -42,10 +157,11 @@
   }
 
   async function traceList(m, q) {
-    let rows = asList(await load('traces.json'));
+    await RP.ready;
+    let rows = asList(await load('traces.json')).map(replayRow).filter(Boolean);
     const from = +q.get('from'), to = +q.get('to');
-    // 화면은 지금 시각 기준 기간을 보낸다. 기록을 뜬 시각을 지금으로 보고 같은 길이만큼 거슬러 간다
-    if (from && to > from) rows = rows.filter(t => t.started_us >= m.taken_at_us - (to - from));
+    // 화면은 지금 시각 기준 기간을 보낸다. 재생 시계를 지금으로 보고 같은 길이만큼 거슬러 간다
+    if (from && to > from) rows = rows.filter(t => t.started_us >= (EMBED ? m.taken_at_us : RP.now) - (to - from));
     const svc = q.get('service'), minMs = +q.get('min_ms') || 0, needle = (q.get('q') || '').toLowerCase();
     rows = rows.filter(t => (!svc || t.service === svc || asList(t.services).includes(svc))
       && t.total_ms >= minMs && (q.get('error') !== 'true' || t.error)
@@ -116,11 +232,13 @@
         note('trace', `정적 데모: 이 요청은 상세 기록을 담지 않았습니다. 상세가 담긴 요청 — ${traceLinks(m)}`);
         return notFound();
       }
-      return json(await load(t.file));
+      await RP.ready;
+      return json(replayTrace(await load(t.file)));
     }
     if ((x = /^\/api\/traces\/([0-9a-f]{32})\/causes$/.exec(p))) {
       const t = m.traces[x[1]];
-      return t ? json(asList((await load(t.file)).causes)) : notFound();
+      await RP.ready;
+      return t ? json(asList(replayTrace(await load(t.file)).causes)) : notFound();
     }
     if ((x = /^\/api\/traces\/([0-9a-f]{32})\/logs$/.exec(p))) return json(await traceLogs(m, x[1], q));
     if ((x = /^\/api\/threads\/(.+)$/.exec(p))) {
@@ -141,10 +259,20 @@
     return notFound();
   }
 
-  window.fetch = (input, init) => {
+  // 실제 서버처럼 잠깐 기다렸다 답해 불러오는 중 화면(뼈대)이 보이게 한다.
+  // 경로를 처음 부를 때(화면을 처음 열 때) 400-900ms, 같은 경로를 다시 부를 때(5초 새로고침·재생)와 embed 모드는 150-300ms
+  const called = new Set();
+  const wait = path => {
+    const first = !EMBED && !called.has(path);
+    called.add(path);
+    const ms = first ? 400 + Math.random() * 500 : 150 + Math.random() * 150;
+    return new Promise(r => setTimeout(r, ms));
+  };
+  window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.origin !== location.origin || !(url.pathname === '/healthz' || url.pathname.startsWith('/api/'))) return realFetch(input, init);
-    return answer(url, init);
+    await wait(url.pathname);
+    return answer(url, init); // 기다린 뒤에 만들어 재생 시계가 답하는 순간과 맞게 한다
   };
 
   /* ---------- 화면 덧붙임: 상세가 담긴 요청 목록, 미리 점검한 스킬 고르기 ---------- */
