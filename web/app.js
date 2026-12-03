@@ -1920,7 +1920,7 @@ async function skillsCheck(payload) {
   }
   return res.json();
 }
-// 처음 쓰는 사람이 바로 결과를 볼 수 있게 위험 정도가 다른 공개 스킬 셋을 예시로 둔다(정적 데모에 미리 점검해 둔 것과 같은 저장소)
+// 처음 쓰는 사람이 바로 결과를 볼 수 있게 위험 정도가 다른 공개 스킬 셋을 예시로 둔다
 // 위험 분류 이름(rules.yaml 의 kind)을 처음 보는 사람이 읽을 말로
 const SKILL_KIND_KO = {auto_exec: '확인 없이 실행', exec: '명령 실행', network: '외부와 주고받음', secret: '비밀 값 읽기', destructive: '삭제',
   remote_write: '원격에 쓰기', privilege: '권한 올리기', obfuscation: '숨긴 내용', prompt_injection: '모델에게 위험한 지시', broad_permission: '넓은 권한'};
