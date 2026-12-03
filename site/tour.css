@@ -7,8 +7,9 @@
 
 .tour-card{position:fixed;max-height:calc(100vh - 32px);overflow-y:auto;z-index:1002;width:384px;max-width:calc(100vw - 32px);padding:16px 20px 18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;
   box-shadow:0 1px 2px rgba(9,13,20,.08),0 22px 48px -14px rgba(9,13,20,.5);font-family:var(--disp)}
-.tour-prog{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:14px}
-.tour-prog i{height:3px;border-radius:2px;background:var(--line)}
+/* 단계 수와 상관없이 한 줄에 나눠 담는다 */
+.tour-prog{display:flex;gap:3px;margin-bottom:14px}
+.tour-prog i{flex:1;height:3px;border-radius:2px;background:var(--line)}
 .tour-prog i.on{background:var(--blue)}
 .tour-head{display:flex;align-items:center;justify-content:space-between;margin:0 -6px 2px 0}
 .tour-count{font-size:12px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
