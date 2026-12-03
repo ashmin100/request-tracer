@@ -268,9 +268,9 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       <span class="no">2</span>
       <div>
         <h3>구간 막대에서 기다린 곳 찾기</h3>
-        <p>요청을 열고 「모두 펼치기」를 누르면 웹 서버의 DB 쿼리부터 AI 서버의 모델 호출까지 구간 <span class="num">141</span>개가 한 줄씩 펼쳐지고, 줄마다 언제 시작해 얼마나 걸렸는지가 막대로 그려집니다. 요약 도구(초록 막대)는 <span class="num">17.1</span>초인데 그 안의 모델 호출(파란 막대)은 <span class="num">1.9</span>초 만에 끝납니다. 그 뒤 <span class="num">15.0</span>초 동안 기록된 하위 구간이 없다가, 도구가 끝나기 직전에 사용량 저장(ES 쓰기, <span class="num">81</span>ms)이 빨간 점과 함께 나옵니다.</p>
-        <figure class="live" style="--h:780px" data-scroll=".body" data-focus="c752527a39bbdf0f" data-rows="130" data-src="app/index.html?embed=1&amp;expand=all&amp;tab=causes&amp;span=c752527a39bbdf0f#/trace/475bca1c4a24463c081eaed3dc262cba" data-href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba">
-          <figcaption><span><b>요청 한 건 · 모두 펼친 실행 트리</b> · 칸 안에서 위아래로 넘겨 보세요</span><a href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba" target="_blank" rel="noopener">새 창에서 크게 보기</a></figcaption>
+        <p>요청을 열면 웹 서버에서 에이전트까지 이어지는 큰 흐름과 원인이 붙은 구간까지 가는 길만 펼쳐지고, 나머지 가지는 접혀 있습니다. 줄마다 언제 시작해 얼마나 걸렸는지가 막대로 그려지고, 「모두 펼치기」를 누르면 구간 <span class="num">141</span>개가 모두 보입니다. 원인이 붙은 요약 도구(초록 막대)를 펼치면 도구는 <span class="num">17.1</span>초인데 그 안의 모델 호출(파란 막대)은 <span class="num">1.9</span>초 만에 끝납니다. 그 뒤 <span class="num">15.0</span>초 동안 기록된 하위 구간이 없다가, 도구가 끝나기 직전에 사용량 저장(ES 쓰기, <span class="num">81</span>ms)이 빨간 점과 함께 나옵니다.</p>
+        <figure class="live" style="--h:780px" data-scroll=".body" data-focus="c752527a39bbdf0f" data-open="c752527a39bbdf0f" data-rows="21" data-src="app/index.html?embed=1&amp;tab=causes&amp;span=c752527a39bbdf0f#/trace/475bca1c4a24463c081eaed3dc262cba" data-href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba">
+          <figcaption><span><b>요청 한 건 · 실행 트리</b> · 칸 안에서 위아래로 넘겨 보세요</span><a href="https://request-tracer-site.vercel.app/#/trace/475bca1c4a24463c081eaed3dc262cba" target="_blank" rel="noopener">새 창에서 크게 보기</a></figcaption>
           <img src="shots/02-tree.webp" width="1720" height="8776" alt="모두 펼친 실행 트리 전체. 구간 141개가 한 줄씩 이어지고, AI 서버 부분에서 요약 도구 17.1초 초록 막대 안에 모델 호출 1.9초 파란 막대, 끝에 ES 쓰기 81ms 빨간 점" loading="lazy">
           <button type="button" class="open">이 자리에서 화면 열기</button>
         </figure>
@@ -633,7 +633,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
     fig.classList.remove('cap-only');
   };
   // 요청 한 건 화면은 iframe 안쪽만 트리·오른쪽 칸 영역으로 내린다(바깥 페이지 스크롤은 건드리지 않음).
-  // data-focus 가 있으면 트리 칸을 그 구간 줄 근처로 옮긴다. data-rows 는 「모두 펼치기」가 끝났다고 볼 줄 수
+  // data-focus 가 있으면 트리 칸을 그 구간 줄 근처로 옮긴다. data-rows 는 트리가 다 그려졌다고 볼 줄 수, data-open 은 처음에 펼쳐 둘 구간
   const steer = (f, fig) => {
     const go = fig.dataset.scroll, focus = fig.dataset.focus, need = +fig.dataset.rows || 1;
     if (!go && !focus) return;
@@ -649,8 +649,10 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       if (!ready && n < 50) return;
       clearInterval(t);
       if (box) win.scrollTo(0, box.getBoundingClientRect().top + win.scrollY - 8);
-      const rows = doc.getElementById('rows');
-      if (row && rows) rows.scrollTop += row.getBoundingClientRect().top - rows.getBoundingClientRect().top - 4 * row.offsetHeight;
+      const tog = fig.dataset.open && doc.querySelector(`#rows .cr[data-tog="${fig.dataset.open}"]`);
+      if (tog && tog.textContent === '▸') tog.click();
+      const rows = doc.getElementById('rows'), at = focus && doc.querySelector(`#rows .r[data-s="${focus}"]`);
+      if (at && rows) rows.scrollTop += at.getBoundingClientRect().top - rows.getBoundingClientRect().top - 4 * at.offsetHeight;
     }, 200);
   };
   document.querySelectorAll('figure.live').forEach(fig => {
