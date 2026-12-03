@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/logo.svg" width="84" alt="Tracer 로고">
+  <img src="docs/readme/logo.png" width="150" alt="Tracer 로고">
 </p>
 
 <h1 align="center">Tracer</h1>

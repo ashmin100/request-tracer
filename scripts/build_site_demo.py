@@ -443,7 +443,7 @@ def main() -> int:
         return 1
     (tmp / "index.html.new").unlink()
     (OUT / "index.html").write_text(index, encoding="utf-8")
-    for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css"):
+    for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css", "logo.png", "favicon.png"):
         shutil.copyfile(WEB / f, OUT / f)
     shutil.rmtree(OUT / "data", ignore_errors=True)
     tmp.rename(OUT / "data")

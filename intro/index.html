@@ -43,13 +43,10 @@ a{color:inherit}
 .subnav-links a:hover{background:var(--panel);color:var(--ink)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--llm);outline-offset:2px}
 
-/* 제품 로고: 앱 nav 의 .logomark 와 Tracer 글자. 회색 꼬리선만 밝은 바탕에서 조금 짙게 */
+/* 제품 로고: 앱 nav 와 같은 그림과 Tracer 글자 */
 .brand{display:flex;align-items:center;gap:12px;margin:0 0 28px;color:var(--ink)}
-.brand svg{width:51px;height:48px;flex:none}
+.brand img{width:auto;height:48px;flex:none}
 .brand span{font:800 30px/1 "Orbitron","IBM Plex Sans KR",system-ui,sans-serif;letter-spacing:.06em}
-:root{--mk:#7d8796}
-@media (prefers-color-scheme:dark){:root{--mk:#9aa4b2}}
-:root[data-theme=light]{--mk:#7d8796}:root[data-theme=dark]{--mk:#9aa4b2}
 /* 첫 화면: 도구 전체를 네 가지 실제 사례로 */
 .hero{padding:68px 0 56px;border-bottom:1px solid var(--line)}
 .hero h1{font-size:clamp(32px,4.4vw,52px);line-height:1.15;letter-spacing:-.02em;margin:0 0 18px;max-width:18em;text-wrap:balance}
@@ -209,7 +206,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
 <main>
 <header class="hero">
   <div class="wrap">
-    <div class="brand"><svg viewBox="0 0 32 30" role="img" aria-label="Tracer 로고"><defs><linearGradient id="tracerIntroLens" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M1.5 12.5h4.5l1.8 6.5 3.4 2.6" fill="none" stroke="var(--mk)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="15" r="11.5" fill="#0e3a3f" stroke="url(#tracerIntroLens)" stroke-width="2.6"/><circle cx="19" cy="15" r="6.4" fill="none" stroke="#5eead4" stroke-width="1.4" stroke-dasharray="2.6 2"/><path d="M19 5.6v3M19 21.4v3M9.6 15h3M25.4 15h3" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/><circle cx="22" cy="12" r="1.9" fill="#fde047"/></svg><span>Tracer</span></div>
+    <div class="brand"><img src="logo.png" width="69" height="48" alt="Tracer 로고"><span>Tracer</span></div>
     <h1>사내 AI 서비스를 위한 요청 단위 관측 도구</h1>
     <p>브라우저부터 사내 언어 모델까지 요청 하나를 추적 번호로 잇고, 지연 원인·오류 전파·외부 전송을 요청마다 자동으로 짚습니다. 외부 스킬은 설치 전에 위험 요소를 점검합니다. 기록은 회사 밖으로 나가지 않습니다.</p>
 
