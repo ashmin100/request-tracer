@@ -1,0 +1,29 @@
+# 대상 프로젝트. 모두 읽기만 한다(git show·ls-tree, 설치 환경은 importlib.metadata 조회만).
+# python: import 이름→배포 이름 대응을 읽을 설치 환경.
+
+[[project]]
+id = "deep-cowork-ai"
+label = "Deep Cowork AI 서버"
+repo = "/src/aichatter-fastapi-web-ai"
+ref = "origin/develop_104"
+lock = "uv.lock"
+subdir = ""
+python = "/opt/venv/bin/python"
+
+[[project]]
+id = "tracer-analyzer"
+label = "Tracer 분석 서버"
+repo = "/src/request-tracer"
+ref = "main"
+lock = "analyzer/uv.lock"
+subdir = "analyzer"
+python = "/src/request-tracer/analyzer/.venv/bin/python"
+
+[[project]]
+id = "tracer-instrumentation"
+label = "Tracer 계측 패키지"
+repo = "/src/request-tracer"
+ref = "main"
+lock = "instrumentation/python/uv.lock"
+subdir = "instrumentation/python"
+python = "/src/request-tracer/instrumentation/python/.venv/bin/python"
