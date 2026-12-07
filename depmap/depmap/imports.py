@@ -22,6 +22,7 @@ class ImportSite:
     module: str       # 최상위 import 이름 (import PIL.Image → PIL)
     path: str
     line: int
+    full: str = ""    # 점까지 포함한 이름. 여러 배포가 나눠 쓰는 최상위 이름(google 등)의 주인을 가릴 때 쓴다
 
 
 def python_sources_at(repo: Path, ref: str, subdir: str = "") -> dict[str, str]:
@@ -59,21 +60,40 @@ def find_imports(files: dict[str, str], local_names: set[str]) -> list[ImportSit
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                names = [node.module]
+                # from google import genai → google.genai (genai 가 하위 모듈이면 주인을 가릴 수 있다)
+                names = [node.module if a.name == "*" else f"{node.module}.{a.name}" for a in node.names]
             else:
                 continue
             for name in names:
                 top = name.split(".")[0]
                 if top not in local_names:
-                    sites.append(ImportSite(top, path, node.lineno))
+                    sites.append(ImportSite(top, path, node.lineno, name))
     return sorted(set(sites), key=lambda s: (s.path, s.line, s.module))
 
 
 def installed_owners(python: Path) -> dict[str, list[str]]:
     """python 이 속한 환경의 import 이름 → 배포 이름. 그 환경은 읽기만 한다(-I 로 현재 폴더를 import 경로에서 뺀다)."""
-    code = "import importlib.metadata as m, json; print(json.dumps(m.packages_distributions()))"
-    out = subprocess.run([str(python), "-I", "-c", code], capture_output=True, text=True, check=True, timeout=60).stdout
+    """여러 배포가 나눠 쓰는 최상위 이름은 하위 이름("google.genai")도 키로 넣는다."""
+    out = subprocess.run([str(python), "-I", "-c", _OWNERS_CODE], capture_output=True, text=True, check=True,
+                         timeout=60).stdout
     return json.loads(out)
+
+
+_OWNERS_CODE = """
+import importlib.metadata as m, json
+owners = m.packages_distributions()
+for top, dists in list(owners.items()):
+    if len(set(dists)) < 2:
+        continue
+    for name in set(dists):
+        for f in m.distribution(name).files or []:
+            parts = f.parts
+            if len(parts) >= 2 and parts[0] == top and parts[1] not in ("__init__.py", "__pycache__"):
+                key = top + "." + parts[1].removesuffix(".py")
+                if name not in owners.setdefault(key, []):
+                    owners[key].append(name)
+print(json.dumps(owners))
+"""
 
 
 def installed_versions(python: Path) -> dict[str, str]:
@@ -85,8 +105,14 @@ def installed_versions(python: Path) -> dict[str, str]:
 
 def map_to_distributions(sites: list[ImportSite], owners: dict[str, list[str]]) -> dict[str, list[ImportSite]]:
     """배포 이름(정규화) → import 위치. 대응이 없는 이름(표준 라이브러리 등)은 빠진다."""
-    by_dist = defaultdict(list)
+    by_dist, seen = defaultdict(list), set()
     for s in sites:
-        for dist in owners.get(s.module, []):
-            by_dist[canonicalize_name(dist)].append(s)
+        parts = (s.full or s.module).split(".")
+        # 가장 긴 키부터 찾는다. google.genai.types → google.genai → google
+        dists = next((owners[k] for k in (".".join(parts[:i]) for i in range(len(parts), 0, -1)) if k in owners), [])
+        for dist in dists:
+            key = (canonicalize_name(dist), s.path, s.line)
+            if key not in seen:          # from yarl import URL, Query 처럼 한 줄에서 여러 이름을 가져와도 한 곳으로 센다
+                seen.add(key)
+                by_dist[key[0]].append(s)
     return dict(by_dist)

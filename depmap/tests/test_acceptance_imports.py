@@ -28,3 +28,13 @@ def test_yarl_import_sites(by_dist):
 def test_import_name_differs_from_distribution(by_dist):
     assert "pillow" in by_dist          # import PIL
     assert all(s.module == "PIL" for s in by_dist["pillow"])
+
+
+def test_shared_namespace_not_inflated(by_dist):
+    # google·langgraph 는 여러 배포가 나눠 쓰는 이름이다. 하위 모듈로 가려 부풀리지 않는다
+    genai = {(s.path, s.line) for s in by_dist.get("google-genai", [])}
+    proto = {(s.path, s.line) for s in by_dist.get("protobuf", [])}
+    assert genai and not (genai & proto)
+    graph = {(s.path, s.line) for s in by_dist.get("langgraph", [])}
+    prebuilt = {(s.path, s.line) for s in by_dist.get("langgraph-prebuilt", [])}
+    assert len(prebuilt) < len(graph)

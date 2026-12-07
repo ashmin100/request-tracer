@@ -42,3 +42,16 @@ def test_map_to_distributions_canonicalizes():
     assert [s.path for s in by_dist["pillow"]] == ["x.py"]
     assert "pyyaml" in by_dist
     assert "os" not in by_dist   # 표준 라이브러리는 배포가 없다
+
+
+def test_shared_namespace_resolves_by_submodule():
+    # google 처럼 여러 배포가 같은 최상위 이름을 나눠 쓰면, 하위 모듈 이름으로 주인을 가린다
+    src = "import google.genai\nfrom google.protobuf import message\nfrom google import auth\nimport google\n"
+    sites = find_imports({"x.py": src}, local_names=set())
+    owners = {"google": ["google-genai", "protobuf", "google-auth"],
+              "google.genai": ["google-genai"], "google.protobuf": ["protobuf"], "google.auth": ["google-auth"]}
+    by_dist = map_to_distributions(sites, owners)
+    assert [s.line for s in by_dist["google-genai"]] == [1, 4]      # 4행 import google 은 가릴 수 없어 모두에 붙는다
+    assert [s.line for s in by_dist["protobuf"]] == [2, 4]
+    assert [s.line for s in by_dist["google-auth"]] == [3, 4]
+    assert {s.module for s in sites} == {"google"}                  # 화면에 보이는 이름은 그대로 최상위
