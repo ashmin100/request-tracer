@@ -51,7 +51,8 @@ def finding_key(node: Node, f: Finding) -> str:
 
 
 def severity_rank(sev: str | None) -> int:
-    return SEVERITY_RANK.get((sev or "").upper(), 0 if not sev else 1)
+    """공지 한 건의 등급 순위. 등급 미상도 1 이다(0 은 공지가 없는 패키지만 뜻한다)."""
+    return SEVERITY_RANK.get((sev or "").upper(), 1)
 
 
 def build(cfg: ProjectConfig, db: dict, state_dir: Path | None = None) -> Snapshot:

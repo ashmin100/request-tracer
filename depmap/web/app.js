@@ -633,7 +633,7 @@
         list = await findingsFallback();
       }
       if (token !== findingsToken) return;
-      state.findings = list.map((f) => ({ ...f, rank: f.severity_rank || sevRank(f.severity) }));
+      state.findings = list.map((f) => ({ ...f, rank: f.severity_rank ?? sevRank(f.severity) }));
       renderTimeline();
       recomputeRangeIds();
     } catch (e) {

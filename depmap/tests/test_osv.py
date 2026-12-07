@@ -60,3 +60,33 @@ def test_malicious_package_kind(tmp_path):
     z = make_zip(tmp_path, [adv("MAL-2026-1", "evilpkg", [{"introduced": "0"}])])
     (f,) = match(load_advisories(z), "evilpkg", "1.0")
     assert f.malicious and f.fixed is None
+
+
+def test_cvss_v3_vector_becomes_rating():
+    from depmap.osv import _severity
+    vec = lambda v: {"severity": [{"type": "CVSS_V3", "score": v}]}
+    assert _severity(vec("CVSS:3.0/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H")) == "HIGH"        # 7.8
+    assert _severity(vec("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")) == "CRITICAL"    # 9.8
+    assert _severity(vec("CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N")) == "LOW"         # 3.1
+    assert _severity(vec("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N")) == "MEDIUM"      # 6.1
+    assert _severity({"database_specific": {"severity": "moderate"}, **vec("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")}) == "MODERATE"
+    assert _severity({"severity": [{"type": "CVSS_V4", "score": "CVSS:4.0/AV:N"}]}) is None   # 계산하지 않는 형식은 미상
+    assert _severity({}) is None
+
+
+def test_unknown_severity_still_ranks_above_no_finding():
+    from depmap.snapshot import severity_rank
+    assert severity_rank(None) == 1 and severity_rank("HIGH") == 3 and severity_rank("MEDIUM") == 2
+
+
+def test_given_rating_wins_over_computed_in_alias_group(tmp_path):
+    # GHSA 에 적힌 MODERATE 와, 같은 취약점 PYSEC 의 CVSS 벡터(계산하면 HIGH)가 묶이면 적힌 등급을 쓴다
+    pysec = adv("PYSEC-9", "transformers", [{"introduced": "0"}, {"fixed": "5.0"}], aliases=["GHSA-zzzz"])
+    pysec["severity"] = [{"type": "CVSS_V3", "score": "CVSS:3.0/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"}]
+    ghsa = adv("GHSA-zzzz", "transformers", [{"introduced": "0"}, {"fixed": "5.0"}], aliases=["PYSEC-9"], severity="MODERATE")
+    for order in ([pysec, ghsa], [ghsa, pysec]):
+        db = load_advisories(make_zip(tmp_path, order))
+        [f] = match(db, "transformers", "4.57.1")
+        assert f.severity == "MODERATE"
+    db = load_advisories(make_zip(tmp_path, [pysec]))
+    assert match(db, "transformers", "4.57.1")[0].severity == "HIGH"      # 적힌 등급이 없으면 계산한 등급
