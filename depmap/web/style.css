@@ -327,3 +327,4 @@ details.raw pre {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.err-line { margin: 0; color: var(--sev-3); }

@@ -54,6 +54,7 @@ class PlanResult:
     blockers: list[tuple[str, str]] = field(default_factory=list)
     message: str = ""
     seconds: float = 0.0
+    error: str | None = None      # 계산 자체를 못 했을 때의 이유(시간 초과, 파일 없음 등). 해석이 안 풀린 것과 구분한다
 
 
 def _quoted(text: str, value: str) -> str:
@@ -151,7 +152,10 @@ def diff_locks(old: Lock, new: Lock) -> Diff:
                 removed={k: a[k] for k in sorted(a.keys() - b.keys())})
 
 
-def _uv_lock(cwd: Path, exclude_newer: str | None, upgrade: list[str]) -> tuple[bool, str]:
+TOTAL_SECONDS = 600     # 고정 풀기 재시도까지 합친 한 번의 계산 시간 상한. 그동안 다른 계산은 기다린다
+
+
+def _uv_lock(cwd: Path, exclude_newer: str | None, upgrade: list[str], timeout: float) -> tuple[bool, str]:
     env = dict(os.environ,
                UV_PROJECT_ENVIRONMENT=str(cwd / ".venv-unused"),     # 전역 값(/opt/venv)을 쓰지 않는다
                UV_CACHE_DIR=str(ROOT / ".cache" / "uv"))
@@ -160,7 +164,7 @@ def _uv_lock(cwd: Path, exclude_newer: str | None, upgrade: list[str]) -> tuple[
         cmd += ["--exclude-newer", exclude_newer]
     for name in upgrade:
         cmd += ["-P", name]
-    p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
+    p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     return p.returncode == 0, p.stderr
 
 
@@ -168,46 +172,71 @@ def plan(repo: Path, ref: str, targets: list[str], exclude_newer: str | None = N
     started = time.monotonic()
     commit = resolve(repo, ref)
     result = PlanResult(False, commit, targets, exclude_newer)
+
+    def uv(upgrade):
+        left = TOTAL_SECONDS - (time.monotonic() - started)
+        if left <= 0:
+            raise subprocess.TimeoutExpired("uv lock", TOTAL_SECONDS)
+        return _uv_lock(work, exclude_newer, upgrade, left)
+
     with _one_at_a_time:
         work = WORK / f"plan-{uuid.uuid4().hex[:8]}"
         work.mkdir(parents=True)
         try:
-            for f in ("pyproject.toml", "uv.lock", ".python-version"):
-                try:
-                    (work / f).write_text(read_at(repo, commit, f))
-                except subprocess.CalledProcessError:
-                    if f != ".python-version":
-                        raise
-            # 기준: 목표 없이 같은 날짜로 다시 잠근 결과. 날짜 때문에 바뀌는 패키지를 비교에서 뺀다
-            ok, err = _uv_lock(work, exclude_newer, [])
-            if not ok:
-                result.message = "기준 해석 실패\n" + err
-                return result
-            base = parse_lock((work / "uv.lock").read_text())
-            text, upgrade = apply_targets((work / "pyproject.toml").read_text(), targets)
-            target_names = set(upgrade)
-            for _ in range(max_relax + 1):
-                (work / "pyproject.toml").write_text(text)
-                ok, err = _uv_lock(work, exclude_newer, upgrade + result.relaxed)
-                if ok:
-                    result.ok = True
-                    result.diff = diff_locks(base, parse_lock((work / "uv.lock").read_text()))
-                    break
-                f = parse_failure(err)
-                deps = _root_deps(text)
-                pins = [n for n in f.project_requires
-                        if n not in target_names and n not in result.relaxed and n in deps
-                        and any(op in str(Requirement(deps[n]).specifier) for op in UPWARD)]
-                if not pins:
-                    result.blockers = f.requires
-                    result.message = err
-                    break
-                for n in pins:
-                    text = relax(text, n)
-                    result.relaxed.append(n)
-            else:
-                result.message = "고정을 푸는 횟수 상한에 닿았다\n" + err
-            return result
+            _run(repo, commit, targets, result, work, uv, max_relax)
+        except subprocess.TimeoutExpired:
+            result.error = f"계산이 {TOTAL_SECONDS}초 안에 끝나지 않았다. 목표를 줄이거나 기준 날짜를 넣어 다시 시도한다"
+        except _MissingFile as e:
+            result.error = f"{commit} 에서 {e} 를 읽지 못했다"
+        except (ValueError, KeyError, NotImplementedError) as e:
+            result.error = f"pyproject 를 고치지 못했다: {e}"
+        except OSError as e:
+            result.error = f"uv 를 실행하지 못했다: {e}"
         finally:
             shutil.rmtree(work, ignore_errors=True)
             result.seconds = round(time.monotonic() - started, 1)
+    return result
+
+
+class _MissingFile(Exception):
+    pass
+
+
+def _run(repo, commit, targets, result, work, uv, max_relax):
+    for f in ("pyproject.toml", "uv.lock", ".python-version"):
+        try:
+            (work / f).write_text(read_at(repo, commit, f))
+        except subprocess.CalledProcessError:
+            if f != ".python-version":
+                raise _MissingFile(f)
+    # 기준: 목표 없이 같은 날짜로 다시 잠근 결과. 날짜 때문에 바뀌는 패키지를 비교에서 뺀다
+    ok, err = uv([])
+    if not ok:
+        result.error = "목표를 넣기 전, 지금 상태로 다시 잠그는 것부터 실패했다"
+        result.message = err
+        return
+    base = parse_lock((work / "uv.lock").read_text())
+    text, upgrade = apply_targets((work / "pyproject.toml").read_text(), targets)
+    target_names = set(upgrade)
+    for _ in range(max_relax + 1):
+        (work / "pyproject.toml").write_text(text)
+        ok, err = uv(upgrade + result.relaxed)
+        if ok:
+            result.ok = True
+            result.diff = diff_locks(base, parse_lock((work / "uv.lock").read_text()))
+            break
+        f = parse_failure(err)
+        deps = _root_deps(text)
+        pins = [n for n in f.project_requires
+                if n not in target_names and n not in result.relaxed and n in deps
+                and any(op in str(Requirement(deps[n]).specifier) for op in UPWARD)]
+        if not pins:
+            result.blockers = f.requires
+            result.message = err
+            break
+        for n in pins:
+            text = relax(text, n)
+            result.relaxed.append(n)
+    else:
+        result.error = f"고정을 {max_relax}번 풀어도 풀리지 않았다"
+        result.message = err

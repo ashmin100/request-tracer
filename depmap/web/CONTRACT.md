@@ -98,6 +98,7 @@ g.destroy();
  "diff": {"changed": {"aiohttp": ["3.13.2", "3.14.4"]}, "added": {"x": "1.0"}, "removed": {}},
  "blockers": [["pandasai>=3.0.0b10", "pillow>=10.1.0,<11.0.0"]],
  "message": "uv 오류 원문(실패 때)", "seconds": 1.2,
+ "error": "계산 자체를 못 한 이유 | null",
  "imports": {"yarl": [{"module", "path", "line"}]}}
 ```
 - `relaxed`: 해석을 위해 우리 pyproject 에서 고정을 푼 패키지 = 함께 올려야 하는 것

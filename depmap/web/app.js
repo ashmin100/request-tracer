@@ -562,7 +562,7 @@
     const added = Object.entries(r.diff?.added || {});
     const removed = Object.entries(r.diff?.removed || {});
     out.push(h("div", { class: "headline " + (r.ok ? "ok" : "fail") },
-      r.ok ? "풀린다" : "풀리지 않는다",
+      r.ok ? "풀린다" : r.error ? "계산하지 못했다" : "풀리지 않는다",
       h("span", { class: "muted" }, `${Number(r.seconds || 0).toFixed(1)}초, 기준 ${r.commit || ""}${r.exclude_newer ? `, ${r.exclude_newer} 까지 나온 버전만` : ""}`)));
 
     if (r.ok) {
@@ -580,6 +580,9 @@
         rows.length
           ? h("table", { class: "chg" }, h("thead", {}, h("tr", {}, h("th", {}, "패키지"), h("th", {}, "지금"), h("th", {}, "바뀐 뒤"))), h("tbody", {}, rows))
           : h("p", { class: "muted", style: "margin:0" }, "잠금 파일이 바뀌지 않는다.")));
+    } else if (r.error) {
+      out.push(h("p", { class: "err-line", role: "alert" }, r.error));
+      if (r.message) out.push(h("details", { class: "raw" }, h("summary", {}, "uv 오류 원문"), h("pre", {}, r.message)));
     } else {
       out.push(h("div", {}, h("h3", {}, "막는 조건"),
         r.blockers?.length

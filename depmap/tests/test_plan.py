@@ -1,4 +1,5 @@
 """함께 올릴 묶음 계산 — 네트워크 없이 확인할 수 있는 부분."""
+from pathlib import Path
 import tomllib
 
 from depmap.lock import parse_lock
@@ -101,3 +102,58 @@ def test_diff_locks():
     d = diff_locks(parse_lock(LOCK_A), parse_lock(LOCK_B))
     assert d.changed == {"aiohttp": ("3.13.2", "3.14.4")}
     assert d.added == {"new": "1.0"} and d.removed == {"old": "1.0"}
+
+
+# 계산 자체를 못 한 경우: 500 대신 이유를 담은 결과를 돌려준다
+import subprocess
+
+import pytest
+
+from depmap import plan as plan_mod
+
+
+@pytest.fixture
+def fake_repo(monkeypatch, tmp_path):
+    monkeypatch.setattr(plan_mod, "WORK", tmp_path / "work")
+    monkeypatch.setattr(plan_mod, "resolve", lambda repo, ref: "abc12345")
+    files = {"pyproject.toml": PYPROJECT, "uv.lock": LOCK_A}
+
+    def read_at(repo, ref, path):
+        if path not in files:
+            raise subprocess.CalledProcessError(128, ["git", "show"])
+        return files[path]
+    monkeypatch.setattr(plan_mod, "read_at", read_at)
+    return files
+
+
+def test_timeout_is_reported(fake_repo, monkeypatch):
+    def slow(cwd, exclude_newer, upgrade, timeout):
+        raise subprocess.TimeoutExpired("uv lock", timeout)
+    monkeypatch.setattr(plan_mod, "_uv_lock", slow)
+    r = plan_mod.plan(Path("/x"), "main", ["aiohttp==3.14.4"])
+    assert not r.ok and "초 안에 끝나지 않았다" in r.error
+    assert not list((plan_mod.WORK).glob("plan-*"))        # 작업 폴더는 지운다
+
+
+def test_missing_lock_is_reported(fake_repo, monkeypatch):
+    del fake_repo["uv.lock"]
+    r = plan_mod.plan(Path("/x"), "main", ["aiohttp==3.14.4"])
+    assert not r.ok and "uv.lock" in r.error
+
+
+def test_unsupported_pyproject_is_reported(fake_repo, monkeypatch):
+    fake_repo["pyproject.toml"] = PYPROJECT.replace("package = false", 'package = false\nconstraint-dependencies = ["x<2"]')
+    monkeypatch.setattr(plan_mod, "_uv_lock", lambda cwd, exclude_newer, upgrade, timeout: (True, ""))
+    r = plan_mod.plan(Path("/x"), "main", ["multidict>=6.9.1"])
+    assert not r.ok and "pyproject" in r.error
+
+
+def test_resolver_failure_has_no_error_field(fake_repo, monkeypatch):
+    calls = []
+
+    def uv(cwd, exclude_newer, upgrade, timeout):
+        calls.append(upgrade)
+        return (len(calls) == 1, "" if len(calls) == 1 else UV_ERROR_ALL_OF)
+    monkeypatch.setattr(plan_mod, "_uv_lock", uv)
+    r = plan_mod.plan(Path("/x"), "main", ["pillow==13.0.0"])
+    assert not r.ok and r.error is None and r.blockers      # 해석이 안 풀린 것은 계산 실패가 아니다
