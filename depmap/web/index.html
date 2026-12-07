@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>의존성 지도</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <button type="button" class="search-trigger" id="open-palette" aria-haspopup="dialog">
+    <span>패키지 검색</span><kbd>Ctrl K</kbd>
+  </button>
+  <div class="project">
+    <label for="project-select" class="sr-only">프로젝트</label>
+    <select id="project-select" disabled><option>프로젝트 불러오는 중</option></select>
+    <div class="project-meta" id="project-meta" aria-live="polite"></div>
+  </div>
+  <div class="top-right">
+    <span class="osv-date" id="osv-date"></span>
+    <button type="button" class="btn" id="refresh">새로고침</button>
+  </div>
+</header>
+
+<main class="work">
+  <aside class="panel facets" aria-label="필터">
+    <div class="panel-head">
+      <h2>필터</h2>
+      <button type="button" class="link-btn" id="clear-filters" hidden>필터 지우기</button>
+    </div>
+    <div class="panel-body" id="facets">
+      <p class="muted">그래프를 불러오면 필터가 나타난다.</p>
+    </div>
+  </aside>
+
+  <section class="stage" aria-label="의존성 그래프">
+    <div class="stage-bar">
+      <div class="seg" role="group" aria-label="보기">
+        <button type="button" data-mode="all" aria-pressed="true">전체</button>
+        <button type="button" data-mode="focus" aria-pressed="false">주변</button>
+      </div>
+      <div class="seg depth" role="group" aria-label="단계">
+        <span class="seg-label">단계</span>
+        <button type="button" data-depth="1" aria-pressed="true">1</button>
+        <button type="button" data-depth="2" aria-pressed="false">2</button>
+        <button type="button" data-depth="3" aria-pressed="false">3</button>
+      </div>
+      <span class="stage-info" id="stage-info"></span>
+      <span class="spacer"></span>
+      <button type="button" class="chip-btn" id="clear-highlight" hidden>묶음 강조 지우기</button>
+      <button type="button" class="btn small" id="fit">전체 보기</button>
+    </div>
+    <div class="graph-wrap">
+      <div class="graph" id="graph"></div>
+      <div class="stage-msg" id="stage-msg" hidden></div>
+      <div class="legend" aria-label="범례">
+        <span><i class="dot" style="background:var(--sev-0)"></i>공지 없음</span>
+        <span><i class="dot" style="background:var(--sev-1)"></i>낮음</span>
+        <span><i class="dot" style="background:var(--sev-2)"></i>보통</span>
+        <span><i class="dot" style="background:var(--sev-3)"></i>높음</span>
+        <span><i class="dot" style="background:var(--sev-4)"></i>심각</span>
+        <span><i class="dot ring-new"></i>새 공지</span>
+        <span><i class="dot ring-direct"></i>직접 의존</span>
+        <span><i class="dot" style="background:var(--kind-root)"></i>우리 프로젝트</span>
+        <span><i class="dot dev"></i>개발용(흐림)</span>
+        <span><i class="dot hl"></i>묶음 강조</span>
+      </div>
+      <div class="hover-info" id="hover-info" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <aside class="panel inspector" aria-label="패키지 속성">
+    <div class="panel-head"><h2>속성</h2></div>
+    <div class="panel-body" id="inspector">
+      <p class="muted">그래프에서 점을 누르거나 <kbd>Ctrl K</kbd> 로 패키지를 찾으면 여기에 속성이 나온다.</p>
+    </div>
+  </aside>
+</main>
+
+<footer class="timeline" aria-label="공지 수정일">
+  <div class="tl-side">
+    <h2>공지 수정일</h2>
+    <p class="tl-info" id="tl-info" aria-live="polite"></p>
+    <button type="button" class="link-btn" id="tl-clear" hidden>구간 지우기</button>
+  </div>
+  <div class="tl-chart" id="tl-chart"></div>
+</footer>
+
+<div class="palette-backdrop" id="palette" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="패키지 검색">
+    <input type="text" id="palette-input" placeholder="패키지 이름" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+    <ul id="palette-list" role="listbox"></ul>
+    <p class="palette-foot">위아래 화살표로 고르고 Enter, 닫기는 Esc</p>
+  </div>
+</div>
+
+<dialog class="plan" id="plan-dialog" aria-labelledby="plan-title">
+  <form method="dialog" class="plan-head">
+    <h2 id="plan-title">묶음 계산</h2>
+    <button type="submit" class="icon-btn" aria-label="닫기">×</button>
+  </form>
+  <div class="plan-body">
+    <div class="plan-form">
+      <label for="plan-targets">올릴 목표 (한 줄에 하나)</label>
+      <textarea id="plan-targets" rows="3" spellcheck="false" placeholder="예: aiohttp>=3.14.4"></textarea>
+      <div class="plan-row">
+        <label for="plan-date">기준 날짜 <span class="muted">(이 날 뒤에 올라온 버전은 빼고 계산, 비우면 제한 없음)</span></label>
+        <input type="date" id="plan-date">
+      </div>
+      <div class="plan-row actions">
+        <button type="button" class="btn primary" id="plan-run">계산</button>
+        <span class="plan-status" id="plan-status" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="plan-result" id="plan-result"></div>
+  </div>
+</dialog>
+
+<script src="/static/vendor/d3-dispatch.min.js"></script>
+<script src="/static/vendor/d3-quadtree.min.js"></script>
+<script src="/static/vendor/d3-timer.min.js"></script>
+<script src="/static/vendor/d3-force.min.js"></script>
+<script src="/static/vendor/d3-selection.min.js"></script>
+<script src="/static/vendor/d3-color.min.js"></script>
+<script src="/static/vendor/d3-interpolate.min.js"></script>
+<script src="/static/vendor/d3-ease.min.js"></script>
+<script src="/static/vendor/d3-transition.min.js"></script>
+<script src="/static/vendor/d3-drag.min.js"></script>
+<script src="/static/vendor/d3-zoom.min.js"></script>
+<script src="/static/graph.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
