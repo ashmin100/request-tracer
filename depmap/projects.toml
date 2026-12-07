@@ -9,21 +9,3 @@ ref = "origin/develop_104"
 lock = "uv.lock"
 subdir = ""
 python = "/opt/venv/bin/python"
-
-[[project]]
-id = "tracer-analyzer"
-label = "Tracer 분석 서버"
-repo = "/src/request-tracer"
-ref = "main"
-lock = "analyzer/uv.lock"
-subdir = "analyzer"
-python = "/src/request-tracer/analyzer/.venv/bin/python"
-
-[[project]]
-id = "tracer-instrumentation"
-label = "Tracer 계측 패키지"
-repo = "/src/request-tracer"
-ref = "main"
-lock = "instrumentation/python/uv.lock"
-subdir = "instrumentation/python"
-python = "/src/request-tracer/instrumentation/python/.venv/bin/python"

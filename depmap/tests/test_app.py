@@ -30,7 +30,7 @@ def client(tmp_path_factory):
 def test_overview_lists_projects_with_commits(client):
     ov = client.get("/api/overview").json()
     ids = {p["id"] for p in ov["projects"]}
-    assert ids == {"deep-cowork-ai", "tracer-analyzer", "tracer-instrumentation"}
+    assert ids == {"deep-cowork-ai"}
     dc = next(p for p in ov["projects"] if p["id"] == "deep-cowork-ai")
     assert len(dc["commit"]) == 8 and dc["packages"] > 200 and dc["vulnerable"] >= 9
     assert dc["new_findings"] == 0           # 첫 실행은 기준선이라 새 항목으로 세지 않는다
