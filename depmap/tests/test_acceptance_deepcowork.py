@@ -14,7 +14,7 @@ from depmap.lock import LINUX_X86_64, parse_lock
 from depmap.source import read_at
 
 REPO = Path("/src/aichatter-fastapi-web-ai")
-COMMIT = "838d6b0d"
+COMMIT = "0862e37f"   # develop_104, 보안 패키지 업데이트 이후
 
 pytestmark = pytest.mark.skipif(not (REPO / ".git").exists(), reason="Deep Cowork AI 서버 로컬 사본 없음")
 
@@ -29,14 +29,14 @@ def parent_names(lock, name):
 
 
 def test_counts(lock):
-    assert len(lock.nodes) == 269
+    assert len(lock.nodes) == 270
     assert len({n.name for n in lock.nodes}) == 266
     assert sum(1 for e in lock.edges if e.parent is lock.root and e.group is None) == 75
 
 
 def test_why_yarl(lock):
     assert parent_names(lock, "yarl") == {"deepcowork", "aiohttp"}
-    assert lock.root_constraints["yarl"].specifier == "==1.22.0"
+    assert lock.root_constraints["yarl"].specifier == "==1.25.1"
 
 
 def test_why_single_parent(lock):

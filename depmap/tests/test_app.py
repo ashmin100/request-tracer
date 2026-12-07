@@ -11,7 +11,7 @@ pytestmark = pytest.mark.skipif(not (ROOT / "data/osv/PyPI/all.zip").exists()
                                 reason="OSV 덤프 또는 대상 저장소 없음")
 
 
-PINNED = "838d6b0d"      # develop_104 의 보안 패키지 업데이트 이전. 브랜치가 움직여도 결과가 같도록 고정한다
+PINNED = "0862e37f"      # develop_104, 보안 패키지 업데이트 이후. 브랜치가 움직여도 결과가 같도록 고정한다
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +40,7 @@ def test_package_view_shows_parents_imports_findings(client):
     pkg = client.get("/api/package/yarl").json()
     dc = next(u for u in pkg["usages"] if u["project"] == "deep-cowork-ai")
     assert {p["name"] for p in dc["parents"]} == {"deepcowork", "aiohttp"}
-    assert dc["constraint"] == "==1.22.0" and dc["scope"] == "runtime"
+    assert dc["constraint"] == "==1.25.1" and dc["scope"] == "runtime"
     assert len(dc["imports"]) == 2
 
 
@@ -60,7 +60,8 @@ def test_full_graph_and_vulnerable_list(client):
     g = client.get("/api/graph/deep-cowork-ai").json()
     assert len(g["nodes"]) > 200
     vulns = client.get("/api/vulnerable").json()
-    assert any(v["name"] == "aiohttp" for v in vulns)
+    assert any(v["name"] == "pillow" for v in vulns)
+    assert not any(v["name"] == "aiohttp" for v in vulns)
     assert all(v["findings"] for v in vulns)
 
 
@@ -91,7 +92,7 @@ def test_findings_flat_list_sorted_by_modified(client):
 def test_package_usage_suggests_target(client):
     def usage(name):
         return next(u for u in client.get(f"/api/package/{name}").json()["usages"] if u["project"] == "deep-cowork-ai")
-    assert usage("aiohttp")["suggested_target"] == "aiohttp>=3.14.4"
+    assert usage("aiohttp")["suggested_target"] is None
     assert usage("pillow")["suggested_target"] == "pillow>=13.0.0"
     yarl = usage("yarl")
     assert yarl["suggested_target"] is None and yarl["unfixed"] == 0

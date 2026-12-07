@@ -6,7 +6,7 @@ import pytest
 from depmap.imports import installed_owners, map_to_distributions, python_sources_at, find_imports, top_level_names
 
 REPO = Path("/src/aichatter-fastapi-web-ai")
-COMMIT = "838d6b0d"
+COMMIT = "0862e37f"   # develop_104, 보안 패키지 업데이트 이후
 PY = Path("/opt/venv/bin/python")
 
 pytestmark = pytest.mark.skipif(not (REPO / ".git").exists() or not PY.exists(), reason="로컬 사본 또는 /opt/venv 없음")
