@@ -11,12 +11,20 @@ pytestmark = pytest.mark.skipif(not (ROOT / "data/osv/PyPI/all.zip").exists()
                                 reason="OSV 덤프 또는 대상 저장소 없음")
 
 
+PINNED = "838d6b0d"      # develop_104 의 보안 패키지 업데이트 이전. 브랜치가 움직여도 결과가 같도록 고정한다
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     os.environ["DEPMAP_STATE_DIR"] = str(tmp_path_factory.mktemp("state"))
-    from depmap.app import create_app
-    with TestClient(create_app()) as c:
-        yield c
+    import dataclasses
+    from depmap import app as app_module
+    configs = [dataclasses.replace(c, ref=PINNED) if c.id == "deep-cowork-ai" else c
+               for c in app_module.load_projects()]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(app_module, "load_projects", lambda: configs)
+        with TestClient(app_module.create_app()) as c:
+            yield c
 
 
 def test_overview_lists_projects_with_commits(client):
@@ -59,3 +67,33 @@ def test_full_graph_and_vulnerable_list(client):
 def test_search(client):
     names = [r["name"] for r in client.get("/api/search", params={"q": "lang"}).json()]
     assert "langchain" in names and "langgraph" in names
+
+
+def test_status_reports_osv_dump_and_refresh_time(client):
+    from datetime import datetime
+    st = client.get("/api/status").json()
+    zp = ROOT / "data/osv/PyPI/all.zip"
+    assert st["osv"]["size"] == zp.stat().st_size
+    assert datetime.fromisoformat(st["osv"]["modified"]).timestamp() == pytest.approx(zp.stat().st_mtime, abs=1)
+    assert st["osv"]["packages"] > 1000
+    datetime.fromisoformat(st["refreshed_at"])
+
+
+def test_findings_flat_list_sorted_by_modified(client):
+    rows = client.get("/api/findings/deep-cowork-ai").json()
+    assert rows and set(rows[0]) == {"name", "version", "ids", "summary", "severity", "severity_rank",
+                                     "fixed", "malicious", "modified", "new", "runtime"}
+    assert [r["modified"] for r in rows] == sorted((r["modified"] for r in rows), reverse=True)
+    assert any(r["name"] == "pillow" and r["runtime"] for r in rows)
+    assert client.get("/api/findings/no-such-project").status_code == 404
+
+
+def test_package_usage_suggests_target(client):
+    def usage(name):
+        return next(u for u in client.get(f"/api/package/{name}").json()["usages"] if u["project"] == "deep-cowork-ai")
+    assert usage("aiohttp")["suggested_target"] == "aiohttp>=3.14.4"
+    assert usage("pillow")["suggested_target"] == "pillow>=13.0.0"
+    yarl = usage("yarl")
+    assert yarl["suggested_target"] is None and yarl["unfixed"] == 0
+    for u in client.get("/api/package/pillow").json()["usages"]:
+        assert u["unfixed"] == sum(f["fixed"] is None for f in u["findings"])

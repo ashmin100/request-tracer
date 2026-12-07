@@ -3,6 +3,7 @@ import threading
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -10,6 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
+from packaging.version import Version
 from pydantic import BaseModel, Field
 
 from depmap.lock import LINUX_X86_64
@@ -49,14 +51,19 @@ class PlanRequest(BaseModel):
     exclude_newer: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
+
+
 def create_app() -> FastAPI:
-    state = {"snaps": {}, "db": None}
+    state = {"snaps": {}, "db": None, "refreshed_at": None}
     lock = threading.Lock()
 
     def refresh():
         with lock:
             state["db"] = load_advisories(OSV_ZIP)
             state["snaps"] = {c.id: build(c, state["db"]) for c in load_projects()}
+            state["refreshed_at"] = _iso(datetime.now(timezone.utc).timestamp())
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -85,6 +92,12 @@ def create_app() -> FastAPI:
                                              and s.installed and s.installed.get(n.name) not in (None, n.version))})
         return {"projects": out}
 
+    @app.get("/api/status")
+    def status():
+        st = OSV_ZIP.stat()
+        return {"osv": {"modified": _iso(st.st_mtime), "size": st.st_size, "packages": len(state["db"])},
+                "refreshed_at": state["refreshed_at"]}
+
     @app.post("/api/refresh")
     def do_refresh():
         refresh()
@@ -111,6 +124,8 @@ def create_app() -> FastAPI:
             if not nodes:
                 continue
             rc = s.lock.root_constraints.get(name)
+            fs = [{"version": n.version, **_finding(s, n, f)} for n in nodes for f in s.findings.get(n, [])]
+            fixed = [f["fixed"] for f in fs if f["fixed"]]
             usages.append({
                 "project": s.cfg.id, "label": s.cfg.label, "commit": s.commit,
                 "versions": [_node(s, n) for n in nodes],
@@ -122,7 +137,9 @@ def create_app() -> FastAPI:
                 "children": [{**_node(s, e.child), **{k: v for k, v in _edge(e).items() if k in ("marker", "extra", "group", "linux")}}
                              for n in nodes for e in s.lock.edges if e.parent is n],
                 "imports": [asdict(i) for i in s.imports.get(name, [])],
-                "findings": [{"version": n.version, **_finding(s, n, f)} for n in nodes for f in s.findings.get(n, [])],
+                "findings": fs,
+                "suggested_target": f"{name}>={max(fixed, key=Version)}" if fixed else None,
+                "unfixed": sum(f["fixed"] is None for f in fs),
             })
         if not usages:
             raise HTTPException(404, "어느 프로젝트에도 없는 패키지다")
@@ -149,6 +166,14 @@ def create_app() -> FastAPI:
                         queue.append((other, d + 1))
         edges = [_edge(e) for e in s.lock.edges if e.parent in keep and e.child in keep]
         return {"nodes": [_node(s, n) for n in keep], "edges": edges}
+
+    @app.get("/api/findings/{pid}")
+    def findings(pid: str):
+        s = snap_or_404(pid)
+        rows = [{"name": n.name, "version": n.version, **_finding(s, n, f),
+                 "severity_rank": severity_rank(f.severity), "runtime": n in s.runtime}
+                for n, fs in s.findings.items() for f in fs]
+        return sorted(rows, key=lambda r: r["modified"] or "", reverse=True)
 
     @app.get("/api/vulnerable")
     def vulnerable():
