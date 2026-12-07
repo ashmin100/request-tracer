@@ -253,8 +253,9 @@
     return f.sev.size > 0 || !!f.scope || !!f.kind || f.newOnly || f.importOnly;
   };
 
+  // 사용자가 필터나 시간 구간을 바꿀 때만 부른다. 남은 점이 화면에 차도록 다시 맞춘다.
   function applyFilters() {
-    if (graph) graph.setVisible(visiblePredicate());
+    if (graph) { graph.setVisible(visiblePredicate()); graph.fit(); }
     renderFacets();
   }
 
