@@ -1,5 +1,6 @@
 # 대상 프로젝트. 모두 읽기만 한다(git show·ls-tree, 설치 환경은 importlib.metadata 조회만).
 # python: import 이름→배포 이름 대응을 읽을 설치 환경.
+# services: 이 프로젝트를 띄운 서비스 이름(Tracer 추적의 service.name). 서비스 지도 카드와 잇는다.
 
 [[project]]
 id = "deep-cowork-ai"
@@ -9,3 +10,4 @@ ref = "origin/develop_104"
 lock = "uv.lock"
 subdir = ""
 python = "/opt/venv/bin/python"
+services = ["aichatter"]

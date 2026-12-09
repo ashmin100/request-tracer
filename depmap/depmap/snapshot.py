@@ -24,6 +24,7 @@ class ProjectConfig:
     lock: str
     subdir: str
     python: Path
+    services: tuple[str, ...] = ()
 
 
 @dataclass
@@ -43,7 +44,7 @@ class Snapshot:
 def load_projects(path: Path = ROOT / "projects.toml") -> list[ProjectConfig]:
     data = tomllib.loads(path.read_text())
     return [ProjectConfig(p["id"], p["label"], Path(p["repo"]), p["ref"], p["lock"], p.get("subdir", ""),
-                          Path(p["python"])) for p in data["project"]]
+                          Path(p["python"]), tuple(p.get("services", ()))) for p in data["project"]]
 
 
 def finding_key(node: Node, f: Finding) -> str:

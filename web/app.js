@@ -120,7 +120,7 @@ function saveBaseline() {
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
 function withBaseline(path) {
-  if (!blReady() || path.startsWith('/api/skills')) return path; // 스킬 점검은 추적 데이터와 별개
+  if (!blReady() || path.startsWith('/api/skills') || path.startsWith('/api/deps')) return path; // 스킬 점검·패키지 의존성은 추적 데이터와 별개
   const [p, q] = path.split('?');
   const sp = new URLSearchParams(q || '');
   Object.entries(blParams()).forEach(([k, v]) => sp.set(k, v));
@@ -168,14 +168,14 @@ function showActual(b) {
 class ApiError extends Error {
   constructor(kind, msg) { super(msg); this.kind = kind; } // kind: offline | store | notfound | http
 }
-async function api(path, body) {
+async function api(path, body, signal) {
   path = withBaseline(path);
   if (FIX) return fixture(path, body);
   let res;
   try {
     res = await fetch(path, body
-      ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)}
-      : {headers: {Accept: 'application/json'}});
+      ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body), signal}
+      : {headers: {Accept: 'application/json'}, signal});
   } catch (e) {
     throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
   }
@@ -329,7 +329,7 @@ function route() {
   });
   const token = ++gen;
   showActual(null);
-  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security'; // 평소 값을 쓰지 않는 화면
+  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security' || r.name === 'deps'; // 평소 값을 쓰지 않는 화면
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -1642,6 +1642,9 @@ ROUTES.map = async (r, token) => {
   mp.addEventListener('click', e => { const g = e.target.closest('.node'); if (g) go(g); });
   mp.addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && e.key === 'Enter') go(g); });
 };
+
+/* ---------- 패키지 의존성: deps.js 가 덮어쓴다. 여기서는 주소를 요청 목록으로 돌리지 않게 자리만 잡는다 ---------- */
+ROUTES.deps = async () => { crumb(['패키지 의존성']); view.innerHTML = `<div class="pad">${loadingHtml()}</div>`; };
 
 /* ---------- 회차 비교 ---------- */
 ROUTES.compare = async (r, token) => {

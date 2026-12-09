@@ -34,6 +34,7 @@ def test_overview_lists_projects_with_commits(client):
     dc = next(p for p in ov["projects"] if p["id"] == "deep-cowork-ai")
     assert len(dc["commit"]) == 8 and dc["packages"] > 200 and dc["vulnerable"] >= 9
     assert dc["new_findings"] == 0           # 첫 실행은 기준선이라 새 항목으로 세지 않는다
+    assert dc["services"] == ["aichatter"]
 
 
 def test_package_view_shows_parents_imports_findings(client):

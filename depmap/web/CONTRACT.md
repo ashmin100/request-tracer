@@ -66,7 +66,7 @@ g.destroy();
 
 | 경로 | 응답 |
 |---|---|
-| `GET /api/overview` | `{projects: [{id, label, ref, commit, packages, runtime, vulnerable, findings, new_findings, baseline, mismatched[]}]}` |
+| `GET /api/overview` | `{projects: [{id, label, ref, commit, services[], packages, runtime, vulnerable, findings, new_findings, baseline, mismatched[]}]}` |
 | `GET /api/status` | `{osv: {modified, size, packages}, refreshed_at}` (ISO 시각) |
 | `POST /api/refresh` | 다시 읽은 뒤 overview 와 같은 모양 |
 | `GET /api/search?q=` | `[{name, projects[], severity}]` 최대 30개 |

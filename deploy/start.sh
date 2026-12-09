@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 시연 프로세스를 nohup 으로 띄우고 pid 를 log/<이름>.pid 에 남긴다.
-# 사용: deploy/start.sh [jaeger] [collector] [spring] [front]   (인자 없으면 jaeger collector)
+# 사용: deploy/start.sh [jaeger] [collector] [depmap] [spring] [front]   (인자 없으면 jaeger collector depmap)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,6 +37,15 @@ start_collector() {
   launch collector "$TOOLS/otelcol-0.166.0/otelcol-contrib" --config "$ROOT/deploy/otelcol.yaml"
 }
 
+# 패키지 의존성 탭이 읽는 depmap. 포트를 바꾸면 analyzer 에도 DEPMAP_URL 을 같은 주소로 준다.
+start_depmap() {
+  if [ ! -x "$ROOT/depmap/.venv/bin/python" ]; then
+    echo "depmap: depmap/.venv 없음, 건너뜀 (만들기: cd depmap && source scripts/env.sh && uv sync)"
+    return
+  fi
+  launch depmap "$ROOT/depmap/scripts/run.sh" "${DEPMAP_PORT:-8110}"
+}
+
 start_spring() {
   local jar="$ROOT/examples/demo-spring/build/libs/demo-spring.jar"
   if running spring; then
@@ -68,10 +77,10 @@ start_front() {
 }
 
 targets=("$@")
-[ ${#targets[@]} -eq 0 ] && targets=(jaeger collector)
+[ ${#targets[@]} -eq 0 ] && targets=(jaeger collector depmap)
 for t in "${targets[@]}"; do
   case "$t" in
-    jaeger|collector|spring|front) "start_$t" ;;
-    *) echo "모르는 이름: $t (jaeger, collector, spring, front)" >&2; exit 1 ;;
+    jaeger|collector|depmap|spring|front) "start_$t" ;;
+    *) echo "모르는 이름: $t (jaeger, collector, depmap, spring, front)" >&2; exit 1 ;;
   esac
 done

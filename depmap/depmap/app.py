@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
         out = []
         for s in snaps().values():
             out.append({"id": s.cfg.id, "label": s.cfg.label, "ref": s.cfg.ref, "commit": s.commit,
+                        "services": list(s.cfg.services),
                         "packages": len(s.linux) - 1, "runtime": len(s.runtime) - 1,
                         "vulnerable": len(s.findings), "findings": sum(len(v) for v in s.findings.values()),
                         "new_findings": len(s.new_keys), "baseline": s.baseline,
