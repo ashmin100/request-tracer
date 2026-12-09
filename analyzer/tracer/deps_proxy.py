@@ -19,8 +19,9 @@ def build_router(base_url: str | None = None, transport: httpx.AsyncBaseTranspor
 
     @r.get("/api/deps/{path:path}")
     async def forward(path: str, request: Request) -> Response:
-        # %2F 가 풀린 뒤 . · .. 이 정리되면 depmap 의 /api 밖(문서·화면)으로 나간다. 제어 문자는 URL 을 못 만든다
-        if any(seg in (".", "..") for seg in path.split("/")) or any(ord(ch) < 32 or ord(ch) == 127 for ch in path):
+        # %2F 가 풀린 뒤 . · .. 이 정리되면 depmap 의 /api 밖(문서·화면)으로 나간다. 풀린 ? · # 는 뒤를 잘라 .. 만 남기고,
+        # 제어 문자는 URL 을 못 만든다. 패키지·프로젝트 이름에는 어느 것도 들어가지 않는다
+        if any(seg in (".", "..") for seg in path.split("/")) or any(ch in "?#" or ord(ch) < 32 or ord(ch) == 127 for ch in path):
             raise HTTPException(404, {"status": "not_found"})
         try:
             async with httpx.AsyncClient(transport=transport, timeout=TIMEOUT_S) as c:

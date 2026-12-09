@@ -509,7 +509,9 @@
       $('mpSide').innerHTML = sideHtml(P_);
       if (MS.sel) $('mpSide').scrollIntoView({block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
     };
+    // view 는 모든 탭이 같이 쓴다. 다른 탭으로 옮긴 뒤 남은 처리기는 아무것도 하지 않는다(Esc 가 주소를 #/map 으로 바꾸던 문제)
     view.onclick = e => {
+      if (token !== gen) return;
       const t = e.target;
       const rg = t.closest('[data-mrange]');
       if (rg) { MS.range = rg.dataset.mrange; view.querySelectorAll('[data-mrange]').forEach(b => b.setAttribute('aria-pressed', String(b === rg))); toHash(); load().catch(fail); return; }
@@ -539,8 +541,9 @@
       const ls = t.closest('[data-list]');
       if (ls && typeof LF === 'object') { e.preventDefault(); LF.service = ls.dataset.list; LF.bin = null; location.hash = '#/traces'; }
     };
-    view.onchange = e => { if (e.target.id === 'mpTests') { MS.tests = !e.target.checked; render().catch(fail); } };
+    view.onchange = e => { if (token !== gen) return; if (e.target.id === 'mpTests') { MS.tests = !e.target.checked; render().catch(fail); } };
     view.onkeydown = e => {
+      if (token !== gen) return;
       if (MS.flow >= 0 && P_ && flowSteps(P_).length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
           && e.target.closest('#mpFlow, #map, #mpFlowBtn')) {
         e.preventDefault();

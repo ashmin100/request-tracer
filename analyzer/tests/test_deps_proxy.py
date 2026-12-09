@@ -112,6 +112,6 @@ def test_paths_outside_depmap_api_are_refused():
         return httpx.Response(200, json={})
 
     c = _client(httpx.MockTransport(record))
-    for p in ["..%2F..%2Fopenapi.json", "%2e%2e/docs", "..%2Fstatic%2Findex.html", "%2e/overview", "overview%00", "overview%7F"]:
+    for p in ["..%2F..%2Fopenapi.json", "%2e%2e/docs", "..%2Fstatic%2Findex.html", "%2e/overview", "overview%00", "overview%7F", "..%3F", "..%23", "..%3Fx=1", "x/..%23/..%23"]:
         assert c.get(f"/api/deps/{p}").status_code == 404, p
     assert seen == []

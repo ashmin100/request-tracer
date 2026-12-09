@@ -61,7 +61,7 @@
     crumb(['패키지 의존성']);
     dropGraph();
     ctl.abort(); ctl = new AbortController();
-    gseq++; pseq++; focus = null; gdata = {nodes: [], edges: []};  // 지난번 그래프·늦은 응답을 남기지 않는다
+    gseq++; pseq++; gdata = {nodes: [], edges: []};  // 지난번 그래프·늦은 응답을 남기지 않는다. 가운데 패키지(focus)는 depmap 처럼 남긴다(「다시 시도」로 다시 그릴 때도)
     DS.project = r.q.get('project');
     DS.pkg = r.q.get('pkg');
     DS.mode = r.q.get('mode') === 'focus' ? 'focus' : 'all';
@@ -144,7 +144,7 @@
   function bind(token) {
     $('dpProj').onchange = e => {
       DS.project = e.target.value; DS.shown = LIST_PAGE;
-      dropGraph(); focus = null; gdata = {nodes: [], edges: []}; gseq++;
+      dropGraph(); gdata = {nodes: [], edges: []}; gseq++;  // depmap 처럼 가운데 패키지는 프로젝트를 바꿔도 남긴다
       $('dpGraph').innerHTML = '<div class="dp-msg" id="dpMsg"></div>';
       $('dpFocus').textContent = '그래프'; $('dpFit').disabled = true; info();
       renderProject(); toHash(); loadLists(token);
