@@ -16,7 +16,7 @@ from tracer.map_security import NodeSecurity, node_security
 from tracer.model import Span, Trace
 from tracer.rules import Cause
 from tracer.security import classify, provider, url_read_tools_from_env, web_search_tools_from_env
-from tracer.spans import display_name, is_cancelled, is_db, is_es, is_llm, is_tool, percentile, text
+from tracer.spans import display_name, is_cancelled, is_db, is_es, is_llm, is_tool, is_user_trace, percentile, text
 
 TOP_STEPS = 5
 TOP_TRACES = 5
@@ -70,6 +70,8 @@ class ServiceMap(BaseModel):
     nodes: list[ServiceNode]
     edges: list[ServiceEdge]
     flow: Flow | None = None
+    limited: bool = False  # 기간 안 요청이 읽기 한도를 넘어 최근 것만으로 그렸다
+    limit: int | None = None  # 읽기 한도(요청 수)
 
 
 def _node(s: Span, internal: set[str]) -> tuple[str, str]:
@@ -189,7 +191,8 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
     nm = {t.trace_id: _node_map(t, internal_providers, web, url) for t in traces}
     hs = {t.trace_id: hops(t, internal_providers, node_of=nm[t.trace_id]) for t in traces}
     if route is not None:
-        traces = traces_with_route(traces, hs, route)
+        # 주소 목록과 같은 기준(사용자가 보낸 요청)으로 걸러야 줄의 숫자와 다시 그린 지도가 맞는다
+        traces = traces_with_route([t for t in traces if is_user_trace(t)], hs, route)
         hs = {t.trace_id: hs[t.trace_id] for t in traces}
     calls: dict[str, int] = defaultdict(int)
     kinds: dict[str, str] = {}
@@ -253,7 +256,7 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
             out.append(StepStat(name=k, calls=len(v), own_avg_ms=avg, own_p90_ms=p90))
         return sorted(out, key=lambda x: -x.own_avg_ms)[:TOP_STEPS]
 
-    routes = node_routes(hs)
+    routes = node_routes({t.trace_id: hs[t.trace_id] for t in traces if is_user_trace(t)})  # 보안 숫자와 같은 기준
     security = node_security(traces, hs, internal_providers, web, url)
     nodes = []
     for n in touched:
@@ -270,4 +273,4 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
                          p90_ms=round(percentile(v, 0.9), 2), errors=edge_err[(a, b)])
              for (a, b), v in edge_ms.items()]
     # 진행 중인 요청은 대표 흐름 후보가 아니므로 응답 시간이 정해져 있다
-    return ServiceMap(nodes=nodes, edges=edges, flow=representative_flow(traces, hs, lambda t: t.response_ms))
+    return ServiceMap(nodes=nodes, edges=edges, flow=representative_flow(traces, hs, lambda t: t.response_ms, route))

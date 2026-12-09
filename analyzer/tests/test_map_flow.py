@@ -106,3 +106,16 @@ def test_step_time_counts_overlapping_calls_once():
     hs = [Hop(None, "ai", by["r"], "x", False)] + [Hop("ai", "es", by[i], "x", False) for i in ("e1", "e2", "e3")]
     step = _flow([t], {"t": hs}).steps[0]
     assert (step.calls, step.ms) == (3, 1500.0)
+
+
+def test_skips_incomplete_traces():
+    # 끊긴 요청은 남은 조각 길이만 잡혀 실제보다 짧으므로 후보에서 뺀다
+    cut = _t("a", 0.1).model_copy(update={"incomplete": True})
+    f = _flow([cut, _t("b", 2), _t("c", 3)])
+    assert f.picked_from == 2 and f.trace_id == "b"
+
+
+def test_given_route_is_the_label_and_all_traces_are_candidates():
+    ts = [_t("a", 1, "/y"), _t("b", 2, "/x"), _t("c", 3, "/x")]
+    f = representative_flow(ts, {t.trace_id: _hops(t) for t in ts}, lambda t: t.total_ms, route="POST /picked")
+    assert f.route == "POST /picked" and f.picked_from == 3 and f.trace_id == "b"

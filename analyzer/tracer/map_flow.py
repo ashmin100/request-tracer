@@ -34,13 +34,16 @@ class Flow(BaseModel):
 
 
 def representative_flow(traces: list[Trace], hops_by_trace: dict[str, list[Hop]],
-                        total_ms: Callable[[Trace], float]) -> Flow | None:
-    routes = {t.trace_id: r for t in traces
-              if not t.in_progress and any(h.source is not None for h in hops_by_trace.get(t.trace_id, []))
+                        total_ms: Callable[[Trace], float], route: str | None = None) -> Flow | None:
+    """route 를 주면(이미 그 주소로 거른 요청들) 모든 후보를 그 주소 이름으로 묶는다."""
+    # 진행 중·끊긴 요청은 걸린 시간이 실제보다 짧게 잡혀 가운데 값을 끌어내리므로 뺀다
+    routes = {t.trace_id: route or r for t in traces
+              if not t.in_progress and not t.incomplete
+              and any(h.source is not None for h in hops_by_trace.get(t.trace_id, []))
               and (r := route_of(t)) is not None}
     if not routes:
         return None
-    route = min(Counter(routes.values()).items(), key=lambda x: (-x[1], x[0]))[0]
+    route = route or min(Counter(routes.values()).items(), key=lambda x: (-x[1], x[0]))[0]
     cands = sorted((t for t in traces if routes.get(t.trace_id) == route), key=lambda t: (total_ms(t), t.trace_id))
     t = cands[(len(cands) - 1) // 2]
 

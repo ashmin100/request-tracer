@@ -172,3 +172,30 @@ def test_hops_route_stays_within_own_service():
     )
     by = {h.target: h.route for h in hops(t, {"vllm"})}
     assert by == {"demo-spring": "POST /api/chat", "ai-server": "POST /chat", "vllm": "POST /chat"}
+
+
+def test_map_routes_skip_cors_preflight_only_traces():
+    # 브라우저 사전 확인(OPTIONS)만 있는 추적은 보안 숫자처럼 주소 목록에서도 뺀다
+    pre = tr(sp("OPTIONS /api/chat", 0, 0.01, id="p", service="demo-spring", kind="server",
+                attrs={"http.route": "/api/chat", "http.request.method": "OPTIONS"}), trace_id="p")
+    m = build_service_map([_routed("a"), pre], {}, internal_providers={"vllm"})
+    assert [r.route for r in next(n for n in m.nodes if n.name == "demo-spring").routes] == ["POST /api/chat"]
+
+
+def test_map_flow_is_labeled_with_chosen_route_when_filtered():
+    m = build_service_map([_routed("a"), _routed("b")], {}, internal_providers={"vllm"},
+                          route="POST /api/chat/text-stream")
+    assert m.flow is not None and m.flow.route == "POST /api/chat/text-stream" and m.flow.picked_from == 2
+
+
+def test_route_filter_counts_the_same_requests_as_the_route_list():
+    # 주소 줄의 숫자와 그 줄을 눌러 다시 그린 지도의 숫자가 같아야 한다(서버 기동 때 부른 호출은 둘 다 뺀다)
+    llm = {"gen_ai.provider.name": "vllm"}
+    user = tr(sp("POST /api/chat", 0, 10, id="us", service="demo-spring", kind="server",
+                 attrs={"http.route": "/api/chat", "http.request.method": "POST"}),
+              sp("chat qwen", 1, 3, id="ul", service="ai-server", kind="client", attrs=llm), trace_id="u")
+    warm = tr(sp("chat qwen", 0, 1, id="wl", service="ai-server", kind="client", attrs=llm), trace_id="w")
+    m = build_service_map([user, warm], {}, internal_providers={"vllm"})
+    row = next(n for n in m.nodes if n.name == "vllm").routes[0]
+    f = build_service_map([user, warm], {}, internal_providers={"vllm"}, route=row.route)
+    assert row.calls == 1 and next(n for n in f.nodes if n.name == "vllm").calls == row.calls

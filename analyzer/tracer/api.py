@@ -40,6 +40,7 @@ from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
 SORT_SCAN_LIMIT = 1000  # sort=tokens 일 때 기간 안에서 읽는 요청 수
+MAP_LIMIT = 500  # 서비스 지도가 기간 안에서 읽는 요청 수(최근 것부터)
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
 BASELINE_TTL_S = 60
 
@@ -696,9 +697,12 @@ def build_router() -> APIRouter:
                           bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
-        traces = await a.search(start_us=start, end_us=end, limit=500)
+        # 하나 더 읽어 봐야 「딱 한도만큼」과 「한도를 넘어 잘림」을 가를 수 있다. 결과는 최근 것부터 온다
+        traces = await a.search(start_us=start, end_us=end, limit=MAP_LIMIT + 1)
+        limited, traces = len(traces) > MAP_LIMIT, traces[:MAP_LIMIT]
         response.headers["X-Jaeger-Status"] = a.jaeger
-        return build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route)
+        m = build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route)
+        return m.model_copy(update={"limited": limited, "limit": MAP_LIMIT})
 
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
