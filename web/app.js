@@ -54,6 +54,7 @@ const SEV = {high: 0, mid: 1, low: 2};
 
 function fmtMs(ms) {
   if (ms == null || isNaN(ms)) return '—';
+  if (ms < 1) return ms > 0 ? '<1ms' : '0ms';
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
   const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);

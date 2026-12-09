@@ -4,7 +4,7 @@
 'use strict';
 (() => {
   const MAP_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
-  const MS = {range: '24h', tests: false, sel: null};
+  const MS = {range: '24h', tests: false, sel: null, route: null, flow: -1};
   // 시험용으로 띄운 서비스. 이 서비스에서만 불린 대상(가짜 모델 등)도 시험용으로 본다
   const TEST_RE = /-test$|selftest|^unknown_service(:|$)/i;
   const NAME = {
@@ -14,6 +14,41 @@
     gemini: 'Google Gemini', llm: 'LLM(제공자 기록 없음)', 'tracer-selftest': 'Tracer 자체 점검',
   };
   const KIND_TEXT = {llm: 'LLM', es: '검색 저장소', file: '파일 저장소', db: 'DB', search: '웹 검색 도구', url: '웹 페이지 읽기 도구'};
+  // 카드 한 줄 설명. 서비스가 무엇을 맡는지(이름만으로 모르는 것)를 적는다
+  const DESC = {
+    'demo-front': '질문을 보내고 답을 받는 채팅 화면(시연용)',
+    'demo-spring': '채팅 기록 저장·AI 서버로 질문 전달(시연용)',
+    'demo-spring-test': '시험용으로 띄운 웹 서버',
+    aichatter: '문서 검색·도구 실행·답변 생성을 맡는 AI 서버',
+    vllm: '답변을 만드는 사내 모델 서버',
+    elasticsearch: '학습한 문서 조각을 찾고 저장하는 검색 저장소',
+    'file-server': '첨부 파일 원본을 내려받는 곳',
+    database: '채팅방·메시지·사용량을 저장하는 DB',
+    'web-search': '웹 검색 도구. 검색어가 밖으로 나간다',
+    'web-page': '웹 페이지를 읽는 도구. 주소가 밖으로 나간다',
+    openai: '회사 밖 모델. 보낸 내용이 밖으로 나간다',
+    anthropic: '회사 밖 모델. 보낸 내용이 밖으로 나간다',
+    google: '회사 밖 모델. 보낸 내용이 밖으로 나간다',
+    gemini: '회사 밖 모델. 보낸 내용이 밖으로 나간다',
+  };
+  const descOf = n => DESC[n.name] || (kindOf(n) === 'llm' ? (n.external ? DESC.openai : DESC.vllm) : '');
+  // 바뀐 점: 버전이 바뀌었으면 바뀌기 전·후, 아니면 지난 기간·이번 기간을 비교한다. 양쪽 다 호출 20회 이상일 때만 표시
+  const CH_MIN_CALLS = 20, CH_SLOW = 1.5, CH_ERR = 0.02;
+  function changeOf(n) {
+    const c = n.change;
+    if (!c) return null;
+    const v = c.version || null;
+    const [a, b] = v ? [v.before, v.after] : [c.prev, {calls: n.calls, p90_ms: n.p90_ms, error_ratio: n.error_ratio}];
+    const ok = a && b && a.calls >= CH_MIN_CALLS && b.calls >= CH_MIN_CALLS;
+    const slower = ok && a.p90_ms > 0 && b.p90_ms / a.p90_ms >= CH_SLOW;
+    const moreErr = ok && (b.error_ratio || 0) - (a.error_ratio || 0) >= CH_ERR;
+    const tags = [];
+    if (v) tags.push('새 버전');
+    if (slower) tags.push(`느려짐 +${Math.round((b.p90_ms / a.p90_ms - 1) * 100)}%`);
+    if (moreErr) tags.push(`에러 +${Math.round(((b.error_ratio || 0) - (a.error_ratio || 0)) * 100)}%p`);
+    return {v, a, b, ok, slower, moreErr, tags};
+  }
+  const secOf = n => { const s = n.security || {}; return {risky: (s.high || 0) + (s.mid || 0), out: s.external_calls || 0, ...s}; };
   // 문제: 에러율 5% 이상, 주의: 에러율 1% 이상 또는 느린 원인이 잡힌 요청 20% 이상
   const status = n => ((n.error_ratio || 0) >= 0.05 ? 'bad' : (n.error_ratio || 0) >= 0.01 || (n.cause_ratio || 0) >= 0.2 ? 'warn' : '');
   const ST_TEXT = {bad: '문제', warn: '주의'};
@@ -77,7 +112,8 @@
     }
     const shown = all.filter(n => MS.tests || !test.has(n.name));
     const keep = new Set(shown.map(n => n.name));
-    return {all, test, nodes: shown, edges: edges.filter(e => keep.has(e.source) && keep.has(e.target)), allEdges: edges};
+    return {all, test, nodes: shown, edges: edges.filter(e => keep.has(e.source) && keep.has(e.target)), allEdges: edges,
+      flow: d && d.flow, compare: d && d.compare};
   }
   // 회사 안 서비스는 왼쪽부터 흐름 순서(되돌아가는 선을 끊은 뒤 가장 긴 경로 깊이)로, 회사 밖 대상은 맨 오른쪽 열로
   function layout(nodes, edges) {
@@ -125,10 +161,13 @@
   const meter = (v, cls, label, tip) => `<span class="mp-mt" title="${esc(tip)}"><i class="${cls}"><i style="width:${Math.min(Math.max(v || 0, 0), 1) * 100}%"></i></i>${esc(label)} <b>${v ? esc(fmtPct(v)) : '0%'}</b></span>`;
   function cardHtml(n, root, test) {
     const st = status(n);
-    const raw = rawOf(n);
+    const raw = rawOf(n), ds = descOf(n), ch = changeOf(n), sec = secOf(n);
+    const secTxt = [sec.risky ? `위험 ${fmtInt(sec.risky)}건` : '', sec.out ? `회사 밖 ${fmtInt(sec.out)}회` : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="mp-card${st ? ` st-${st}` : ''}${kindOf(n) !== 'service' ? ' virt' : ''}${MS.sel === n.name ? ' sel' : ''}" data-n="${esc(n.name)}" aria-pressed="${MS.sel === n.name}">
       <span class="mp-hd">${icon(iconOf(n))}<span class="mp-nm"><b>${esc(nameOf(n))}</b>${raw ? `<small>${esc(raw)}</small>` : ''}</span>${test.has(n.name) ? '<span class="mp-tt">시험용</span>' : ''}</span>
-      <span class="mp-big"><b>${esc(fmtInt(n.calls))}</b>${root ? '요청 시작' : '호출'}${st ? `<span class="mp-st" title="에러율 5% 이상: 문제, 에러율 1% 이상 또는 느린 원인 20% 이상: 주의">${esc(ST_TEXT[st])}</span>` : ''}</span>
+      ${ds ? `<span class="mp-ds" title="${esc(ds)}">${esc(ds)}</span>` : ''}
+      ${ch && ch.tags.length ? `<span class="mp-chgs" title="${esc(ch.v ? '이 기간에 버전이 바뀜. 카드를 누르면 바뀌기 전·후 비교' : '지난 기간과 비교해 달라짐. 카드를 누르면 비교')}">${ch.tags.map(t => `<i class="mp-chg${t === '새 버전' ? '' : ' hot'}">${esc(t)}</i>`).join('')}</span>` : ''}
+      <span class="mp-big"><b>${esc(fmtInt(n.calls))}</b>${root ? '요청 시작' : '호출'}${st ? `<span class="mp-st" title="에러율 5% 이상: 문제, 에러율 1% 이상 또는 느린 원인 20% 이상: 주의">${esc(ST_TEXT[st])}</span>` : ''}${secTxt ? `<span class="mp-sec" title="이 서비스를 거친 요청 중 보안 위험 높음·중간인 요청 수, 회사 밖으로 나간 호출 수">${esc(secTxt)}</span>` : ''}</span>
       <span class="mp-lat"><span>평균 <b>${esc(fmtMs(n.avg_ms))}</b></span><span title="호출 10번 중 1번은 이보다 오래 걸림">p90 <b>${esc(fmtMs(n.p90_ms))}</b></span></span>
       <span class="mp-mts">${meter(n.cause_ratio, 'c', '느린 원인', '이 서비스를 거친 요청 중 이 서비스에서 느린 원인이 잡힌 비율')}
       ${meter(n.error_ratio, 'e', '에러율', '이 서비스를 거친 요청 중 이 서비스에서 에러가 난 비율(사용자 중단 제외)')}</span>
@@ -144,7 +183,9 @@
     const avail = W - pad * 2 - zoneGap;
     const CW = Math.round(Math.min(Math.max(avail * 0.13, 146), 196));
     const G = C > 1 ? Math.floor(Math.min(Math.max((avail - C * CW) / (C - 1), 56), 160)) : 0;
-    const CH = 150, RG = 22, TOP = 34;
+    // 설명은 두 줄까지. 바뀐 점 표시가 있으면 한 줄, 표시 글자가 길어 두 줄로 넘어가면 한 줄 더 높인다
+    const tagLen = Math.max(0, ...nodes.map(n => (changeOf(n)?.tags || []).join('').length + (changeOf(n)?.tags.length || 0) * 3));
+    const CH = 188 + (tagLen ? 24 : 0) + (tagLen > 18 ? 22 : 0), RG = 22, TOP = 34;
     const rows = Math.max(1, ...layers.map(c => c.length));
     let H = TOP + rows * CH + (rows - 1) * RG + 20;
     const pos = new Map(), colOf = new Map();
@@ -220,8 +261,10 @@
     const svc = kindOf(n) === 'service';
     const listOwner = svc ? n.name : (callers[0] || inc[0] || {}).source;
     const rel = (lab, arr, key) => (arr.length ? `<div class="mp-rel"><span>${lab}</span>${arr.map(e => `<button type="button" class="mp-chip" data-go="${esc(e[key])}">${nm(e[key])} <small>${esc(fmtInt(e.calls))}회</small></button>`).join('')}</div>` : '');
+    const ds = descOf(n);
     return `<section class="mp-s1">
         <div class="mp-sh">${icon(iconOf(n))}<div><b>${esc(nameOf(n))}</b>${rawOf(n) ? ` <span class="mute">${esc(n.name)}</span>` : ''}<div class="mute">${esc(n.external ? `회사 밖 · ${KIND_TEXT[kindOf(n)] || '외부 서비스'}` : svc ? '추적되는 서비스' : `${KIND_TEXT[kindOf(n)] || ''} · 부른 쪽 구간으로 집계`)}</div></div></div>
+        ${ds ? `<p class="mp-dsl">${esc(ds)}</p>` : ''}
         <dl class="mp-kv">
           <div><dt>호출</dt><dd>${esc(fmtInt(n.calls))}</dd></div>
           <div><dt>평균</dt><dd>${esc(fmtMs(n.avg_ms))}</dd></div>
@@ -234,14 +277,78 @@
           ${causes.length ? `<ul>${causes.slice(0, 5).map(c => `<li><span>${esc(RULES[c.rule_id] || c.rule_id)}</span><b>${esc(fmtInt(c.requests))}건</b></li>`).join('')}</ul>` : '<p class="mute">잡힌 원인 없음</p>'}</div>
         ${listOwner ? `<a class="mp-go" href="#/traces" data-list="${esc(listOwner)}">${svc ? '이 서비스의 요청 목록' : `${nm(listOwner)}의 요청 목록`}</a>` : ''}
       </section>
-      <section class="mp-s2"><div class="mp-sub">self time 상위 구간 <span class="mute">자식 구간 시간 제외, 평균</span></div>
+      <section class="mp-s2">${routesHtml(n, svc, callers.length)}<div class="mp-sub">self time 상위 구간 <span class="mute">자식 구간 시간 제외, 평균</span></div>
         ${steps.length ? `<ol class="mp-steps">${steps.map(s => `<li title="${esc(s.name)}"><span class="mp-snm">${esc(s.name)}</span>
           <span class="mp-sbar"><i style="width:${((s.own_avg_ms || 0) / smax * 100).toFixed(1)}%"></i></span>
           <span class="v"><b>${esc(fmtMs(s.own_avg_ms))}</b><small>p90 ${esc(fmtMs(s.own_p90_ms))} · ${esc(fmtInt(s.calls))}회</small></span></li>`).join('')}</ol>` : '<p class="mute">구간 기록 없음(분석 API 가 구간별 시간을 주지 않음)</p>'}
       </section>
-      <section class="mp-s3"><div class="mp-sub">오래 걸린 요청 <span class="mute">이 서비스에서 보낸 시간 순</span></div>
+      <section class="mp-s3">${changeHtml(n, P_)}${securityHtml(n, svc)}<div class="mp-sub">오래 걸린 요청 <span class="mute">이 서비스에서 보낸 시간 순</span></div>
         ${slow.length ? `<ul class="mp-slow">${slow.map(t => `<li><a href="#/trace/${encodeURIComponent(t.trace_id)}"><span class="q">${esc(t.query || t.trace_id.slice(0, 16))}</span><span class="w">${esc(when(t.start_us))}</span><b>${esc(fmtMs(t.ms))}</b></a></li>`).join('')}</ul>` : '<p class="mute">요청 기록 없음</p>'}
       </section>`;
+  }
+
+  // 주소별: 추적되는 서비스는 들어온 주소(처음 시작한 서비스는 시작한 요청), 그 밖 대상은 어느 주소를 처리하다 부른 것인지
+  function routesHtml(n, svc, hasCallers) {
+    const rows = asList(n.routes);
+    if (!rows.length) return '';
+    const title = !svc ? '어느 주소에서 온 호출' : hasCallers ? '들어온 주소' : '시작한 요청';
+    // 고정 자료는 저장해 둔 지도 한 장뿐이라 주소로 다시 그릴 수 없다. 누를 수 없는 줄로만 보여 준다
+    const row = r => `<span class="rt">${esc(r.route)}</span><span class="v"><b>${esc(fmtInt(r.calls))}회</b><small>p90 ${esc(fmtMs(r.p90_ms))}${r.errors ? ` · 에러 ${esc(fmtInt(r.errors))}` : ''}</small></span>`;
+    return `<div class="mp-sub">${title}${FIX ? '' : ' <span class="mute">누르면 그 주소를 거친 요청만으로 지도를 다시 그림</span>'}</div>
+      <ul class="mp-rts">${rows.slice(0, 6).map(r => FIX ? `<li><div class="mp-rt">${row(r)}</div></li>`
+        : `<li><button type="button" data-route="${esc(r.route)}" aria-pressed="${MS.route === r.route}">${row(r)}</button></li>`).join('')}</ul>`;
+  }
+  function changeHtml(n, P_) {
+    const ch = changeOf(n);
+    const cmp = P_.compare || {};
+    if (!ch) {
+      if (!P_.compare) return '';  // 분석 서버가 아직 비교를 계산하지 않음
+      const why = [cmp.versions ? '' : '기록에 버전 칸이 없음', cmp.prev ? '' : '지난 기간 기록이 없음'].filter(Boolean).join(', ');
+      return `<div class="mp-sub">바뀐 점</div><p class="mute mp-chn">비교할 기록 없음${why ? `(${esc(why)})` : ''}</p>`;
+    }
+    const col = (lab, x) => `<div><dt>${esc(lab)}</dt><dd>p90 <b>${esc(fmtMs(x.p90_ms))}</b><br>에러율 <b>${esc(fmtPct(x.error_ratio || 0))}</b><br><small>${esc(fmtInt(x.calls))}회</small></dd></div>`;
+    const head = ch.v ? `버전 <code>${esc(ch.v.from || '기록 없음')}</code> → <code>${esc(ch.v.to)}</code>${ch.v.at_us ? ` <span class="mute">${esc(when(ch.v.at_us))}부터</span>` : ''}` : '지난 기간과 비교';
+    return `<div class="mp-sub">바뀐 점</div><p class="mp-chh">${head}</p>
+      <dl class="mp-cmp">${col(ch.v ? '바뀌기 전' : '지난 기간', ch.a)}${col(ch.v ? '바뀐 뒤' : '이번 기간', ch.b)}</dl>
+      ${ch.ok ? '' : `<p class="mute mp-chn">한쪽 호출이 ${CH_MIN_CALLS}회 미만이라 느려짐·에러 표시는 하지 않음</p>`}`;
+  }
+  function securityHtml(n, svc) {
+    if (!n.security) return '';
+    const s = secOf(n);
+    // 지도와 같은 기간으로 연다(보안 화면 기본은 24시간)
+    const href = `#/security?range=${encodeURIComponent(MS.range)}${svc ? `&service=${encodeURIComponent(n.name)}` : ''}`;
+    return `<div class="mp-sub">보안</div>
+      <dl class="mp-kv mp-seck"><div><dt>위험 높음</dt><dd>${esc(fmtInt(s.high || 0))}</dd></div><div><dt>위험 중간</dt><dd>${esc(fmtInt(s.mid || 0))}</dd></div>
+        <div><dt>회사 밖 호출</dt><dd>${esc(fmtInt(s.out))}</dd></div></dl>
+      <p class="mute mp-chn">이 ${svc ? '서비스를' : '대상을'} 거친 요청 ${esc(fmtInt(s.requests || 0))}건 기준</p>
+      <a class="mp-go" href="${href}">데이터 보안에서 보기</a>${!svc || MS.route ? `<p class="mute mp-chn">데이터 보안 화면은 ${svc ? '이 서비스의 모든 주소' : '이 기간의 모든 요청'} 기준이라 숫자가 다를 수 있음</p>` : ''}`;
+  }
+
+  /* ---------- 대표 흐름 ---------- */
+  const flowSteps = P_ => asList(P_.flow && P_.flow.steps).filter(s => P_.nodes.some(n => n.name === s.source) && P_.nodes.some(n => n.name === s.target));
+  function flowHtml(P_) {
+    const f = P_.flow, steps = flowSteps(P_);
+    if (!f || MS.flow < 0 || !steps.length) return '';
+    const i = Math.min(MS.flow, steps.length - 1), s = steps[i];
+    const names = Object.entries(s.names || {}).sort((a, b) => b[1] - a[1]);
+    const what = names.slice(0, 3).map(([k, c]) => `${k}${c > 1 ? ` ×${c}` : ''}`).join(', ') + (names.length > 3 ? ` 외 ${names.length - 3}가지` : '');
+    return `<div class="mp-fl" role="region" aria-label="대표 흐름">
+      <div class="mp-flh"><b>대표 흐름</b><span class="mute">${esc(f.route)} 요청 ${esc(fmtInt(f.picked_from))}건 중 걸린 시간이 가운데인 요청</span>
+        <a href="#/trace/${encodeURIComponent(f.trace_id)}">「${esc(f.query || f.trace_id.slice(0, 16))}」 ${esc(fmtMs(f.total_ms))}</a>
+        <button type="button" class="btn" data-act="mpflow-close">닫기</button></div>
+      <div class="mp-fls"><button type="button" class="btn" data-act="mpflow-prev" ${i ? '' : 'disabled'} aria-label="이전 단계">‹</button>
+        <ol>${steps.map((_, k) => `<li class="${k === i ? 'on' : k < i ? 'done' : ''}"><button type="button" data-flow="${k}" aria-label="${k + 1}단계"></button></li>`).join('')}</ol>
+        <span class="mp-fln"><b>${i + 1}/${steps.length}</b> ${esc(nameOf(byN(P_.nodes, s.source)))} → ${esc(nameOf(byN(P_.nodes, s.target)))}
+          · ${esc(fmtInt(s.calls))}회 · <b>${esc(fmtMs(s.ms))}</b>${s.errors ? ` · 에러 ${esc(fmtInt(s.errors))}` : ''}<small>${esc(what)}</small></span>
+        <button type="button" class="btn" data-act="mpflow-next" ${i < steps.length - 1 ? '' : 'disabled'} aria-label="다음 단계">›</button></div>
+    </div>`;
+  }
+  function flowSet(P_) {
+    const steps = flowSteps(P_);
+    if (MS.flow < 0 || !steps.length) return null;
+    const s = steps[Math.min(MS.flow, steps.length - 1)];
+    const i = P_.edges.findIndex(e => e.source === s.source && e.target === s.target);
+    return {nodes: [s.source, s.target], edges: i < 0 ? [] : [i]};
   }
 
   /* ---------- 강조·툴팁 ---------- */
@@ -282,6 +389,7 @@
     if (MS.range !== '24h') p.set('range', MS.range);
     if (MS.tests) p.set('tests', '1');
     if (MS.sel) p.set('svc', MS.sel);
+    if (MS.route) p.set('route', MS.route);
     const u = new URL(location.href);
     u.hash = `#/map${p.toString() ? `?${p}` : ''}`;
     history.replaceState(null, '', u.pathname + u.search + u.hash);
@@ -289,14 +397,18 @@
   const barHtml = () => `<div class="chips mp-bar" role="group" aria-label="보는 범위">
       <span class="seg" role="group" aria-label="기간">${MAP_RANGES.map(([k, l]) => `<button type="button" data-mrange="${k}" aria-pressed="${MS.range === k}">최근 ${esc(l)}</button>`).join('')}</span>
       <label class="mp-chk"><input type="checkbox" id="mpTests"${MS.tests ? '' : ' checked'}> 시험용 서비스 숨기기</label>
+      ${MS.route ? `<span class="mp-rtf">주소 <b>${esc(MS.route)}</b>를 거친 요청만<button type="button" class="btn" data-act="mproute-clear">전체 보기</button></span>` : ''}
+      <button type="button" class="btn" data-act="mpflow" id="mpFlowBtn" aria-pressed="${MS.flow >= 0}">대표 흐름 보기</button>
       <span class="sp"></span><span class="mute" id="mpSum"></span></div>`;
-  const legendHtml = () => `<div class="mp-legend" aria-label="읽는 법">
+  const legendHtml = P_ => `<div class="mp-legend" aria-label="읽는 법">
       <span><svg width="34" height="10" aria-hidden="true"><path d="M1 5h32" class="lg-thin"/></svg><svg width="34" height="10" aria-hidden="true"><path d="M1 5h32" class="lg-thick"/></svg>선 굵기: 호출 수</span>
       <span><i class="lg-lab">1.2s · 28회</i>선 라벨: 평균 응답 시간 · 호출 수</span>
       <span><svg width="34" height="10" aria-hidden="true"><path d="M1 5h32" class="lg-out"/></svg>회사 밖으로 나간 호출</span>
       <span><i class="lg-virt"></i>점선 테두리: 직접 추적되지 않는 대상(부른 쪽 구간으로 집계)</span>
       <span><i class="mp-st warn">주의</i>에러율 1% 이상 또는 느린 원인 20% 이상(카드), 에러율 1% 이상(선)</span>
-      <span><i class="mp-st bad">문제</i>에러율 5% 이상(카드·선)</span></div>`;
+      <span><i class="mp-st bad">문제</i>에러율 5% 이상(카드·선)</span>
+      ${P_.compare ? `<span title="버전이 바뀌었으면 바뀌기 전과, 버전 기록이 없으면 지난 기간과 비교한다. p90 ${CH_SLOW}배 이상이면 느려짐, 에러율 ${CH_ERR * 100}%p 이상 오르면 에러 표시(양쪽 호출 ${CH_MIN_CALLS}회 이상일 때)"><i class="mp-chg">새 버전</i><i class="mp-chg hot">느려짐 +62%</i>바뀐 점(누르면 전·후 비교)</span>` : ''}
+      <span title="이 서비스를 거친 요청 중 보안 위험 높음·중간인 요청 수, 회사 밖으로 나간 호출 수"><i class="mp-sec">위험 1건</i>보안 위험 요청</span></div>`;
   const tableHtml = P_ => `<details class="mp-tbl"><summary>표로 보기</summary><table><thead><tr><th>서비스</th><th>구분</th><th class="num">호출</th><th class="num">평균</th><th class="num">p90</th><th class="num">느린 원인</th><th class="num">에러율</th></tr></thead><tbody>
     ${P_.nodes.map(n => `<tr><td>${esc(nameOf(n))}${rawOf(n) ? ` <span class="mute">${esc(n.name)}</span>` : ''}</td><td>${n.external ? '회사 밖' : '회사 안'}${P_.test.has(n.name) ? ' · 시험용' : ''}</td><td class="num">${esc(fmtInt(n.calls))}</td><td class="num">${esc(fmtMs(n.avg_ms))}</td><td class="num">${esc(fmtMs(n.p90_ms))}</td><td class="num">${esc(fmtPct(n.cause_ratio))}</td><td class="num">${esc(fmtPct(n.error_ratio))}</td></tr>`).join('')}</tbody></table></details>`;
 
@@ -305,10 +417,19 @@
     if (MAP_RANGES.some(([k]) => k === r.q.get('range'))) MS.range = r.q.get('range');
     MS.tests = r.q.get('tests') === '1';
     MS.sel = r.q.get('svc') || null;
+    MS.route = r.q.get('route') || null;
+    MS.flow = -1;
     view.innerHTML = `<div class="pad mp">${barHtml()}<div id="mpBody">${loadingHtml()}</div></div>`;
     let P_ = null, data = null;
     const box = () => $('map');
-    const redraw = () => { if (box() && P_) { draw(box(), P_); if (MS.sel) focusSel(); } };
+    const redraw = () => { if (box() && P_) { draw(box(), P_); if (MS.sel) focusSel(); focus(box(), P_, flowSet(P_)); } };
+    const showFlow = () => {
+      const fl = $('mpFlow'), btn = $('mpFlowBtn');
+      if (btn) { btn.setAttribute('aria-pressed', String(MS.flow >= 0)); btn.disabled = !flowSteps(P_ || {nodes: []}).length; }
+      if (!fl || !P_) return;
+      fl.innerHTML = flowHtml(P_);
+      if (box()) focus(box(), P_, flowSet(P_));
+    };
     const focusSel = () => { const c = box() && box().querySelector(`.mp-card[data-n="${CSS.escape(MS.sel)}"]`); if (c) c.classList.add('sel'); };
     const render = async () => {
       P_ = prepare(data);
@@ -330,19 +451,25 @@
       const outCalls = P_.edges.filter(e => byN(P_.nodes, e.target).external && !byN(P_.nodes, e.source).external);
       const outN = outCalls.reduce((s, e) => s + e.calls, 0);
       $('mpSum').textContent = `서비스 ${P_.nodes.length}개 · 회사 밖 호출 ${outN ? `${fmtInt(outN)}회(${[...new Set(outCalls.map(e => nameOf(byN(P_.nodes, e.target))))].join(', ')})` : '없음'}`;
-      body.innerHTML = `<div class="mp-wrap"><div class="mp-flow" aria-hidden="true">요청 흐름 →</div><div class="mp-map" id="map" role="group" aria-label="서비스 지도"></div></div>
-        ${legendHtml()}
+      body.innerHTML = `<div id="mpFlow"></div><div class="mp-wrap"><div class="mp-flow" aria-hidden="true">요청 흐름 →</div><div class="mp-map" id="map" role="group" aria-label="서비스 지도"></div></div>
+        ${legendHtml(P_)}
         <div class="mp-side" id="mpSide" aria-live="polite">${sideHtml(P_)}</div>
         ${tableHtml(P_)}`;
       onResize(box(), redraw);
       redraw();
+      showFlow();
     };
+    let seq = 0;  // 주소·기간을 빠르게 바꾸면 늦게 온 앞 응답이 뒤 응답을 덮지 않게
     const load = async () => {
+      const mine = ++seq;
+      P_ = null;
+      if ($('mpFlowBtn')) $('mpFlowBtn').disabled = true;
       $('mpBody').innerHTML = loadingHtml();
       const span = MAP_RANGES.find(([k]) => k === MS.range)[2], now = Date.now() * 1000;
       const p = new URLSearchParams({from: String(Math.round(now - span * 1e6)), to: String(Math.round(now))});
+      if (MS.route) p.set('route', MS.route);
       const d = await api(`/api/service-map?${p}`);
-      if (token !== gen) return;
+      if (token !== gen || mine !== seq) return;
       data = d;
       await render();
     };
@@ -360,6 +487,24 @@
       const rg = t.closest('[data-mrange]');
       if (rg) { MS.range = rg.dataset.mrange; view.querySelectorAll('[data-mrange]').forEach(b => b.setAttribute('aria-pressed', String(b === rg))); toHash(); load().catch(fail); return; }
       if (t.closest('[data-act=mptests]')) { MS.tests = true; $('mpTests').checked = false; render().catch(fail); return; }
+      const rt = t.closest('[data-route]');
+      if (rt || t.closest('[data-act=mproute-clear]')) {
+        MS.route = rt && MS.route !== rt.dataset.route ? rt.dataset.route : null;
+        MS.flow = -1;
+        const bar = view.querySelector('.mp-bar');
+        if (bar) bar.outerHTML = barHtml();
+        toHash();
+        load().catch(fail);
+        return;
+      }
+      const fa = t.closest('[data-act^=mpflow], [data-flow]');
+      if (fa && P_) {
+        const n = flowSteps(P_).length, act = fa.dataset.act;
+        MS.flow = fa.dataset.flow != null ? +fa.dataset.flow : act === 'mpflow' ? (MS.flow >= 0 ? -1 : 0) : act === 'mpflow-close' ? -1
+          : Math.min(Math.max(MS.flow + (act === 'mpflow-next' ? 1 : -1), 0), n - 1);
+        showFlow();
+        return;
+      }
       const card = t.closest('.mp-card');
       if (card) { select(card.dataset.n); return; }
       const go = t.closest('[data-go]');
@@ -368,7 +513,17 @@
       if (ls && typeof LF === 'object') { e.preventDefault(); LF.service = ls.dataset.list; LF.bin = null; location.hash = '#/traces'; }
     };
     view.onchange = e => { if (e.target.id === 'mpTests') { MS.tests = !e.target.checked; render().catch(fail); } };
-    view.onkeydown = e => { if (e.key === 'Escape' && MS.sel) select(MS.sel); };
+    view.onkeydown = e => {
+      if (MS.flow >= 0 && P_ && flowSteps(P_).length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+          && e.target.closest('#mpFlow, #map, #mpFlowBtn')) {
+        e.preventDefault();
+        MS.flow = Math.min(Math.max(MS.flow + (e.key === 'ArrowRight' ? 1 : -1), 0), flowSteps(P_).length - 1);
+        showFlow();
+        return;
+      }
+      if (e.key === 'Escape' && MS.flow >= 0) { MS.flow = -1; showFlow(); return; }
+      if (e.key === 'Escape' && MS.sel) select(MS.sel);
+    };
     const hover = (e, on) => {
       const b = box();
       if (!b || !P_) return;
@@ -383,7 +538,7 @@
         focus(b, P_, nodeSet(P_, c.dataset.n));
         b.querySelector('.mp-tip').hidden = true;
       } else {
-        focus(b, P_, null);
+        focus(b, P_, flowSet(P_)); // 대표 흐름을 보는 중이면 그 단계 강조로 돌아간다
         const tip = b.querySelector('.mp-tip');
         if (tip) tip.hidden = true;
       }

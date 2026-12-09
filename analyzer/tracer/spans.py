@@ -140,6 +140,16 @@ def is_cancelled(t: Trace) -> bool:
     return False
 
 
+def is_user_request(s: Span) -> bool:
+    """들어온 요청(server 구간) 중 브라우저의 CORS 사전 확인(OPTIONS)은 빼고 센다."""
+    return s.kind == "server" and text(s, "http.request.method") != "OPTIONS" and not s.name.startswith("OPTIONS ")
+
+
+def is_user_trace(t: Trace) -> bool:
+    """사용자가 보낸 요청이 있는 추적. 서버 기동 때 DB 만들기, 페이지 로드, OPTIONS 만 있는 추적은 아니다."""
+    return t.in_progress or t.incomplete or any(is_user_request(s) for s in t.spans)
+
+
 def route_of(t: Trace) -> str | None:
     """요청 경로: 가장 먼저 시작한 SERVER span 의 method + http.route. 없으면 그 span(없으면 루트) 이름."""
     servers = [s for s in t.spans if s.kind == "server"]

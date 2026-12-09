@@ -35,7 +35,7 @@ from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecurityReport, SecuritySummary, internal_providers_from_env, report, summarize
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, is_user_trace, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
@@ -452,11 +452,6 @@ FromQ = Annotated[int | None, Query(alias="from", description="epoch 마이크�
 ToQ = Annotated[int | None, Query(description="epoch 마이크로초")]
 
 
-def _is_user_request(s: Span) -> bool:
-    """들어온 요청(server 구간) 중 브라우저의 CORS 사전 확인(OPTIONS)은 빼고 센다."""
-    return s.kind == "server" and text(s, "http.request.method") != "OPTIONS" and not s.name.startswith("OPTIONS ")
-
-
 def build_router() -> APIRouter:
     r = APIRouter()
 
@@ -486,7 +481,7 @@ def build_router() -> APIRouter:
                                       limit=SORT_SCAN_LIMIT if sort == "tokens" or q else limit * 3)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         # 서버 기동 때 DB 만들기, 브라우저 페이지 로드, CORS 사전 확인(OPTIONS)처럼 사용자가 보낸 요청이 없는 추적은 목록에서 뺀다
-        traces = [t for t in traces if t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans)]
+        traces = [t for t in traces if is_user_trace(t)]
         if min_ms:  # 저장소는 응답 뒤 작업까지 합친 길이로 거르므로 응답 시간으로 다시 거른다
             traces = [t for t in traces if a.total_ms(t) >= min_ms]
         if q:
@@ -643,7 +638,7 @@ def build_router() -> APIRouter:
         response.headers["X-Jaeger-Status"] = status
         seen: set[str] = set()
         traces = [t for t in cur + prev if not (t.trace_id in seen or seen.add(t.trace_id))
-                  and (t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans))]
+                  and is_user_trace(t)]
         out = report(traces, start, end, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
         services = [s for s in await a.store.services() if s != "tracer-selftest"]
         return out.model_copy(update={"services": services, "limited": len(cur) >= SORT_SCAN_LIMIT})
@@ -697,12 +692,13 @@ def build_router() -> APIRouter:
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                          route: Annotated[str | None, Query(description="이 주소를 거친 요청만으로 그린다")] = None,
                           bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
         traces = await a.search(start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
-        return build_service_map(traces, await a.causes_for(traces, bp), a.internal)
+        return build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route)
 
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
