@@ -2052,51 +2052,8 @@ async function loadRecommend(token) {
     + (src.length ? `<p class="mute skfoot">자료: ${esc(src[0])}${src.length > 1 ? ` 외 ${src.length - 1}곳` : ''}${day ? `, ${esc(day)} 기준` : ''} — 설치 수는 여러 에이전트 도구 합계</p>` : '');
 }
 
-/* ---------- 현황 ---------- */
-ROUTES.overview = async (r, token) => {
-  crumb(['현황']);
-  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
-  const [ov, stats, llm, list] = await Promise.allSettled([api('/api/overview'), api('/api/stats/spans'), api('/api/metrics/llm'), api('/api/traces')]);
-  if (token !== gen) return;
-  const failed = [ov, stats, llm, list].filter(x => x.status === 'rejected');
-  if (failed.length === 4) { view.innerHTML = `<div class="pad">${errorHtml(failed[0].reason)}</div>`; return; }
-  const o = (ov.value && typeof ov.value === 'object' && !Array.isArray(ov.value)) ? ov.value : {};
-  showActual(o.baseline);
-  const traces = list.status === 'fulfilled' ? asList(list.value, 'traces', 'items') : [];
-  const sp = stats.status === 'fulfilled' ? asList(stats.value, 'spans', 'items') : [];
-  const pts = llm.status === 'fulfilled' ? asList(llm.value, 'points', 'items') : [];
-  // /api/overview 에 값이 없으면 목록에서 계산한다
-  const tot = traces.map(t => t.total_ms);
-  const reqs = o.requests ?? traces.length;
-  const p50 = o.p50_ms ?? quantile(tot, .5), p90 = o.p90_ms ?? quantile(tot, .9);
-  const czr = o.cause_ratio ?? (traces.length ? traces.filter(t => (t.causes || []).length).length / traces.length : null);
-  let rc = o.rule_counts;
-  if (!rc) { rc = {}; traces.forEach(t => (t.causes || []).forEach(c => { rc[c] = (rc[c] || 0) + 1; })); }
-  const rcs = Object.entries(rc).sort((a, b) => b[1] - a[1]);
-  if (!reqs && !sp.length && !pts.length) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
-  const rmax = Math.max(1, ...rcs.map(x => x[1]));
-  const dp90 = o.p90_prev_ms != null && p90 != null ? p90 - o.p90_prev_ms : null;
-  view.innerHTML = `<div class="pad">
-    ${failed.length ? `<div class="note" style="margin-bottom:10px">일부 집계를 불러오지 못했다: ${esc(failed.map(f => f.reason && f.reason.message).join(', '))}</div>` : ''}
-    <div class="kpis">
-      <div class="kpi"><span>요청</span><b>${esc(fmtInt(reqs))}</b></div>
-      <div class="kpi"><span>응답 p50</span><b>${esc(fmtMs(p50))}</b></div>
-      <div class="kpi"><span>응답 p90</span><b>${esc(fmtMs(p90))}</b>${dp90 != null ? `<small>이전보다 ${dp90 >= 0 ? '+' : '−'}${esc(fmtMs(Math.abs(dp90)))}</small>` : ''}</div>
-      <div class="kpi"><span>원인 걸린 요청</span><b>${esc(fmtPct(czr))}</b></div>
-    </div>
-    <div class="two">
-      <div><b style="font-size:14px">원인 규칙별 발생 수</b><div style="margin-top:8px">${rcs.length ? rcs.map(([k, n]) => `<div class="hb"><span><span class="rid" title="규칙 ${esc(k)}">${esc(RULES[k] || k)}</span></span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">걸린 원인 없음</p>'}</div></div>
-      <div class="scroll"><table class="stack"><thead><tr><th>구간</th><th class="num">건수</th><th class="num">p50</th><th class="num">p90</th><th class="num">오류율</th></tr></thead><tbody>
-        ${sp.map(s => `<tr><td data-l="구간">${esc(s.name)} <span class="mute">${esc(svcLabel(s.service || ''))}</span></td><td data-l="건수" class="num">${esc(fmtInt(s.count))}</td><td data-l="p50" class="num">${esc(fmtMs(s.p50_ms))}</td><td data-l="p90" class="num">${esc(fmtMs(s.p90_ms))}</td><td data-l="오류율" class="num">${esc(fmtPct(s.error_ratio))}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">구간 통계 없음</td></tr>'}
-      </tbody></table></div>
-    </div>
-    <div class="vl" style="padding-inline:0;margin-top:16px">
-      <div class="vlh"><b>모델 서버 처리 중·대기 ${metricBadge(pts)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기</span></div>
-      <div class="fig" id="ofig"></div>
-    </div></div>`;
-  const fig = $('ofig');
-  onResize(fig, () => drawMetrics(fig, pts, null));
-};
+/* ---------- 현황: ov.js 가 덮어쓴다(이 자리는 ov.js 를 읽기 전 잠깐) ---------- */
+ROUTES.overview = async () => { crumb(['현황']); view.innerHTML = `<div class="pad">${loadingHtml()}</div>`; };
 
 /* ---------- 평소 기준 컨트롤 ---------- */
 const toLocalInput = us => { if (!us) return ''; const d = new Date(us / 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };

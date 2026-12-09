@@ -717,29 +717,32 @@ def build_router() -> APIRouter:
                          raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False,
                          bp: BaselineQ = DEFAULT_BASELINE) -> list[SpanStat]:
         a = an(request)
-        # 기간: baseline_* 가 있으면 그것, 없으면 from/to, 둘 다 없으면 기본 168시간
-        if bp.from_us is not None:
+        # 기간: from/to 를 주면 그 기간(현황의 구간 표. 화면이 늘 덧붙이는 평소 기준 값은 쓰지 않고 요약과 같은 상한·나누기 없음),
+        # 없으면 baseline_*, 둘 다 없으면 기본 168시간
+        group, max_traces = bp.group, bp.max_traces
+        if from_ is not None or to is not None:
+            start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
+            group, max_traces = (), 1000
+        elif bp.from_us is not None:
             start, end = bp.from_us, bp.to_us
-        elif bp.window_hours is not None or (from_ is None and to is None):
+        else:
             end = a.now_us()
             start = end - (bp.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
-        else:
-            start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end,
-                                      limit=bp.max_traces)
+                                      limit=max_traces)
         groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
         cancelled_spans: set[str] = set()
         traces = [t for t in traces if not t.in_progress]  # 진행 중 요청은 집계에서 뺀다
         for t in traces:
             if is_cancelled(t):
                 cancelled_spans.update(s.span_id for s in t.spans)
-            route = route_of(t) if "route" in bp.group else None
+            route = route_of(t) if "route" in group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
                 if s.incomplete or (not raw and is_asgi_internal(s)) or (name and not s.name.startswith(name)) \
                         or (model and m != model) or (service and s.service != service):
                     continue
-                ext = span_group_values(s, None)["file_ext"] if "file_ext" in bp.group else None
+                ext = span_group_values(s, None)["file_ext"] if "file_ext" in group else None
                 groups[(s.name, s.service, m, route, ext)].append(s)
         out = []
         for (n, svc, m, route, ext), spans in groups.items():
