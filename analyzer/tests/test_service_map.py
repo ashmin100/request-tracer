@@ -1,6 +1,6 @@
 from tests.factory import sp, tr
 from tracer.rules import Cause
-from tracer.service_map import build_service_map
+from tracer.service_map import build_service_map, hops
 
 
 def one(tid, slow_llm=False):
@@ -104,3 +104,98 @@ def test_slow_traces_and_causes_per_node():
     assert [t.trace_id for t in v.slow_traces] == ["b", "c", "a"]
     assert v.slow_traces[0].ms == 6000.0 and v.slow_traces[0].query == "질문 b"
     assert [(c.rule_id, c.requests) for c in v.causes] == [("R1", 2), ("R3", 1)]
+
+
+def _routed(tid):
+    """웹 서버(주소 칸 있음) → AI 서버(주소 칸 있음) → 사내 모델·검색 저장소. 웹 서버 안의 HTTP 클라이언트는 경계가 아니다."""
+    return tr(
+        sp("POST /api/chat", 0, 10, id=f"{tid}s", service="demo-spring", kind="server",
+           attrs={"http.route": "/api/chat", "http.request.method": "POST"}),
+        sp("POST", 0.2, 9.8, id=f"{tid}sc", parent=f"{tid}s", service="demo-spring", kind="client"),
+        sp("POST /api/chat/text-stream", 0.3, 9.7, id=f"{tid}a", parent=f"{tid}sc", service="ai-server",
+           kind="server", attrs={"http.route": "/api/chat/text-stream", "http.method": "POST"}),
+        sp("agent.run", 1, 9, id=f"{tid}r", parent=f"{tid}a"),
+        sp("chat qwen", 1, 3, id=f"{tid}l", parent=f"{tid}r", kind="client", attrs={"gen_ai.provider.name": "vllm"}),
+        sp("es.search", 4, 4.5, id=f"{tid}e", parent=f"{tid}r", kind="client", error=True),
+        sp("POST", 4.1, 4.4, id=f"{tid}eh", parent=f"{tid}e", kind="client"),
+        trace_id=tid,
+    )
+
+
+def test_hops_cross_node_boundaries_in_start_order_with_route():
+    hs = hops(_routed("a"), {"vllm"})
+    assert [(h.source, h.target) for h in hs] == [
+        (None, "demo-spring"), ("demo-spring", "ai-server"), ("ai-server", "vllm"), ("ai-server", "elasticsearch")]
+    # 자기 SERVER span 의 주소, 없으면 가장 가까운 위쪽 SERVER span 의 주소
+    assert [h.route for h in hs] == ["POST /api/chat", "POST /api/chat/text-stream",
+                                     "POST /api/chat/text-stream", "POST /api/chat/text-stream"]
+    assert [h.span.span_id for h in hs] == ["as", "aa", "al", "ae"]
+    assert [h.error for h in hs] == [False, False, False, True]
+
+
+def test_hops_route_falls_back_to_span_name_without_http_route():
+    t = one("a")  # 주소 칸(http.route)이 없는 기록
+    hs = hops(t, {"vllm"})
+    assert hs[0].target == "demo-front" and hs[0].route == "documentLoad"
+    assert next(h for h in hs if h.target == "ai-server").route == "POST /chat"
+    assert next(h for h in hs if h.target == "elasticsearch").error is True
+
+
+def test_map_carries_routes_flow_and_security():
+    traces = [_routed("a"), _routed("b"), one("c")]
+    m = build_service_map(traces, {}, internal_providers={"vllm"})
+    nodes = {n.name: n for n in m.nodes}
+    assert [(r.route, r.calls) for r in nodes["ai-server"].routes] == [("POST /api/chat/text-stream", 2), ("POST /chat", 1)]
+    assert nodes["vllm"].routes[0].route == "POST /api/chat/text-stream"
+    assert nodes["ai-server"].security is not None and nodes["ai-server"].security.requests == 3
+    assert m.flow is not None and m.flow.route == "POST /api/chat" and m.flow.picked_from == 3  # 주소 칸이 없으면 span 이름
+    assert [(s.source, s.target) for s in m.flow.steps][:2] == [("demo-spring", "ai-server"), ("ai-server", "vllm")]
+
+
+def test_map_route_filter_keeps_only_requests_through_that_route():
+    m = build_service_map([_routed("a"), one("c")], {}, internal_providers={"vllm"}, route="POST /chat")
+    nodes = {n.name: n for n in m.nodes}
+    assert "demo-front" in nodes and nodes["ai-server"].calls == 1
+    assert [r.route for r in nodes["ai-server"].routes] == ["POST /chat"]
+    empty = build_service_map([_routed("a")], {}, internal_providers={"vllm"}, route="GET /none")
+    assert empty.nodes == [] and empty.edges == [] and empty.flow is None
+
+
+def test_hops_route_stays_within_own_service():
+    # AI 서버 입구에 주소 칸이 없으면 웹 서버 주소를 빌려 오지 않고, 같은 서비스의 입구 이름을 쓴다
+    t = tr(
+        sp("POST /api/chat", 0, 5, id="r", service="demo-spring", kind="server",
+           attrs={"http.route": "/api/chat", "http.request.method": "POST"}),
+        sp("POST /chat", 0.5, 4.5, id="a", parent="r", service="ai-server", kind="server"),
+        sp("chat m", 1, 2, id="l", parent="a", service="ai-server", kind="client",
+           attrs={"gen_ai.provider.name": "vllm"}),
+    )
+    by = {h.target: h.route for h in hops(t, {"vllm"})}
+    assert by == {"demo-spring": "POST /api/chat", "ai-server": "POST /chat", "vllm": "POST /chat"}
+
+
+def test_map_routes_skip_cors_preflight_only_traces():
+    # 브라우저 사전 확인(OPTIONS)만 있는 추적은 보안 숫자처럼 주소 목록에서도 뺀다
+    pre = tr(sp("OPTIONS /api/chat", 0, 0.01, id="p", service="demo-spring", kind="server",
+                attrs={"http.route": "/api/chat", "http.request.method": "OPTIONS"}), trace_id="p")
+    m = build_service_map([_routed("a"), pre], {}, internal_providers={"vllm"})
+    assert [r.route for r in next(n for n in m.nodes if n.name == "demo-spring").routes] == ["POST /api/chat"]
+
+
+def test_map_flow_is_labeled_with_chosen_route_when_filtered():
+    m = build_service_map([_routed("a"), _routed("b")], {}, internal_providers={"vllm"},
+                          route="POST /api/chat/text-stream")
+    assert m.flow is not None and m.flow.route == "POST /api/chat/text-stream" and m.flow.picked_from == 2
+
+
+def test_route_filter_counts_the_same_requests_as_the_route_list():
+    # 주소 줄의 숫자와 그 줄을 눌러 다시 그린 지도의 숫자가 같아야 한다(서버 기동 때 부른 호출은 둘 다 뺀다)
+    llm = {"gen_ai.provider.name": "vllm"}
+    user = tr(sp("POST /api/chat", 0, 10, id="us", service="demo-spring", kind="server",
+                 attrs={"http.route": "/api/chat", "http.request.method": "POST"}),
+              sp("chat qwen", 1, 3, id="ul", service="ai-server", kind="client", attrs=llm), trace_id="u")
+    warm = tr(sp("chat qwen", 0, 1, id="wl", service="ai-server", kind="client", attrs=llm), trace_id="w")
+    m = build_service_map([user, warm], {}, internal_providers={"vllm"})
+    row = next(n for n in m.nodes if n.name == "vllm").routes[0]
+    f = build_service_map([user, warm], {}, internal_providers={"vllm"}, route=row.route)
+    assert row.calls == 1 and next(n for n in f.nodes if n.name == "vllm").calls == row.calls

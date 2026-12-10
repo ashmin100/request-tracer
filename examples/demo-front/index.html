@@ -3,94 +3,134 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>시연 채팅</title>
+  <title>Deep cowork (시연)</title>
   <link rel="stylesheet" href="styles.css">
   <script src="otel.bundle.js"></script>
 </head>
 <body>
-  <main>
-    <h1>시연 채팅</h1>
-    <p class="hint">질문 한 건이 브라우저 → Spring → AI 서버로 이어지는 한 trace 로 남는다.</p>
+  <!-- 시연용 화면. 실제 제품 화면의 배치만 따랐고, 동작은 app.js(시연 웹 서버 8102 호출)가 맡는다 -->
+  <header class="top">
+    <a class="brand" href="#" aria-label="Deep cowork">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 21 7v10l-9 5.2L3 17V7z"/><path class="star" d="M12 7.2l1.2 3.6 3.6 1.2-3.6 1.2L12 16.8l-1.2-3.6L7.2 12l3.6-1.2z"/></svg>
+      <span class="word"><small>Deep</small>cowork</span>
+    </a>
+    <nav class="gnb">
+      <a class="on" href="#">채팅</a>
+      <a href="#">AI 문서함</a>
+      <a href="#">협업 도구 <svg viewBox="0 0 24 24" class="ic sm"><path d="m6 9 6 6 6-6"/></svg></a>
+    </nav>
+    <div class="top-r">
+      <button type="button" class="icon-btn" id="tools-toggle" aria-expanded="false" title="시연 도구">
+        <svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+      </button>
+      <span class="icon-btn" aria-hidden="true"><svg viewBox="0 0 24 24" class="ic"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span>
+      <span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+    </div>
+  </header>
 
-    <form id="chat-form">
-      <label for="question">질문</label>
-      <textarea id="question" rows="3" required>첨부한 파일 내용을 세 줄로 요약해 줘</textarea>
+  <div class="shell">
+    <aside class="side">
+      <div class="side-top">
+        <button type="button" id="reset" class="new-chat">
+          <svg viewBox="0 0 24 24" class="ic"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 8v7M8.5 11.5h7"/></svg>새 채팅
+        </button>
+        <span class="icon-btn" aria-hidden="true"><svg viewBox="0 0 24 24" class="ic"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></span>
+      </div>
+      <div class="side-search"><svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>검색</div>
+      <p class="side-h">최근</p>
+      <ul id="recent" class="recent"></ul>
+      <p class="side-empty" id="recent-empty">보낸 질문이 여기에 쌓입니다</p>
+    </aside>
 
-      <div class="row">
-        <div>
-          <label for="attachment">첨부 (여러 개는 Ctrl·Shift 로 선택)</label>
-          <select id="attachment" multiple size="3"></select>
+    <main class="stage">
+      <section class="thread" id="thread" hidden>
+        <div class="msg-user" id="q-echo"></div>
+        <div class="msg-ai">
+          <svg class="mark ai" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 21 7v10l-9 5.2L3 17V7z"/><path class="star" d="M12 7.2l1.2 3.6 3.6 1.2-3.6 1.2L12 16.8l-1.2-3.6L7.2 12l3.6-1.2z"/></svg>
+          <div class="ai-body">
+            <ul id="tools" class="tool-steps"></ul>
+            <pre id="answer"></pre>
+            <div class="meta"><span id="status">대기</span><span id="trace"></span></div>
+          </div>
         </div>
-        <div>
-          <label for="fault">원인 재현</label>
-          <select id="fault">
-            <option value="">없음</option>
-            <option value="slow_llm">slow_llm — 생성 속도 절반</option>
-            <option value="usage_wait">usage_wait — 사용량 저장 15초 대기</option>
-            <option value="queue">queue — 모델 대기열 7초</option>
-            <option value="big_parse">big_parse — 파싱 12초</option>
-            <option value="hold">hold — 최종 답 2초 붙잡기</option>
-            <option value="guard_retry">guard_retry — 답 되돌림 2번</option>
-            <option value="no_first_token">no_first_token — 첫 토큰 없음(타임아웃)</option>
-            <option value="tool_fail">tool_fail — 표 분석 3번 실패</option>
-            <option value="slow_db">slow_db — Spring DB 조회 1초</option>
-          </select>
+      </section>
+
+      <form id="chat-form" class="composer-wrap">
+        <div class="hello" id="hello">
+          <p class="who"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 21 7v10l-9 5.2L3 17V7z"/><path class="star" d="M12 7.2l1.2 3.6 3.6 1.2-3.6 1.2L12 16.8l-1.2-3.6L7.2 12l3.6-1.2z"/></svg>시연 사용자님</p>
+          <h1>오늘 어떤 업무를 도와드릴까요?</h1>
         </div>
-      </div>
+        <div class="composer">
+          <textarea id="question" rows="1" required placeholder="업무 요청이나 궁금한 점을 입력해 주세요."></textarea>
+          <div class="chips" id="chips"></div>
+          <div class="bar">
+            <div class="plus-wrap">
+              <button type="button" class="plus" id="plus" aria-expanded="false" title="첨부와 옵션">
+                <svg viewBox="0 0 24 24" class="ic"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <div class="pop" id="plus-menu" hidden>
+                <label for="attachment">파일 첨부 <small>여러 개는 Ctrl·Shift 로 선택</small></label>
+                <select id="attachment" multiple size="4"></select>
+                <div id="docsbot-box" hidden>
+                  <label for="docsbot">AI 문서함</label>
+                  <select id="docsbot" multiple size="3"></select>
+                </div>
+                <div class="opts">
+                  <label><input type="checkbox" id="opt-web"> 웹 검색</label>
+                  <label><input type="checkbox" id="opt-continue"> 이어서 대화</label>
+                  <label><input type="checkbox" id="opt-memory"> 대화 기억 사용</label>
+                </div>
+              </div>
+            </div>
+            <span class="model">Cowork core 1.0 <svg viewBox="0 0 24 24" class="ic sm"><path d="m6 9 6 6 6-6"/></svg></span>
+            <button type="button" id="stop" class="stop" disabled title="중단"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+            <button type="submit" id="send" class="send" title="보내기"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
+        </div>
+      </form>
+    </main>
 
-      <div id="docsbot-box" class="gap-top" hidden>
-        <label for="docsbot">문서함</label>
-        <select id="docsbot" multiple size="3"></select>
-      </div>
+    <aside class="demo" id="demo-panel" hidden>
+      <div class="demo-h"><b>시연 도구</b><button type="button" class="icon-btn" id="demo-close" title="닫기"><svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <p class="demo-note">질문 한 건이 브라우저 → 웹 서버 → AI 서버로 이어지는 한 추적으로 남습니다.</p>
+      <p class="demo-note" id="room">새 대화</p>
 
-      <fieldset class="options">
-        <legend>요청 옵션</legend>
-        <label><input type="checkbox" id="opt-web"> 웹 검색</label>
-        <label><input type="checkbox" id="opt-continue"> 이어서 대화</label>
-        <label><input type="checkbox" id="opt-memory"> 대화 기억 사용</label>
-      </fieldset>
-      <p class="hint small" id="room">새 대화</p>
+      <label for="fault">원인 재현 (다음 채팅에 적용)</label>
+      <select id="fault">
+        <option value="">없음</option>
+        <option value="slow_llm">slow_llm — 생성 속도 절반</option>
+        <option value="usage_wait">usage_wait — 사용량 저장 15초 대기</option>
+        <option value="queue">queue — 모델 대기열 7초</option>
+        <option value="big_parse">big_parse — 파싱 12초</option>
+        <option value="hold">hold — 최종 답 2초 붙잡기</option>
+        <option value="guard_retry">guard_retry — 답 되돌림 2번</option>
+        <option value="no_first_token">no_first_token — 첫 토큰 없음(타임아웃)</option>
+        <option value="tool_fail">tool_fail — 표 분석 3번 실패</option>
+        <option value="slow_db">slow_db — 웹 서버 DB 조회 1초</option>
+      </select>
 
-      <div class="actions">
-        <button type="submit" id="send">보내기</button>
-        <button type="button" id="stop" disabled>중단</button>
-        <button type="button" id="reset">새 대화</button>
-      </div>
-      <div class="actions">
-        <span class="hint small">다른 경로</span>
+      <p class="demo-sub">다른 경로 (입력창의 질문으로 보냄)</p>
+      <div class="demo-btns">
         <button type="button" id="send-docsbot">문서함 챗</button>
         <button type="button" id="send-research">딥 리서치</button>
         <button type="button" id="send-title">채팅 제목 생성</button>
       </div>
-    </form>
 
-    <section>
-      <div class="meta">
-        <span id="status">대기</span>
-        <span id="trace"></span>
-      </div>
-      <ul id="tools"></ul>
-      <pre id="answer"></pre>
-    </section>
-
-    <h2>문서함 소스 업로드 전 검사</h2>
-    <p class="hint">문서함 학습 소스로 글을 올리기 전에 금지어와 개인정보가 들어 있는지 AI 서버가 검사한다.</p>
-    <form id="precheck-form">
-      <label for="pc-title">제목</label>
-      <input id="pc-title" type="text" value="분기 실적 정리 (대외비)">
-      <label for="pc-content" class="gap">본문</label>
-      <textarea id="pc-content" rows="4" required>담당자 연락처는 010-0000-0000 이고, 메일은 demo@example.com 이다.
+      <p class="demo-sub">문서함 소스 업로드 전 검사</p>
+      <form id="precheck-form">
+        <label for="pc-title">제목</label>
+        <input id="pc-title" type="text" value="분기 실적 정리 (대외비)">
+        <label for="pc-content">본문</label>
+        <textarea id="pc-content" rows="4" required>담당자 연락처는 010-0000-0000 이고, 메일은 demo@example.com 이다.
 이 자료는 대외비이므로 외부에 공유하지 않는다.</textarea>
-      <div class="actions">
         <button type="submit" id="pc-send">검사</button>
-      </div>
-    </form>
-    <section>
-      <div class="meta"><span id="pc-status">대기</span></div>
+      </form>
+      <div class="demo-note"><span id="pc-status">대기</span></div>
       <dl id="pc-result"></dl>
-    </section>
-  </main>
+    </aside>
+  </div>
   <script src="app.js"></script>
   <script src="precheck.js"></script>
+  <script src="ui.js"></script>
 </body>
 </html>

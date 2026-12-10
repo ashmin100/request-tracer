@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # start.sh 가 남긴 pid 파일의 프로세스만 끈다(이름으로 찾아 끄지 않는다).
-# 사용: deploy/stop.sh [jaeger] [collector] [spring] [front]   (인자 없으면 전부)
+# 사용: deploy/stop.sh [jaeger] [collector] [depmap] [spring] [front]   (인자 없으면 전부)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,7 +12,7 @@ alive() { # <pid>
 }
 
 targets=("$@")
-[ ${#targets[@]} -eq 0 ] && targets=(front spring collector jaeger)
+[ ${#targets[@]} -eq 0 ] && targets=(front spring depmap collector jaeger)
 for name in "${targets[@]}"; do
   pid_file="$LOG/$name.pid"
   if [ ! -f "$pid_file" ]; then

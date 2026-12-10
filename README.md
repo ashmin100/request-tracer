@@ -132,7 +132,7 @@ docker 없이 한 대에서 띄웁니다. 실행 파일은 `.tools/` 에만 받�
 
 ```bash
 deploy/fetch_tools.sh            # Jaeger 2.23.0, otelcol-contrib 0.166.0, Java agent 2.34.0, JDK 21
-deploy/start.sh                  # Collector(4317·4318) + Jaeger(16686)
+deploy/start.sh                  # Collector(4317·4318) + Jaeger(16686) + depmap(8110)
 deploy/start.sh spring front     # 시연용 웹 서버(8102) + 브라우저 화면(8103)
 analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 ```

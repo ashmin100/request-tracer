@@ -54,6 +54,8 @@ const SEV = {high: 0, mid: 1, low: 2};
 
 function fmtMs(ms) {
   if (ms == null || isNaN(ms)) return '—';
+  if (ms < 0) return `-${fmtMs(-ms)}`;  // 서버 간 시계 차이로 생긴 음수도 양수와 같은 표기로
+  if (ms < 1) return ms > 0 ? '<1ms' : '0ms';
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
   const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
@@ -118,7 +120,7 @@ function saveBaseline() {
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
 function withBaseline(path) {
-  if (!blReady() || path.startsWith('/api/skills')) return path; // 스킬 점검은 추적 데이터와 별개
+  if (!blReady() || path.startsWith('/api/skills') || path.startsWith('/api/deps')) return path; // 스킬 점검·패키지 의존성은 추적 데이터와 별개
   const [p, q] = path.split('?');
   const sp = new URLSearchParams(q || '');
   Object.entries(blParams()).forEach(([k, v]) => sp.set(k, v));
@@ -166,14 +168,14 @@ function showActual(b) {
 class ApiError extends Error {
   constructor(kind, msg) { super(msg); this.kind = kind; } // kind: offline | store | notfound | http
 }
-async function api(path, body) {
+async function api(path, body, signal) {
   path = withBaseline(path);
   if (FIX) return fixture(path, body);
   let res;
   try {
     res = await fetch(path, body
-      ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)}
-      : {headers: {Accept: 'application/json'}});
+      ? {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body), signal}
+      : {headers: {Accept: 'application/json'}, signal});
   } catch (e) {
     throw new ApiError('offline', '분석 서버에 연결할 수 없습니다');
   }
@@ -327,7 +329,7 @@ function route() {
   });
   const token = ++gen;
   showActual(null);
-  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security'; // 평소 값을 쓰지 않는 화면
+  document.querySelector('.bbar').hidden = r.name === 'skills' || r.name === 'security' || r.name === 'deps'; // 평소 값을 쓰지 않는 화면
   window.scrollTo(0, 0);
   ROUTES[r.name](r, token).catch(e => { if (token === gen) view.innerHTML = errorHtml(e); });
 }
@@ -346,6 +348,10 @@ $('searchForm').addEventListener('submit', e => {
 
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
+// 지도·현황·에러·보안의 기간. 0 은 전체 기간이며 분석 API 에 from=1 로 보낸다(없거나 0 이면 기본 기간이 된다)
+const LONG_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400], ['30d', '30일', 30 * 86400], ['all', '전체', 0]];
+const rangeName = l => (l === '전체' ? '전체 기간' : `최근 ${l}`);
+const rangeFrom = (span, now) => (span ? String(Math.round(now - span * 1e6)) : '1');
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
 const LIMITS = [100, 300, 500]; // 분석 API 의 limit 상한이 500
 const LF = {sort: 'time', limit: 100, service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
@@ -788,7 +794,7 @@ function renderTrace(id, spans, causes, metrics, baseline, usual, cancelled, pre
       ${ioHtml(s, anyIo)}
       ${attrs.length || evs.length ? `<details class="devd"><summary>개발자용 세부 기록 ${esc(fmtInt(attrs.length + evs.length))}개 펼치기</summary>` : ''}
       ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>` : ''}
-      ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`+${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
+      ${evs.length ? `<div><b style="font-size:13px">이벤트</b><table class="attrs">${evs.map(ev => `<tr><td>${esc(ev.name)}</td><td>${ev.ts_us ? esc(`${ev.ts_us < s.start_us ? '' : '+'}${fmtMs((ev.ts_us - s.start_us) / 1000)}`) : ''}${ev.attrs && Object.keys(ev.attrs).length ? ` · ${esc(JSON.stringify(ev.attrs))}` : ''}</td></tr>`).join('')}</table></div>` : ''}
       ${attrs.length || evs.length ? '</details>' : ''}
 `;
     loadDist(s);
@@ -1133,7 +1139,7 @@ function traceLogs(traceId, t0, selSpan) {
 // 필터는 서로 겹쳐 건다(AND). 주소 #/errors?service=&kind=&how=&range=&q= 에 남는다
 const ERR_KINDS = [['tool', '도구'], ['llm', '모델 호출'], ['es', 'ES'], ['parse', '파일 변환'], ['db', 'DB'], ['http', '외부 호출'], ['other', '기타']];
 const ERR_HOW = [['failed', '요청이 실패한 오류'], ['swallowed', '결과로 넘긴 오류'], ['cancelled', '사용자가 중단한 요청']];
-const ERR_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
+const ERR_RANGES = LONG_RANGES;
 const EF_DEFAULT = {service: '', kind: '', how: ['failed', 'swallowed'], range: '24h', q: ''};
 const EF = {...EF_DEFAULT, sel: 0};
 const errHow = g => g.handling || (g.swallowed ? 'swallowed' : 'failed'); // 예전 응답에는 handling 이 없다
@@ -1169,7 +1175,7 @@ ROUTES.errors = async (r, token) => {
       <select id="efSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === EF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
       <select id="efKind" aria-label="난 곳"><option value="">모든 구간 종류</option>${ERR_KINDS.map(([k, l]) => `<option value="${k}"${k === EF.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
       ${ERR_HOW.map(([k, l]) => `<button data-how="${k}" ${pressed(EF.how.includes(k))}>${esc(l)}</button>`).join('')}
-      ${ERR_RANGES.map(([k, l]) => `<button data-erange="${k}" ${pressed(EF.range === k)}>최근 ${esc(l)}</button>`).join('')}
+      ${ERR_RANGES.map(([k, l]) => `<button data-erange="${k}" ${pressed(EF.range === k)}>${esc(rangeName(l))}</button>`).join('')}
       <input id="efQ" type="search" placeholder="오류 메시지·구간·도구 이름" aria-label="오류 검색" value="${esc(EF.q)}">`;
   };
   const filtered = () => {
@@ -1199,7 +1205,7 @@ ROUTES.errors = async (r, token) => {
   const load = async () => {
     $('ebox').innerHTML = loadingHtml();
     const now = Date.now() * 1000, span = ERR_RANGES.find(([k]) => k === EF.range)[2];
-    const p = new URLSearchParams({cancelled: 'true', from: String(now - span * 1e6), to: String(now)});
+    const p = new URLSearchParams({cancelled: 'true', from: rangeFrom(span, now), to: String(now)});
     const d = await api(`/api/errors?${p}`);
     if (token !== gen) return;
     all = asList(d, 'groups', 'errors');
@@ -1249,9 +1255,10 @@ function errDetail(e) {
 /* ---------- 데이터 보안 ---------- */
 // 요청 단위 집계만 보인다(사람별 화면 없음). 민감한 값은 종류·개수만, 값 자체는 어디에도 보이지 않는다.
 // 문장은 처음 보는 사람이 읽는다고 보고 쓴다: 속성 이름·내부 용어 대신 뜻을 쓴다.
-const SEC_RANGES = [['1h', '1시간', 3600, 300], ['24h', '24시간', 86400, 3600], ['7d', '7일', 7 * 86400, 86400]];
+const SEC_RANGES = [['1h', '1시간', 3600, 300], ['24h', '24시간', 86400, 3600], ['7d', '7일', 7 * 86400, 86400], ['30d', '30일', 30 * 86400, 86400], ['all', '전체', 0, 86400]];
+const secAll = () => !SF.from && SF.range === 'all';  // 전체 기간: 직전 기간이 없어 비교하지 않는다
 const SEC_PAGE = 30;
-const SF = {range: '24h', service: '', grade: '', cond: null, shown: SEC_PAGE};
+const SF = {range: '24h', service: '', grade: '', cond: null, shown: SEC_PAGE, from: null, to: null};  // from·to: 서비스 지도에서 넘긴 기간(µs)
 const RISK = {high: ['위험 높음', 'pcb'], mid: ['위험 중간', 'pch'], low: ['위험 낮음', 'cn']};
 const SEC_COLORS = ['var(--blue)', 'var(--amber)', 'var(--violet)', 'var(--green)'];
 // [키, 이름, 설명, 이 단계 비율의 기준(앞 단계 키)]
@@ -1267,28 +1274,36 @@ const FUNNEL_TEST = {
   external_sensitive: r => r.external_calls > 0 && r.sensitive_total > 0,
 };
 function secFromQuery(q) {
+  SF.from = SF.to = null;  // 지도에서 넘긴 기간은 그 링크로 열 때만 쓴다. 메뉴로 다시 들어오면 「최근 N」으로
   if (![...q.keys()].length) return;
   SF.range = SEC_RANGES.some(([k]) => k === q.get('range')) ? q.get('range') : '24h';
   SF.service = q.get('service') || '';
+  const f = /^\d+$/.test(q.get('from') || '') ? +q.get('from') : null, t = /^\d+$/.test(q.get('to') || '') ? +q.get('to') : null;
+  [SF.from, SF.to] = f != null && t != null && f < t ? [f, t] : [null, null];
 }
+// 지도에서 연 기간이면 그 시각 그대로, 아니면 「최근 N」
+const secPeriod = () => (SF.from ? `${fmtTime(SF.from, true).slice(0, -3)} → ${fmtTime(SF.to, true).slice(0, -3)}` : rangeName(SEC_RANGES.find(([k]) => k === SF.range)[1]));
 function secToHash() {
   const p = new URLSearchParams();
   if (SF.range !== '24h') p.set('range', SF.range);
   if (SF.service) p.set('service', SF.service);
+  if (SF.from) { p.set('from', String(SF.from)); p.set('to', String(SF.to)); }
   const u = new URL(location.href);
   u.hash = `#/security${p.toString() ? `?${p}` : ''}`;
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
 // 칸 경계(5분·정시·자정)에 맞춰 시작해야 추이 막대가 시각 단위로 끊긴다
 function secWindow() {
+  if (SF.from) return [SF.from, SF.to];  // 서비스 지도와 같은 숫자가 나오게 지도가 쓴 기간 그대로
   const [, , span, step] = SEC_RANGES.find(([k]) => k === SF.range);
   const now = Date.now(), d = new Date(now - span * 1000);
+  if (!span) return [1, now * 1000];  // 분석 서버가 시작을 첫 요청으로 당긴다
   if (step === 300) { d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5); }
   else if (step === 3600) { if (d.getMinutes() || d.getSeconds() || d.getMilliseconds()) d.setHours(d.getHours() + 1); d.setMinutes(0, 0, 0); }
   else { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); }
   return [d.getTime() * 1000, now * 1000];
 }
-const secDiff = (now, prev) => (prev == null ? '' : now === prev ? `직전 같은 길이 기간(${fmtInt(prev)})과 같음` : `직전 같은 길이 기간(${fmtInt(prev)})보다 ${fmtInt(Math.abs(now - prev))} ${now > prev ? '늘어남' : '줄어듦'}`);
+const secDiff = (now, prev) => (prev == null || secAll() ? '' : now === prev ? `직전 같은 길이 기간(${fmtInt(prev)})과 같음` : `직전 같은 길이 기간(${fmtInt(prev)})보다 ${fmtInt(Math.abs(now - prev))} ${now > prev ? '늘어남' : '줄어듦'}`);
 const riskBadge = k => `<span class="${RISK[k][1]}">${esc(RISK[k][0])}</span>`;
 
 ROUTES.security = async (r, token) => {
@@ -1312,7 +1327,7 @@ ROUTES.security = async (r, token) => {
     const filters = secFilters(asList(d.services));
     if (!rows.length) {
       const empty = (await storeDown()) ? stateHtml('store')
-        : stateHtml('empty', `${SF.service ? `「${svcLabel(SF.service)}」를 거친 ` : ''}요청이 최근 ${SEC_RANGES.find(([k]) => k === SF.range)[1]} 동안 없습니다. ${SF.service ? '기간을 넓히거나 서비스를 「모든 서비스」로 바꿔 보세요' : '기간을 넓혀 보세요'}. 화면에서 질문을 보내면 몇 초 뒤 여기에 셉니다.`);
+        : stateHtml('empty', `${SF.service ? `「${svcLabel(SF.service)}」를 거친 ` : ''}요청이 ${secPeriod()} 동안 없습니다. ${SF.service ? '기간을 넓히거나 서비스를 「모든 서비스」로 바꿔 보세요' : '기간을 넓혀 보세요'}. 화면에서 질문을 보내면 몇 초 뒤 여기에 셉니다.`);
       if (token === gen) view.innerHTML = `<div class="pad sec">${filters}${empty}</div>`;
       return;
     }
@@ -1325,7 +1340,7 @@ ROUTES.security = async (r, token) => {
         ${secRules(d)}
       </div>
       <section id="secList" class="secblock">${secList(rows)}</section>
-      <section class="secblock"><div class="vlh sech"><b>날짜·시간별 추이</b><span class="mute">막대 하나가 ${SF.range === '7d' ? '하루' : SF.range === '24h' ? '한 시간' : '5분'}입니다. 막대에 마우스를 올리면 숫자가 보입니다</span></div>
+      <section class="secblock"><div class="vlh sech"><b>날짜·시간별 추이</b><span class="mute">${SF.from ? '지도에서 연 기간 시작부터 ' : secAll() ? '첫 요청부터 ' : '막대 하나가 '}${({86400: '하루', 3600: '한 시간', 300: '5분'})[d.trend.step_s] || `${d.trend.step_s}초`}${SF.from || secAll() ? '씩 나눴습니다' : '입니다'}. 막대에 마우스를 올리면 숫자가 보입니다</span></div>
         <div class="trio">${secTrend(d, 'external', '회사 밖으로 나간 호출', '이 기간에 회사 밖으로 나간 호출이 없습니다. 외부 AI 모델을 고르거나 웹 검색이 켜진 질문이 들어오면 생깁니다.')}
           ${secTrend(d, 'blocked', '보내기 전 검사에서 막은 요청', '이 기간에 검사에서 막은 요청이 없습니다. 금지어가 들어간 질문이나 첨부를 보내면 생깁니다.')}
           ${secTrend(d, 'sensitive', '발견된 민감한 값', '이 기간에 발견된 민감한 값이 없습니다. 이메일 주소·전화번호 같은 값이 든 질문이 들어오면 생깁니다.')}</div></section>
@@ -1342,7 +1357,7 @@ ROUTES.security = async (r, token) => {
   view.onclick = e => {
     const t = e.target;
     const range = t.closest('[data-srange]');
-    if (range) { SF.range = range.dataset.srange; reload(); return; }
+    if (range) { SF.range = range.dataset.srange; SF.from = SF.to = null; reload(); return; }
     const f = t.closest('[data-funnel]');
     if (f) { SF.cond = f.dataset.funnel === 'all' ? null : {funnel: f.dataset.funnel}; SF.shown = SEC_PAGE; relist(); $('secList').scrollIntoView({block: 'start'}); return; }
     const rt = t.closest('[data-route]');
@@ -1360,7 +1375,8 @@ ROUTES.security = async (r, token) => {
 function secFilters(services) {
   const svcs = [...new Set(services.concat(SF.service ? [SF.service] : []))].sort();
   return `<div class="chips secfil" role="group" aria-label="보는 범위">
-    <span class="mute">기간</span>${SEC_RANGES.map(([k, l]) => `<button data-srange="${k}" aria-pressed="${SF.range === k}">최근 ${esc(l)}</button>`).join('')}
+    <span class="mute">기간</span>${SEC_RANGES.map(([k, l]) => `<button data-srange="${k}" aria-pressed="${!SF.from && SF.range === k}">${esc(rangeName(l))}</button>`).join('')}
+    ${SF.from ? `<button type="button" aria-pressed="true" title="서비스 지도에서 연 기간. 다른 기간 버튼을 누르면 돌아갑니다">지도에서 연 기간 ${esc(secPeriod())}</button>` : ''}
     <span class="mute" style="margin-left:10px">서비스</span>
     <select id="secSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === SF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
     <span class="sp"></span><span class="mute">사람별로 모으지 않고 요청 한 건 단위로만 셉니다</span></div>`;
@@ -1443,7 +1459,7 @@ function secTrend(d, group, title, empty) {
   const ss = secSeries(d, group);
   const total = ss.reduce((a, s) => a + s.total, 0), prev = ss.reduce((a, s) => a + s.prev_total, 0);
   const unit = group === 'sensitive' ? '개' : '건';
-  const legend = ss.length > 1 ? `<div class="leg">${ss.map((s, i) => `<div><i class="sw" style="background:${SEC_COLORS[i]}"></i>${esc(s.label)}${group === 'sensitive' ? '의 개수' : ' 수'}입니다 — ${esc(fmtInt(s.total))}${unit} <span class="mute">(직전 같은 기간 ${esc(fmtInt(s.prev_total))}${unit})</span></div>`).join('')}</div>` : '';
+  const legend = ss.length > 1 ? `<div class="leg">${ss.map((s, i) => `<div><i class="sw" style="background:${SEC_COLORS[i]}"></i>${esc(s.label)}${group === 'sensitive' ? '의 개수' : ' 수'}입니다 — ${esc(fmtInt(s.total))}${unit}${secAll() ? '' : ` <span class="mute">(직전 같은 기간 ${esc(fmtInt(s.prev_total))}${unit})</span>`}</div>`).join('')}</div>` : '';
   return `<div class="box trend"><b>${esc(title)}</b>
     <div class="tt"><b>${esc(fmtInt(total))}${unit}</b><span class="mute">${esc(secDiff(total, prev))}</span></div>
     ${total ? `<div class="fig" data-series="${group}"></div>${legend}` : `<p class="mute">${esc(empty)}</p>`}</div>`;
@@ -1632,6 +1648,9 @@ ROUTES.map = async (r, token) => {
   mp.addEventListener('click', e => { const g = e.target.closest('.node'); if (g) go(g); });
   mp.addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && e.key === 'Enter') go(g); });
 };
+
+/* ---------- 패키지 의존성: deps.js 가 덮어쓴다. 여기서는 주소를 요청 목록으로 돌리지 않게 자리만 잡는다 ---------- */
+ROUTES.deps = async () => { crumb(['패키지 의존성']); view.innerHTML = `<div class="pad">${loadingHtml()}</div>`; };
 
 /* ---------- 회차 비교 ---------- */
 ROUTES.compare = async (r, token) => {
@@ -2039,51 +2058,8 @@ async function loadRecommend(token) {
     + (src.length ? `<p class="mute skfoot">자료: ${esc(src[0])}${src.length > 1 ? ` 외 ${src.length - 1}곳` : ''}${day ? `, ${esc(day)} 기준` : ''} — 설치 수는 여러 에이전트 도구 합계</p>` : '');
 }
 
-/* ---------- 현황 ---------- */
-ROUTES.overview = async (r, token) => {
-  crumb(['현황']);
-  view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
-  const [ov, stats, llm, list] = await Promise.allSettled([api('/api/overview'), api('/api/stats/spans'), api('/api/metrics/llm'), api('/api/traces')]);
-  if (token !== gen) return;
-  const failed = [ov, stats, llm, list].filter(x => x.status === 'rejected');
-  if (failed.length === 4) { view.innerHTML = `<div class="pad">${errorHtml(failed[0].reason)}</div>`; return; }
-  const o = (ov.value && typeof ov.value === 'object' && !Array.isArray(ov.value)) ? ov.value : {};
-  showActual(o.baseline);
-  const traces = list.status === 'fulfilled' ? asList(list.value, 'traces', 'items') : [];
-  const sp = stats.status === 'fulfilled' ? asList(stats.value, 'spans', 'items') : [];
-  const pts = llm.status === 'fulfilled' ? asList(llm.value, 'points', 'items') : [];
-  // /api/overview 에 값이 없으면 목록에서 계산한다
-  const tot = traces.map(t => t.total_ms);
-  const reqs = o.requests ?? traces.length;
-  const p50 = o.p50_ms ?? quantile(tot, .5), p90 = o.p90_ms ?? quantile(tot, .9);
-  const czr = o.cause_ratio ?? (traces.length ? traces.filter(t => (t.causes || []).length).length / traces.length : null);
-  let rc = o.rule_counts;
-  if (!rc) { rc = {}; traces.forEach(t => (t.causes || []).forEach(c => { rc[c] = (rc[c] || 0) + 1; })); }
-  const rcs = Object.entries(rc).sort((a, b) => b[1] - a[1]);
-  if (!reqs && !sp.length && !pts.length) { view.innerHTML = `<div class="pad">${await emptyHtml()}</div>`; return; }
-  const rmax = Math.max(1, ...rcs.map(x => x[1]));
-  const dp90 = o.p90_prev_ms != null && p90 != null ? p90 - o.p90_prev_ms : null;
-  view.innerHTML = `<div class="pad">
-    ${failed.length ? `<div class="note" style="margin-bottom:10px">일부 집계를 불러오지 못했다: ${esc(failed.map(f => f.reason && f.reason.message).join(', '))}</div>` : ''}
-    <div class="kpis">
-      <div class="kpi"><span>요청</span><b>${esc(fmtInt(reqs))}</b></div>
-      <div class="kpi"><span>응답 p50</span><b>${esc(fmtMs(p50))}</b></div>
-      <div class="kpi"><span>응답 p90</span><b>${esc(fmtMs(p90))}</b>${dp90 != null ? `<small>이전보다 ${dp90 >= 0 ? '+' : '−'}${esc(fmtMs(Math.abs(dp90)))}</small>` : ''}</div>
-      <div class="kpi"><span>원인 걸린 요청</span><b>${esc(fmtPct(czr))}</b></div>
-    </div>
-    <div class="two">
-      <div><b style="font-size:14px">원인 규칙별 발생 수</b><div style="margin-top:8px">${rcs.length ? rcs.map(([k, n]) => `<div class="hb"><span><span class="rid" title="규칙 ${esc(k)}">${esc(RULES[k] || k)}</span></span><span><i style="width:${((n / rmax) * 100).toFixed(1)}%"></i></span><span class="num">${esc(fmtInt(n))}</span></div>`).join('') : '<p class="mute">걸린 원인 없음</p>'}</div></div>
-      <div class="scroll"><table class="stack"><thead><tr><th>구간</th><th class="num">건수</th><th class="num">p50</th><th class="num">p90</th><th class="num">오류율</th></tr></thead><tbody>
-        ${sp.map(s => `<tr><td data-l="구간">${esc(s.name)} <span class="mute">${esc(svcLabel(s.service || ''))}</span></td><td data-l="건수" class="num">${esc(fmtInt(s.count))}</td><td data-l="p50" class="num">${esc(fmtMs(s.p50_ms))}</td><td data-l="p90" class="num">${esc(fmtMs(s.p90_ms))}</td><td data-l="오류율" class="num">${esc(fmtPct(s.error_ratio))}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">구간 통계 없음</td></tr>'}
-      </tbody></table></div>
-    </div>
-    <div class="vl" style="padding-inline:0;margin-top:16px">
-      <div class="vlh"><b>모델 서버 처리 중·대기 ${metricBadge(pts)}</b><span class="mute"><i class="sw" style="background:var(--blue)"></i>처리 중 &nbsp;<i class="sw" style="background:var(--amber)"></i>대기</span></div>
-      <div class="fig" id="ofig"></div>
-    </div></div>`;
-  const fig = $('ofig');
-  onResize(fig, () => drawMetrics(fig, pts, null));
-};
+/* ---------- 현황: ov.js 가 덮어쓴다(이 자리는 ov.js 를 읽기 전 잠깐) ---------- */
+ROUTES.overview = async () => { crumb(['현황']); view.innerHTML = `<div class="pad">${loadingHtml()}</div>`; };
 
 /* ---------- 평소 기준 컨트롤 ---------- */
 const toLocalInput = us => { if (!us) return ''; const d = new Date(us / 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };

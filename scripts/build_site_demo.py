@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """운영 화면 정적 데모(site/)를 만든다. Vercel 은 site/ 를 루트로 올리므로 site/index.html 이 첫 화면이다.
 
-화면은 web/ 의 index.html·app.js·styles.css·tooltip.js·map.js·map.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
+화면은 web/ 의 index.html·app.js·styles.css·tooltip.js·map.js·map.css·deps.js·deps.css·ov.js·ov.css 를 그대로 복사하고, index.html 에만 데모 안내 줄과
 site/ 에서 손으로 관리하는 static-api.js·tour.js·tour.css·motion.js·motion.css·embed.js 를 끼운다(빌드가 덮어쓰지 않는다).
 static-api.js 가 /api/* 호출을 data/*.json 으로 돌려주며 요청 목록을 기록 재생으로 흘려 보내고, tour.js 가 단계별 안내(튜토리얼)를,
 motion.js 가 화면 전환 움직임을 맡는다. embed.js 는 ?embed=1 일 때 화면 하나만 iframe 에 넣는 모드다.
@@ -443,7 +443,7 @@ def main() -> int:
         return 1
     (tmp / "index.html.new").unlink()
     (OUT / "index.html").write_text(index, encoding="utf-8")
-    for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css", "logo.png", "favicon.png"):
+    for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css", "deps.js", "deps.css", "ov.js", "ov.css", "logo.png", "favicon.png"):
         shutil.copyfile(WEB / f, OUT / f)
     shutil.rmtree(OUT / "data", ignore_errors=True)
     tmp.rename(OUT / "data")

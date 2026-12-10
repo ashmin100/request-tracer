@@ -1,0 +1,89 @@
+/* 패키지 의존성(deps.js). 그래프는 depmap 의 graph.js 가 그리고, 색은 만들 때 html 요소의 변수에서 한 번 읽는다.
+   그래서 아래 변수는 :root 에 두고, Tracer 색에 맞춘 값을 밝은·어두운 테마 둘 다 정한다.
+   --sev-0~4: 공지 없음·LOW(또는 등급 미상)·MODERATE·HIGH·CRITICAL, --new: 새 공지, --kind-*: 우리 프로젝트·직접 의존 */
+:root{
+  --sev-0:#a3acb8;--sev-1:#d9a400;--sev-2:#ee7d12;--sev-3:#e2302a;--sev-4:#a8166b;--new:#0e8a9a;
+  --accent:#1f63f0;--kind-root:#101418;--kind-direct:#1f63f0;
+  --fg-0:#101418;--fg-1:#2b323c;--fg-mute:#566070;--bg-0:#ffffff;
+  --font-ui:"Noto Sans KR","Figtree",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --sev-0:#58626f;--sev-1:#e2b23c;--sev-2:#f28b3c;--sev-3:#ff5d55;--sev-4:#e0489c;--new:#2fc6c0;
+    --accent:#5b8ff9;--kind-root:#e9edf2;--kind-direct:#7aa7ff;
+    --fg-0:#e9edf2;--fg-1:#c9d1db;--fg-mute:#a3adba;--bg-0:#0d1015;
+  }
+}
+:root[data-theme=dark]{
+  --sev-0:#58626f;--sev-1:#e2b23c;--sev-2:#f28b3c;--sev-3:#ff5d55;--sev-4:#e0489c;--new:#2fc6c0;
+  --accent:#5b8ff9;--kind-root:#e9edf2;--kind-direct:#7aa7ff;
+  --fg-0:#e9edf2;--fg-1:#c9d1db;--fg-mute:#a3adba;--bg-0:#0d1015;
+}
+
+.dp-bar select{border-radius:8px}
+.dp-search input[type=search]{min-width:260px;font-family:var(--mono)}
+.dp-res{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.dp-res button{display:inline-flex;align-items:center;gap:6px;font:13px var(--mono);border:1px solid var(--line);border-radius:8px;padding:3px 10px;background:var(--bg);color:var(--ink);cursor:pointer}
+.dp-res button:hover{background:var(--panel)}
+.dp-res button.off{color:var(--mute)}
+.dp-res small{font:11px "Noto Sans KR",sans-serif;color:var(--mute)}
+.dp-commit{font-size:20px!important}
+.dp .mono{font-variant-ligatures:none}  /* >= 가 ≥ 로 합쳐 보이지 않게 */
+.dp-note{margin:0 0 14px;max-width:none}
+
+.dp-main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}
+.dp-gbox{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.dp-gbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.dp-gbar b{font:600 14px var(--disp);overflow-wrap:anywhere}
+.dp-gbar .seg button{padding:3px 10px;font-size:12px}
+.dp-gbar .sp{flex:1}
+#dpInfo{font-size:12px}
+.dp-graph{position:relative;height:540px}
+.dp-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;z-index:1}
+.dp-msg>*{max-width:460px}
+.dp-legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+.dp-legend span{display:inline-flex;align-items:center;gap:5px}
+.dp-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--sev-0)}
+.dp-dot.new{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px var(--new);width:7px;height:7px;margin:0 2px}
+.dp-dot.direct{box-shadow:0 0 0 1.5px var(--kind-direct)}
+.dp-dot.dev{opacity:.45}
+
+.dp-side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;font-size:14px;background:var(--bg)}
+.dp-side h4{font:600 13px var(--disp);margin:16px 0 6px;display:flex;gap:6px;align-items:baseline}
+.dp-side .attrs{margin-top:10px}
+.dp-side .attrs td{font-family:inherit}  /* 구간 속성 표의 고정폭 글꼴을 쓰지 않는다(한글 칸). 버전·조건은 .mono 로 */
+.dp-side .attrs td:first-child{width:84px;color:var(--mute);padding-right:8px}
+.dp-dh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.dp-dh b{font:800 18px/1.3 var(--disp);overflow-wrap:anywhere}
+.dp-rel,.dp-imp{list-style:none;margin:0;padding:0;font-size:13px}
+.dp-rel li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0}
+.dp-rel .lnk{font-family:var(--mono);font-size:13px;text-decoration:none}
+.dp-rel .lnk:hover{text-decoration:underline}
+.dp-imp li{padding:2px 0;font-size:12px;overflow-wrap:anywhere}
+.dp-more{font-size:12px;color:var(--mute);margin-top:4px}
+.dp-gbar .seg button:disabled{opacity:.4;cursor:default}
+.dp-f{border-top:1px solid var(--line);padding:8px 0;font-size:13px}
+.dp-fh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px}
+.dp-fh a{font-family:var(--mono)}
+.dp-f p{margin:4px 0;overflow-wrap:anywhere}
+.dp-f .mute b{color:var(--ink)}
+.dp-sev{display:inline-flex;align-items:center;gap:5px;font:600 11px/1 var(--disp);white-space:nowrap;padding:3px 6px;border:1px solid var(--line);border-radius:4px;color:var(--ink)}
+.dp-sev i{width:8px;height:8px;border-radius:50%}
+.dp-res .dp-sev{border:0;padding:0;font-weight:400;color:var(--mute)}
+
+.dp-lists{margin-top:24px}
+.dp-lists .vtabs{padding:0}
+.dp-tbl{font-size:13px}
+.dp-tbl th,.dp-tbl td.mono{white-space:nowrap}
+.dp-tbl .lnk{font-family:var(--mono);font-size:13px;text-decoration:none}
+.dp-tbl .lnk:hover{text-decoration:underline}
+.dp-ids{font-size:12px;white-space:nowrap}
+.dp-ids a{font-family:var(--mono)}
+.dp-tbl td.dp-fixed{max-width:320px;white-space:normal;overflow-wrap:anywhere}
+.dp-moreb{display:flex;align-items:center;gap:10px;margin-top:10px}
+.dp-empty{padding:16px 0}
+
+@media (max-width:1100px){
+  .dp-main{grid-template-columns:minmax(0,1fr)}
+  .dp-side{position:static;max-height:none}
+}

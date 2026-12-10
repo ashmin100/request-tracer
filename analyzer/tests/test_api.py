@@ -171,6 +171,21 @@ def test_service_map(client):
     m = client.get("/api/service-map").json()
     assert {"demo-spring", "ai-server", "vllm", "openai"} <= {n["name"] for n in m["nodes"]}
     assert any(e["source"] == "demo-spring" and e["target"] == "ai-server" for e in m["edges"])
+    ai = next(n for n in m["nodes"] if n["name"] == "ai-server")
+    assert {r["route"] for r in ai["routes"]} == {"POST /chat"} and ai["security"]["requests"] == 2
+    assert m["flow"]["route"] == "POST /api/chat" and m["flow"]["trace_id"] == SLOW
+    only = client.get("/api/service-map", params={"route": "POST /api/chat"}).json()
+    assert "openai" not in {n["name"] for n in only["nodes"]} and "vllm" in {n["name"] for n in only["nodes"]}
+
+
+def test_service_map_marks_when_search_limit_was_reached(store, client, monkeypatch):
+    import tracer.api as api_mod
+    n = len(store.traces)
+    monkeypatch.setattr(api_mod, "MAP_LIMIT", n)
+    m = client.get("/api/service-map").json()
+    assert m["limited"] is False and m["limit"] == n  # 딱 한도만큼이면 빠진 요청이 없다
+    monkeypatch.setattr(api_mod, "MAP_LIMIT", n - 1)
+    assert client.get("/api/service-map").json()["limited"] is True
 
 
 def test_compare(client):
@@ -242,7 +257,8 @@ def test_jaeger_down_gives_empty_not_500(tmp_path):
         for path in ["/api/errors", "/api/metrics/llm", "/api/stats/spans"]:
             assert c.get(path).json() == []
         assert c.get("/api/security/egress").json()["external_calls"] == 0
-        assert c.get("/api/service-map").json() == {"nodes": [], "edges": []}
+        assert c.get("/api/service-map").json() == {"nodes": [], "edges": [], "flow": None, "limited": False, "limit": 500,
+                                                       "compare": {"versions": False, "prev": False}}
         ov = c.get("/api/overview").json()
         assert ov["requests"] == 0 and ov["p50_ms"] is None and ov["p90_prev_ms"] is None
         assert c.get("/healthz").json()["jaeger"] is False

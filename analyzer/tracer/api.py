@@ -34,12 +34,14 @@ from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecurityReport, SecuritySummary, internal_providers_from_env, report, summarize
+from tracer.map_change import with_prev
 from tracer.service_map import ServiceMap, _node, build_service_map
-from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
+from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, is_user_trace, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
 
 HOUR_US = 3600 * 1_000_000
 SORT_SCAN_LIMIT = 1000  # sort=tokens 일 때 기간 안에서 읽는 요청 수
+MAP_LIMIT = 500  # 서비스 지도가 기간 안에서 읽는 요청 수(최근 것부터)
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
 BASELINE_TTL_S = 60
 
@@ -448,13 +450,18 @@ def window(from_: int | None, to: int | None, default_us: int) -> tuple[int, int
     return (from_ or end - default_us), end
 
 
+ALL_FROM = 1  # 화면의 「전체 기간」. from 이 없거나 0 이면 기본 기간이 되므로 1 로 보낸다
+
+
+def fit_all(start: int, end: int, traces: list[Trace]) -> int:
+    """「전체 기간」이면 시작을 가장 이른 요청으로 당긴다. 1970년부터 칸을 나누지 않게 하려는 것."""
+    if start > ALL_FROM:
+        return start
+    return min((t.start_us for t in traces), default=end)
+
+
 FromQ = Annotated[int | None, Query(alias="from", description="epoch 마이크로초")]
 ToQ = Annotated[int | None, Query(description="epoch 마이크로초")]
-
-
-def _is_user_request(s: Span) -> bool:
-    """들어온 요청(server 구간) 중 브라우저의 CORS 사전 확인(OPTIONS)은 빼고 센다."""
-    return s.kind == "server" and text(s, "http.request.method") != "OPTIONS" and not s.name.startswith("OPTIONS ")
 
 
 def build_router() -> APIRouter:
@@ -486,7 +493,7 @@ def build_router() -> APIRouter:
                                       limit=SORT_SCAN_LIMIT if sort == "tokens" or q else limit * 3)
         status = a.jaeger  # 목록 조회 자체의 상태(뒤의 평소 값 조회로 덮이지 않게)
         # 서버 기동 때 DB 만들기, 브라우저 페이지 로드, CORS 사전 확인(OPTIONS)처럼 사용자가 보낸 요청이 없는 추적은 목록에서 뺀다
-        traces = [t for t in traces if t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans)]
+        traces = [t for t in traces if is_user_trace(t)]
         if min_ms:  # 저장소는 응답 뒤 작업까지 합친 길이로 거르므로 응답 시간으로 다시 거른다
             traces = [t for t in traces if a.total_ms(t) >= min_ms]
         if q:
@@ -611,6 +618,7 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, 24 * HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
+        start = fit_all(start, end, traces)
         groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end, cancelled)
         return [g for g in groups if not service or g.service == service]
 
@@ -639,11 +647,14 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, 24 * HOUR_US)
         cur = await a.search(service=service, start_us=start, end_us=end, limit=SORT_SCAN_LIMIT)
         status = a.jaeger
-        prev = await a.search(service=service, start_us=start - (end - start), end_us=start, limit=SORT_SCAN_LIMIT)
+        if start <= ALL_FROM:  # 전체 기간: 직전 기간이 없다
+            start, prev = fit_all(start, end, cur), []
+        else:
+            prev = await a.search(service=service, start_us=start - (end - start), end_us=start, limit=SORT_SCAN_LIMIT)
         response.headers["X-Jaeger-Status"] = status
         seen: set[str] = set()
         traces = [t for t in cur + prev if not (t.trace_id in seen or seen.add(t.trace_id))
-                  and (t.in_progress or t.incomplete or any(_is_user_request(s) for s in t.spans))]
+                  and is_user_trace(t)]
         out = report(traces, start, end, a.internal, os.getenv("TRACE_CONTENT_ENABLED", "").lower() == "true")
         services = [s for s in await a.store.services() if s != "tracer-selftest"]
         return out.model_copy(update={"services": services, "limited": len(cur) >= SORT_SCAN_LIMIT})
@@ -697,12 +708,21 @@ def build_router() -> APIRouter:
 
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
+                          route: Annotated[str | None, Query(description="이 주소를 거친 요청만으로 그린다")] = None,
+                          node: Annotated[str | None, Query(description="route 를 이 카드로 들어온 것으로 한정")] = None,
                           bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
-        traces = await a.search(start_us=start, end_us=end, limit=500)
+        # 하나 더 읽어 봐야 「딱 한도만큼」과 「한도를 넘어 잘림」을 가를 수 있다. 결과는 최근 것부터 온다
+        traces = await a.search(start_us=start, end_us=end, limit=MAP_LIMIT + 1)
+        limited, traces = len(traces) > MAP_LIMIT, traces[:MAP_LIMIT]
         response.headers["X-Jaeger-Status"] = a.jaeger
-        return build_service_map(traces, await a.causes_for(traces, bp), a.internal)
+        m = build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route, route_node=node)
+        m = m.model_copy(update={"limited": limited, "limit": MAP_LIMIT})
+        if start <= ALL_FROM:  # 전체 기간: 직전 기간이 없다
+            return m
+        prev = await a.search(start_us=start - (end - start), end_us=start, limit=MAP_LIMIT)
+        return with_prev(m, build_service_map(prev, {}, a.internal, route=route, route_node=node) if prev else None)
 
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:
@@ -717,29 +737,32 @@ def build_router() -> APIRouter:
                          raw: Annotated[bool, Query(description="SSE 내부 구간(http send/receive)까지")] = False,
                          bp: BaselineQ = DEFAULT_BASELINE) -> list[SpanStat]:
         a = an(request)
-        # 기간: baseline_* 가 있으면 그것, 없으면 from/to, 둘 다 없으면 기본 168시간
-        if bp.from_us is not None:
+        # 기간: from/to 를 주면 그 기간(현황의 구간 표. 화면이 늘 덧붙이는 평소 기준 값은 쓰지 않고 요약과 같은 상한·나누기 없음),
+        # 없으면 baseline_*, 둘 다 없으면 기본 168시간
+        group, max_traces = bp.group, bp.max_traces
+        if from_ is not None or to is not None:
+            start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
+            group, max_traces = (), 1000
+        elif bp.from_us is not None:
             start, end = bp.from_us, bp.to_us
-        elif bp.window_hours is not None or (from_ is None and to is None):
+        else:
             end = a.now_us()
             start = end - (bp.window_hours or DEFAULT_WINDOW_HOURS) * HOUR_US
-        else:
-            start, end = window(from_, to, DEFAULT_WINDOW_HOURS * HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end,
-                                      limit=bp.max_traces)
+                                      limit=max_traces)
         groups: dict[tuple[str, str, str | None, str | None, str | None], list[Span]] = defaultdict(list)
         cancelled_spans: set[str] = set()
         traces = [t for t in traces if not t.in_progress]  # 진행 중 요청은 집계에서 뺀다
         for t in traces:
             if is_cancelled(t):
                 cancelled_spans.update(s.span_id for s in t.spans)
-            route = route_of(t) if "route" in bp.group else None
+            route = route_of(t) if "route" in group else None
             for s in t.spans:
                 m = model_of(s) if is_llm(s) else None
                 if s.incomplete or (not raw and is_asgi_internal(s)) or (name and not s.name.startswith(name)) \
                         or (model and m != model) or (service and s.service != service):
                     continue
-                ext = span_group_values(s, None)["file_ext"] if "file_ext" in bp.group else None
+                ext = span_group_values(s, None)["file_ext"] if "file_ext" in group else None
                 groups[(s.name, s.service, m, route, ext)].append(s)
         out = []
         for (n, svc, m, route, ext), spans in groups.items():
@@ -799,7 +822,7 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=500)
         if not traces:
             return []
-        return a.metrics_for(traces, start, end)
+        return a.metrics_for(traces, fit_all(start, end, traces), end)
 
     @r.get("/api/overview", response_model=Overview)
     async def overview(request: Request, from_: FromQ = None, to: ToQ = None,
@@ -837,8 +860,8 @@ def build_router() -> APIRouter:
         n_req = len(traces)
         n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
         totals = [t.response_ms for t in traces]
-        prev = [t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000)
-                if not t.in_progress]
+        prev = [] if start <= ALL_FROM else [  # 전체 기간: 직전 기간이 없다
+            t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000) if not t.in_progress]
         prev_totals = [t.response_ms for t in prev]
         return Overview(
             requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,
