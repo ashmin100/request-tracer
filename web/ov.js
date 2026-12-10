@@ -4,7 +4,7 @@
    fmtMs, fmtInt, fmtPct, fmtTime, asList, svcLabel, RULES)를 쓴다. */
 'use strict';
 (() => {
-  const OV_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
+  const OV_RANGES = LONG_RANGES;
   const OS = {range: '24h', sort: 'p90_ms', desc: true};
   const SLOW = 1.5;  // 이전 기간보다 p90 이 이 배수 이상이면 살펴볼 것
   const LV = ['ok', 'warn', 'bad'];
@@ -18,7 +18,7 @@
     OS.range = OV_RANGES.some(([k]) => k === r.q.get('range')) ? r.q.get('range') : '24h';
     view.innerHTML = `<div class="pad">${loadingHtml()}</div>`;
     const span = OV_RANGES.find(([k]) => k === OS.range)[2], now = Date.now() * 1000;
-    const from = Math.round(now - span * 1e6), to = Math.round(now), q = `from=${from}&to=${to}`;
+    const q = `from=${rangeFrom(span, now)}&to=${Math.round(now)}`;
     const [ov, st, llm, list] = await Promise.allSettled([api(`/api/overview?${q}`), api(`/api/stats/spans?${q}`), api(`/api/metrics/llm?${q}`), api(`/api/traces?${q}&limit=${LIST_MAX}`)]);
     if (token !== gen) return;
     const failed = [ov, st, llm, list].filter(x => x.status === 'rejected');
@@ -64,7 +64,7 @@
       ${failed.length ? `<div class="note">일부 집계를 불러오지 못했습니다: ${esc(failed.map(f => f.reason && f.reason.message).join(', '))}</div>` : ''}
       ${ranges()}
       <section class="ov-state ${lvCls}" aria-label="지금 상태">
-        <div class="ov-lamp"><i></i><b>${lvText}</b><span>${ovOk ? `최근 ${esc(lab)}, 요청 ${esc(fmtInt(o.requests))}건 기준` : `최근 ${esc(lab)} 요약을 불러오지 못했습니다`}</span></div>
+        <div class="ov-lamp"><i></i><b>${lvText}</b><span>${ovOk ? `${esc(rangeName(lab))}, 요청 ${esc(fmtInt(o.requests))}건 기준` : `${esc(rangeName(lab))} 요약을 불러오지 못했습니다`}</span></div>
         <ol class="ov-items">${items.length ? items.map(([l, t, d, href, go]) => `<li class="${LV[l]}"><i></i><b>${esc(t)}</b><span>${esc(d)}</span>${href ? `<a href="${href}">${esc(go)}</a>` : ''}</li>`).join('')
           : ovOk ? '<li class="ok"><i></i><b>살펴볼 것이 없습니다</b><span>오류·느려짐·대기 모두 기준 안</span></li>'
           : '<li class="na"><i></i><b>요약을 불러오지 못해 판단하지 않았습니다</b><span>오류·느려짐 기준은 요약 값으로 정합니다</span></li>'}</ol>
@@ -91,7 +91,7 @@
         </section>
       </div>
       <section class="ov-panel" aria-label="구간별">
-        <div class="ov-ph"><b>구간별</b><span class="mute">최근 ${esc(lab)}, ${esc(fmtInt(spans.length))}개 구간, 제목을 누르면 정렬이 바뀝니다</span></div>
+        <div class="ov-ph"><b>구간별</b><span class="mute">${esc(rangeName(lab))}, ${esc(fmtInt(spans.length))}개 구간, 제목을 누르면 정렬이 바뀝니다</span></div>
         <div class="ov-scroll" id="ovSpans"></div>
       </section>
     </div>`;
@@ -135,6 +135,7 @@
   const ranges = () => `<div class="ov-bar"><span class="seg ov-range" role="group" aria-label="기간">${OV_RANGES.map(([k, l]) => `<button type="button" data-r="${k}" aria-pressed="${k === OS.range}">${l}</button>`).join('')}</span></div>`;
   const kpi = (label, value, sub, lv) => `<div class="ov-kpi ${LV[lv]}"><span>${esc(label)}</span><b>${esc(value)}</b><small>${esc(sub)}</small></div>`;
   function delta(prev, cur, ratio, lab) {
+    if (OS.range === 'all') return '전체 기간이라 비교하지 않음';
     if (prev == null) return `이전 ${lab} 기록 없음`;
     if (cur == null || ratio == null) return `이전 ${lab} ${fmtMs(prev)}`;
     if (Math.abs(cur - prev) < 1) return `이전 ${lab}과 같음`;

@@ -348,6 +348,10 @@ $('searchForm').addEventListener('submit', e => {
 
 /* ---------- 요청 목록 ---------- */
 const RANGES = [['15m', '15분', 15 * 60], ['1h', '1시간', 3600], ['24h', '24시간', 86400], ['all', '전체', 0]];
+// 지도·현황·에러·보안의 기간. 0 은 전체 기간이며 분석 API 에 from=1 로 보낸다(없거나 0 이면 기본 기간이 된다)
+const LONG_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400], ['30d', '30일', 30 * 86400], ['all', '전체', 0]];
+const rangeName = l => (l === '전체' ? '전체 기간' : `최근 ${l}`);
+const rangeFrom = (span, now) => (span ? String(Math.round(now - span * 1e6)) : '1');
 const MINS = [[0, '모든 응답 시간'], [1000, '1초 이상'], [5000, '5초 이상'], [30000, '30초 이상']];
 const LIMITS = [100, 300, 500]; // 분석 API 의 limit 상한이 500
 const LF = {sort: 'time', limit: 100, service: '', range: '24h', min: 0, error: false, causes: false, precheck: false, bg: false, q: '', bin: null, auto: true};
@@ -1135,7 +1139,7 @@ function traceLogs(traceId, t0, selSpan) {
 // 필터는 서로 겹쳐 건다(AND). 주소 #/errors?service=&kind=&how=&range=&q= 에 남는다
 const ERR_KINDS = [['tool', '도구'], ['llm', '모델 호출'], ['es', 'ES'], ['parse', '파일 변환'], ['db', 'DB'], ['http', '외부 호출'], ['other', '기타']];
 const ERR_HOW = [['failed', '요청이 실패한 오류'], ['swallowed', '결과로 넘긴 오류'], ['cancelled', '사용자가 중단한 요청']];
-const ERR_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
+const ERR_RANGES = LONG_RANGES;
 const EF_DEFAULT = {service: '', kind: '', how: ['failed', 'swallowed'], range: '24h', q: ''};
 const EF = {...EF_DEFAULT, sel: 0};
 const errHow = g => g.handling || (g.swallowed ? 'swallowed' : 'failed'); // 예전 응답에는 handling 이 없다
@@ -1171,7 +1175,7 @@ ROUTES.errors = async (r, token) => {
       <select id="efSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === EF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
       <select id="efKind" aria-label="난 곳"><option value="">모든 구간 종류</option>${ERR_KINDS.map(([k, l]) => `<option value="${k}"${k === EF.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
       ${ERR_HOW.map(([k, l]) => `<button data-how="${k}" ${pressed(EF.how.includes(k))}>${esc(l)}</button>`).join('')}
-      ${ERR_RANGES.map(([k, l]) => `<button data-erange="${k}" ${pressed(EF.range === k)}>최근 ${esc(l)}</button>`).join('')}
+      ${ERR_RANGES.map(([k, l]) => `<button data-erange="${k}" ${pressed(EF.range === k)}>${esc(rangeName(l))}</button>`).join('')}
       <input id="efQ" type="search" placeholder="오류 메시지·구간·도구 이름" aria-label="오류 검색" value="${esc(EF.q)}">`;
   };
   const filtered = () => {
@@ -1201,7 +1205,7 @@ ROUTES.errors = async (r, token) => {
   const load = async () => {
     $('ebox').innerHTML = loadingHtml();
     const now = Date.now() * 1000, span = ERR_RANGES.find(([k]) => k === EF.range)[2];
-    const p = new URLSearchParams({cancelled: 'true', from: String(now - span * 1e6), to: String(now)});
+    const p = new URLSearchParams({cancelled: 'true', from: rangeFrom(span, now), to: String(now)});
     const d = await api(`/api/errors?${p}`);
     if (token !== gen) return;
     all = asList(d, 'groups', 'errors');
@@ -1251,7 +1255,8 @@ function errDetail(e) {
 /* ---------- 데이터 보안 ---------- */
 // 요청 단위 집계만 보인다(사람별 화면 없음). 민감한 값은 종류·개수만, 값 자체는 어디에도 보이지 않는다.
 // 문장은 처음 보는 사람이 읽는다고 보고 쓴다: 속성 이름·내부 용어 대신 뜻을 쓴다.
-const SEC_RANGES = [['1h', '1시간', 3600, 300], ['24h', '24시간', 86400, 3600], ['7d', '7일', 7 * 86400, 86400]];
+const SEC_RANGES = [['1h', '1시간', 3600, 300], ['24h', '24시간', 86400, 3600], ['7d', '7일', 7 * 86400, 86400], ['30d', '30일', 30 * 86400, 86400], ['all', '전체', 0, 86400]];
+const secAll = () => !SF.from && SF.range === 'all';  // 전체 기간: 직전 기간이 없어 비교하지 않는다
 const SEC_PAGE = 30;
 const SF = {range: '24h', service: '', grade: '', cond: null, shown: SEC_PAGE, from: null, to: null};  // from·to: 서비스 지도에서 넘긴 기간(µs)
 const RISK = {high: ['위험 높음', 'pcb'], mid: ['위험 중간', 'pch'], low: ['위험 낮음', 'cn']};
@@ -1277,7 +1282,7 @@ function secFromQuery(q) {
   [SF.from, SF.to] = f != null && t != null && f < t ? [f, t] : [null, null];
 }
 // 지도에서 연 기간이면 그 시각 그대로, 아니면 「최근 N」
-const secPeriod = () => (SF.from ? `${fmtTime(SF.from, true).slice(0, -3)} → ${fmtTime(SF.to, true).slice(0, -3)}` : `최근 ${SEC_RANGES.find(([k]) => k === SF.range)[1]}`);
+const secPeriod = () => (SF.from ? `${fmtTime(SF.from, true).slice(0, -3)} → ${fmtTime(SF.to, true).slice(0, -3)}` : rangeName(SEC_RANGES.find(([k]) => k === SF.range)[1]));
 function secToHash() {
   const p = new URLSearchParams();
   if (SF.range !== '24h') p.set('range', SF.range);
@@ -1292,12 +1297,13 @@ function secWindow() {
   if (SF.from) return [SF.from, SF.to];  // 서비스 지도와 같은 숫자가 나오게 지도가 쓴 기간 그대로
   const [, , span, step] = SEC_RANGES.find(([k]) => k === SF.range);
   const now = Date.now(), d = new Date(now - span * 1000);
+  if (!span) return [1, now * 1000];  // 분석 서버가 시작을 첫 요청으로 당긴다
   if (step === 300) { d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5); }
   else if (step === 3600) { if (d.getMinutes() || d.getSeconds() || d.getMilliseconds()) d.setHours(d.getHours() + 1); d.setMinutes(0, 0, 0); }
   else { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); }
   return [d.getTime() * 1000, now * 1000];
 }
-const secDiff = (now, prev) => (prev == null ? '' : now === prev ? `직전 같은 길이 기간(${fmtInt(prev)})과 같음` : `직전 같은 길이 기간(${fmtInt(prev)})보다 ${fmtInt(Math.abs(now - prev))} ${now > prev ? '늘어남' : '줄어듦'}`);
+const secDiff = (now, prev) => (prev == null || secAll() ? '' : now === prev ? `직전 같은 길이 기간(${fmtInt(prev)})과 같음` : `직전 같은 길이 기간(${fmtInt(prev)})보다 ${fmtInt(Math.abs(now - prev))} ${now > prev ? '늘어남' : '줄어듦'}`);
 const riskBadge = k => `<span class="${RISK[k][1]}">${esc(RISK[k][0])}</span>`;
 
 ROUTES.security = async (r, token) => {
@@ -1334,7 +1340,7 @@ ROUTES.security = async (r, token) => {
         ${secRules(d)}
       </div>
       <section id="secList" class="secblock">${secList(rows)}</section>
-      <section class="secblock"><div class="vlh sech"><b>날짜·시간별 추이</b><span class="mute">${SF.from ? '지도에서 연 기간 시작부터 ' : '막대 하나가 '}${SF.range === '7d' ? '하루' : SF.range === '24h' ? '한 시간' : '5분'}${SF.from ? '씩 나눴습니다' : '입니다'}. 막대에 마우스를 올리면 숫자가 보입니다</span></div>
+      <section class="secblock"><div class="vlh sech"><b>날짜·시간별 추이</b><span class="mute">${SF.from ? '지도에서 연 기간 시작부터 ' : secAll() ? '첫 요청부터 ' : '막대 하나가 '}${({86400: '하루', 3600: '한 시간', 300: '5분'})[d.trend.step_s] || `${d.trend.step_s}초`}${SF.from || secAll() ? '씩 나눴습니다' : '입니다'}. 막대에 마우스를 올리면 숫자가 보입니다</span></div>
         <div class="trio">${secTrend(d, 'external', '회사 밖으로 나간 호출', '이 기간에 회사 밖으로 나간 호출이 없습니다. 외부 AI 모델을 고르거나 웹 검색이 켜진 질문이 들어오면 생깁니다.')}
           ${secTrend(d, 'blocked', '보내기 전 검사에서 막은 요청', '이 기간에 검사에서 막은 요청이 없습니다. 금지어가 들어간 질문이나 첨부를 보내면 생깁니다.')}
           ${secTrend(d, 'sensitive', '발견된 민감한 값', '이 기간에 발견된 민감한 값이 없습니다. 이메일 주소·전화번호 같은 값이 든 질문이 들어오면 생깁니다.')}</div></section>
@@ -1369,7 +1375,7 @@ ROUTES.security = async (r, token) => {
 function secFilters(services) {
   const svcs = [...new Set(services.concat(SF.service ? [SF.service] : []))].sort();
   return `<div class="chips secfil" role="group" aria-label="보는 범위">
-    <span class="mute">기간</span>${SEC_RANGES.map(([k, l]) => `<button data-srange="${k}" aria-pressed="${!SF.from && SF.range === k}">최근 ${esc(l)}</button>`).join('')}
+    <span class="mute">기간</span>${SEC_RANGES.map(([k, l]) => `<button data-srange="${k}" aria-pressed="${!SF.from && SF.range === k}">${esc(rangeName(l))}</button>`).join('')}
     ${SF.from ? `<button type="button" aria-pressed="true" title="서비스 지도에서 연 기간. 다른 기간 버튼을 누르면 돌아갑니다">지도에서 연 기간 ${esc(secPeriod())}</button>` : ''}
     <span class="mute" style="margin-left:10px">서비스</span>
     <select id="secSvc" aria-label="서비스"><option value="">모든 서비스</option>${svcs.map(x => `<option value="${esc(x)}"${x === SF.service ? ' selected' : ''}>${esc(svcLabel(x))}</option>`).join('')}</select>
@@ -1453,7 +1459,7 @@ function secTrend(d, group, title, empty) {
   const ss = secSeries(d, group);
   const total = ss.reduce((a, s) => a + s.total, 0), prev = ss.reduce((a, s) => a + s.prev_total, 0);
   const unit = group === 'sensitive' ? '개' : '건';
-  const legend = ss.length > 1 ? `<div class="leg">${ss.map((s, i) => `<div><i class="sw" style="background:${SEC_COLORS[i]}"></i>${esc(s.label)}${group === 'sensitive' ? '의 개수' : ' 수'}입니다 — ${esc(fmtInt(s.total))}${unit} <span class="mute">(직전 같은 기간 ${esc(fmtInt(s.prev_total))}${unit})</span></div>`).join('')}</div>` : '';
+  const legend = ss.length > 1 ? `<div class="leg">${ss.map((s, i) => `<div><i class="sw" style="background:${SEC_COLORS[i]}"></i>${esc(s.label)}${group === 'sensitive' ? '의 개수' : ' 수'}입니다 — ${esc(fmtInt(s.total))}${unit}${secAll() ? '' : ` <span class="mute">(직전 같은 기간 ${esc(fmtInt(s.prev_total))}${unit})</span>`}</div>`).join('')}</div>` : '';
   return `<div class="box trend"><b>${esc(title)}</b>
     <div class="tt"><b>${esc(fmtInt(total))}${unit}</b><span class="mute">${esc(secDiff(total, prev))}</span></div>
     ${total ? `<div class="fig" data-series="${group}"></div>${legend}` : `<p class="mute">${esc(empty)}</p>`}</div>`;

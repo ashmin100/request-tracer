@@ -3,7 +3,7 @@
    svcLabel, RULES, LF, onResize)를 그대로 쓴다. 데이터는 /api/service-map 응답. */
 'use strict';
 (() => {
-  const MAP_RANGES = [['1h', '1시간', 3600], ['24h', '24시간', 86400], ['7d', '7일', 7 * 86400]];
+  const MAP_RANGES = LONG_RANGES;
   const MS = {range: '24h', tests: false, sel: null, route: null, flow: -1, win: null, limit: null};  // win: 지금 지도를 그린 [from, to](µs), limit: 읽기 한도에 닿았으면 그 한도
   // 시험용으로 띄운 서비스. 이 서비스에서만 불린 대상(가짜 모델 등)도 시험용으로 본다
   const TEST_RE = /-test$|selftest|^unknown_service(:|$)/i;
@@ -321,7 +321,7 @@
     if (!n.security) return '';
     const s = secOf(n);
     // 지도가 쓴 기간을 그대로 넘긴다. 보안 화면은 원래 시작을 정시·자정에 맞추므로 넘기지 않으면 숫자가 어긋난다
-    const win = MS.win ? `&from=${MS.win[0]}&to=${MS.win[1]}` : '';
+    const win = MS.win && MS.range !== 'all' ? `&from=${MS.win[0]}&to=${MS.win[1]}` : '';
     const href = `#/security?range=${encodeURIComponent(MS.range)}${svc ? `&service=${encodeURIComponent(n.name)}` : ''}${win}`;
     return `<div class="mp-sub">보안</div>
       <dl class="mp-kv mp-seck"><div><dt>위험 높음</dt><dd>${esc(fmtInt(s.high || 0))}</dd></div><div><dt>위험 중간</dt><dd>${esc(fmtInt(s.mid || 0))}</dd></div>
@@ -383,7 +383,7 @@
   function tipHtml(P_, e) {
     const row = (k, v) => `<div><span>${k}</span><b>${esc(v)}</b></div>`;
     return `<div class="t">${esc(nameOf(byN(P_.nodes, e.source)))} → ${esc(nameOf(byN(P_.nodes, e.target)))}</div>
-      ${row('호출', `${fmtInt(e.calls)}회`)}${row('분당', `${(e.calls / (MAP_RANGES.find(([k]) => k === MS.range)[2] / 60)).toFixed(2)}회`)}${row('평균', fmtMs(e.avg_ms))}${e.p90_ms != null ? row('p90', fmtMs(e.p90_ms)) : ''}${e.errors != null ? row('에러', `${fmtInt(e.errors)}회 (${fmtPct(e.calls ? e.errors / e.calls : 0)})`) : ''}`;
+      ${row('호출', `${fmtInt(e.calls)}회`)}${MS.range === 'all' ? '' : row('분당', `${(e.calls / (MAP_RANGES.find(([k]) => k === MS.range)[2] / 60)).toFixed(2)}회`)}${row('평균', fmtMs(e.avg_ms))}${e.p90_ms != null ? row('p90', fmtMs(e.p90_ms)) : ''}${e.errors != null ? row('에러', `${fmtInt(e.errors)}회 (${fmtPct(e.calls ? e.errors / e.calls : 0)})`) : ''}`;
   }
   function showTip(box, html, x, y) {
     const tip = box.querySelector('.mp-tip');
@@ -409,7 +409,7 @@
     history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
   const barHtml = () => `<div class="chips mp-bar" role="group" aria-label="보는 범위">
-      <span class="seg" role="group" aria-label="기간">${MAP_RANGES.map(([k, l]) => `<button type="button" data-mrange="${k}" aria-pressed="${MS.range === k}">최근 ${esc(l)}</button>`).join('')}</span>
+      <span class="seg" role="group" aria-label="기간">${MAP_RANGES.map(([k, l]) => `<button type="button" data-mrange="${k}" aria-pressed="${MS.range === k}">${esc(rangeName(l))}</button>`).join('')}</span>
       <label class="mp-chk"><input type="checkbox" id="mpTests"${MS.tests ? '' : ' checked'}> 시험용 서비스 숨기기</label>
       ${MS.route ? `<span class="mp-rtf">주소 <b>${esc(MS.route)}</b>를 거친 요청만<button type="button" class="btn" data-act="mproute-clear">전체 보기</button></span>` : ''}
       <button type="button" class="btn" data-act="mpflow" id="mpFlowBtn" aria-pressed="${MS.flow >= 0}">대표 흐름 보기</button>
@@ -454,14 +454,14 @@
       const body = $('mpBody');
       if (!P_.all.length) {
         $('mpSum').textContent = '';
-        const html = MS.route && !(await storeDown()) ? `<div class="state" role="status"><b>이 주소를 거친 요청이 없습니다</b><p>최근 ${esc(lab)} 동안 <code>${esc(MS.route)}</code> 를 거친 요청이 없습니다. 기간을 넓히거나 주소 거르기를 푸세요.</p><button class="btn" data-act="mproute-clear">전체 보기</button></div>`
-          : await emptyHtml(`최근 ${lab} 동안 기록된 요청이 없습니다. 기간을 넓히거나 채팅 화면에서 질문을 보내면 몇 초 뒤 나타납니다.`);
+        const html = MS.route && !(await storeDown()) ? `<div class="state" role="status"><b>이 주소를 거친 요청이 없습니다</b><p>${esc(rangeName(lab))} 동안 <code>${esc(MS.route)}</code> 를 거친 요청이 없습니다. 기간을 넓히거나 주소 거르기를 푸세요.</p><button class="btn" data-act="mproute-clear">전체 보기</button></div>`
+          : await emptyHtml(`${rangeName(lab)} 동안 기록된 요청이 없습니다. ${MS.range === 'all' ? '' : '기간을 넓히거나 '}채팅 화면에서 질문을 보내면 몇 초 뒤 나타납니다.`);
         if (token === gen && mine === seq) body.innerHTML = html;  // 기다리는 사이 다른 기간·주소를 눌렀으면 덮지 않는다
         return;
       }
       if (!P_.nodes.length) {
         $('mpSum').textContent = '';
-        body.innerHTML = `<div class="state" role="status"><b>시험용 서비스만 기록돼 있습니다</b><p>최근 ${esc(lab)} 동안 실제 서비스 요청이 없습니다. 시험용 서비스를 보거나 기간을 넓혀 보세요.</p><button class="btn" data-act="mptests">시험용 서비스 보기</button></div>`;
+        body.innerHTML = `<div class="state" role="status"><b>시험용 서비스만 기록돼 있습니다</b><p>${esc(rangeName(lab))} 동안 실제 서비스 요청이 없습니다. 시험용 서비스를 보거나 기간을 넓혀 보세요.</p><button class="btn" data-act="mptests">시험용 서비스 보기</button></div>`;
         return;
       }
       const outCalls = P_.edges.filter(e => byN(P_.nodes, e.target).external && !byN(P_.nodes, e.source).external);
@@ -482,7 +482,7 @@
       if ($('mpFlowBtn')) $('mpFlowBtn').disabled = true;
       $('mpBody').innerHTML = loadingHtml();
       const span = MAP_RANGES.find(([k]) => k === MS.range)[2], now = Date.now() * 1000;
-      const p = new URLSearchParams({from: String(Math.round(now - span * 1e6)), to: String(Math.round(now))});
+      const p = new URLSearchParams({from: rangeFrom(span, now), to: String(Math.round(now))});
       if (MS.route) p.set('route', MS.route);
       const win = [p.get('from'), p.get('to')];
       const d = await api(`/api/service-map?${p}`).catch(err => { if (mine === seq) throw err; });  // 늦게 실패한 앞 요청은 새 지도를 덮지 않는다

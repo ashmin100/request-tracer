@@ -449,6 +449,16 @@ def window(from_: int | None, to: int | None, default_us: int) -> tuple[int, int
     return (from_ or end - default_us), end
 
 
+ALL_FROM = 1  # 화면의 「전체 기간」. from 이 없거나 0 이면 기본 기간이 되므로 1 로 보낸다
+
+
+def fit_all(start: int, end: int, traces: list[Trace]) -> int:
+    """「전체 기간」이면 시작을 가장 이른 요청으로 당긴다. 1970년부터 칸을 나누지 않게 하려는 것."""
+    if start > ALL_FROM:
+        return start
+    return min((t.start_us for t in traces), default=end)
+
+
 FromQ = Annotated[int | None, Query(alias="from", description="epoch 마이크로초")]
 ToQ = Annotated[int | None, Query(description="epoch 마이크로초")]
 
@@ -607,6 +617,7 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, 24 * HOUR_US)
         traces = await a.search(service=service, start_us=start, end_us=end, limit=500)
         response.headers["X-Jaeger-Status"] = a.jaeger
+        start = fit_all(start, end, traces)
         groups = group_errors(traces, await a.causes_for(traces, bp), swallowed, start, end, cancelled)
         return [g for g in groups if not service or g.service == service]
 
@@ -635,7 +646,10 @@ def build_router() -> APIRouter:
         start, end = window(from_, to, 24 * HOUR_US)
         cur = await a.search(service=service, start_us=start, end_us=end, limit=SORT_SCAN_LIMIT)
         status = a.jaeger
-        prev = await a.search(service=service, start_us=start - (end - start), end_us=start, limit=SORT_SCAN_LIMIT)
+        if start <= ALL_FROM:  # 전체 기간: 직전 기간이 없다
+            start, prev = fit_all(start, end, cur), []
+        else:
+            prev = await a.search(service=service, start_us=start - (end - start), end_us=start, limit=SORT_SCAN_LIMIT)
         response.headers["X-Jaeger-Status"] = status
         seen: set[str] = set()
         traces = [t for t in cur + prev if not (t.trace_id in seen or seen.add(t.trace_id))
@@ -802,7 +816,7 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=500)
         if not traces:
             return []
-        return a.metrics_for(traces, start, end)
+        return a.metrics_for(traces, fit_all(start, end, traces), end)
 
     @r.get("/api/overview", response_model=Overview)
     async def overview(request: Request, from_: FromQ = None, to: ToQ = None,
@@ -840,8 +854,8 @@ def build_router() -> APIRouter:
         n_req = len(traces)
         n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
         totals = [t.response_ms for t in traces]
-        prev = [t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000)
-                if not t.in_progress]
+        prev = [] if start <= ALL_FROM else [  # 전체 기간: 직전 기간이 없다
+            t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000) if not t.in_progress]
         prev_totals = [t.response_ms for t in prev]
         return Overview(
             requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,
