@@ -34,6 +34,7 @@ from tracer.metrics import LlmIntervals, MetricsCollector, estimate_from_traces
 from tracer.model import Event, MetricPoint, Span, Trace
 from tracer.rules import Cause, run_rules
 from tracer.security import SecurityReport, SecuritySummary, internal_providers_from_env, report, summarize
+from tracer.map_change import with_prev
 from tracer.service_map import ServiceMap, _node, build_service_map
 from tracer.spans import duration_key, gen_tps, http_failed, is_asgi_internal, is_cancelled, is_user_trace, text, route_of, is_es, is_llm, is_parse, is_tool, layer, model_of, num, percentile, ttft_ms
 from tracer.store import TraceStore
@@ -708,6 +709,7 @@ def build_router() -> APIRouter:
     @r.get("/api/service-map", response_model=ServiceMap)
     async def service_map(request: Request, response: Response, from_: FromQ = None, to: ToQ = None,
                           route: Annotated[str | None, Query(description="이 주소를 거친 요청만으로 그린다")] = None,
+                          node: Annotated[str | None, Query(description="route 를 이 카드로 들어온 것으로 한정")] = None,
                           bp: BaselineQ = DEFAULT_BASELINE) -> ServiceMap:
         a = an(request)
         start, end = window(from_, to, HOUR_US)
@@ -715,8 +717,12 @@ def build_router() -> APIRouter:
         traces = await a.search(start_us=start, end_us=end, limit=MAP_LIMIT + 1)
         limited, traces = len(traces) > MAP_LIMIT, traces[:MAP_LIMIT]
         response.headers["X-Jaeger-Status"] = a.jaeger
-        m = build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route)
-        return m.model_copy(update={"limited": limited, "limit": MAP_LIMIT})
+        m = build_service_map(traces, await a.causes_for(traces, bp), a.internal, route=route, route_node=node)
+        m = m.model_copy(update={"limited": limited, "limit": MAP_LIMIT})
+        if start <= ALL_FROM:  # 전체 기간: 직전 기간이 없다
+            return m
+        prev = await a.search(start_us=start - (end - start), end_us=start, limit=MAP_LIMIT)
+        return with_prev(m, build_service_map(prev, {}, a.internal, route=route, route_node=node) if prev else None)
 
     @r.post("/api/compare", response_model=list[CompareRow])
     async def compare_traces(request: Request, body: CompareRequest) -> list[CompareRow]:

@@ -73,7 +73,7 @@ def _is_error(status: dict[str, Any]) -> bool:
     return status.get("code") in (2, "STATUS_CODE_ERROR")
 
 
-def _parse_span(raw: dict[str, Any], service: str) -> Span:
+def _parse_span(raw: dict[str, Any], service: str, version: str | None = None) -> Span:
     attrs = _attrs(raw.get("attributes"))
     events = [
         Event(name=e.get("name", ""), ts_us=int(e["timeUnixNano"]) // 1000, attrs=_attrs(e.get("attributes")))
@@ -106,6 +106,7 @@ def _parse_span(raw: dict[str, Any], service: str) -> Span:
         events=events,
         error=error,
         error_message=str(message)[:ERROR_MESSAGE_MAX] if message not in (None, "") else None,
+        version=version,
     )
 
 
@@ -114,11 +115,13 @@ def parse_otlp_traces(body: dict[str, Any] | None) -> list[Trace]:
     result = (body or {}).get("result") or {}
     by_trace: dict[str, list[Span]] = defaultdict(list)
     for rs in result.get("resourceSpans") or []:
-        service = _attrs((rs.get("resource") or {}).get("attributes")).get("service.name", "unknown")
+        res = _attrs((rs.get("resource") or {}).get("attributes"))
+        service = res.get("service.name", "unknown")
+        version = str(res["service.version"]) if res.get("service.version") not in (None, "") else None
         for ss in rs.get("scopeSpans") or []:
             for raw in ss.get("spans") or []:
                 try:
-                    s = _parse_span(raw, str(service))
+                    s = _parse_span(raw, str(service), version)
                 except (KeyError, TypeError, ValueError):
                     log.debug("깨진 span 건너뜀: %s", raw.get("spanId"))
                     continue

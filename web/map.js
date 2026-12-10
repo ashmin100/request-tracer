@@ -4,7 +4,8 @@
 'use strict';
 (() => {
   const MAP_RANGES = LONG_RANGES;
-  const MS = {range: '24h', tests: false, sel: null, route: null, flow: -1, win: null, limit: null};  // win: 지금 지도를 그린 [from, to](µs), limit: 읽기 한도에 닿았으면 그 한도
+  // rnode: 주소를 고른 카드. 다른 카드에 같은 이름의 주소가 있어도 그 카드로 들어온 것만 거른다
+  const MS = {range: '24h', tests: false, sel: null, route: null, rnode: null, flow: -1, win: null, limit: null};  // win: 지금 지도를 그린 [from, to](µs), limit: 읽기 한도에 닿았으면 그 한도
   // 시험용으로 띄운 서비스. 이 서비스에서만 불린 대상(가짜 모델 등)도 시험용으로 본다
   const TEST_RE = /-test$|selftest|^unknown_service(:|$)/i;
   const NAME = {
@@ -301,14 +302,14 @@
     // 카드의 호출 수에는 사전 확인(OPTIONS)·서버 기동 같은 요청도 들어 있어 이 목록 합계와 다를 수 있다
     return `<div class="mp-sub">${title} <span class="mute">사용자가 보낸 요청만${FIX ? '' : ' · 누르면 그 주소를 거친 요청만으로 지도를 다시 그림'}</span></div>
       <ul class="mp-rts">${rows.slice(0, 6).map(r => FIX ? `<li><div class="mp-rt">${row(r)}</div></li>`
-        : `<li><button type="button" data-route="${esc(r.route)}" aria-pressed="${MS.route === r.route}">${row(r)}</button></li>`).join('')}</ul>`;
+        : `<li><button type="button" data-route="${esc(r.route)}" aria-pressed="${MS.route === r.route && (!MS.rnode || MS.rnode === n.name)}">${row(r)}</button></li>`).join('')}</ul>`;
   }
   function changeHtml(n, P_) {
     const ch = changeOf(n);
     const cmp = P_.compare || {};
     if (!ch) {
       if (!P_.compare) return '';  // 분석 서버가 아직 비교를 계산하지 않음
-      const why = [cmp.versions ? '' : '기록에 버전 칸이 없음', cmp.prev ? '' : '지난 기간 기록이 없음'].filter(Boolean).join(', ');
+      const why = [cmp.versions ? '' : '기록에 버전 칸이 없음', cmp.prev ? '' : MS.range === 'all' ? '전체 기간이라 지난 기간이 없음' : '지난 기간 기록이 없음'].filter(Boolean).join(', ');
       return `<div class="mp-sub">바뀐 점</div><p class="mute mp-chn">비교할 기록 없음${why ? `(${esc(why)})` : ''}</p>`;
     }
     const col = (lab, x) => `<div><dt>${esc(lab)}</dt><dd>p90 <b>${esc(fmtMs(x.p90_ms))}</b><br>에러율 <b>${esc(fmtPct(x.error_ratio || 0))}</b><br><small>${esc(fmtInt(x.calls))}회</small></dd></div>`;
@@ -404,6 +405,7 @@
     if (MS.tests) p.set('tests', '1');
     if (MS.sel) p.set('svc', MS.sel);
     if (MS.route) p.set('route', MS.route);
+    if (MS.route && MS.rnode) p.set('rnode', MS.rnode);
     const u = new URL(location.href);
     u.hash = `#/map${p.toString() ? `?${p}` : ''}`;
     history.replaceState(null, '', u.pathname + u.search + u.hash);
@@ -411,7 +413,7 @@
   const barHtml = () => `<div class="chips mp-bar" role="group" aria-label="보는 범위">
       <span class="seg" role="group" aria-label="기간">${MAP_RANGES.map(([k, l]) => `<button type="button" data-mrange="${k}" aria-pressed="${MS.range === k}">${esc(rangeName(l))}</button>`).join('')}</span>
       <label class="mp-chk"><input type="checkbox" id="mpTests"${MS.tests ? '' : ' checked'}> 시험용 서비스 숨기기</label>
-      ${MS.route ? `<span class="mp-rtf">주소 <b>${esc(MS.route)}</b>를 거친 요청만<button type="button" class="btn" data-act="mproute-clear">전체 보기</button></span>` : ''}
+      ${MS.route ? `<span class="mp-rtf">${MS.rnode ? `${esc(NAME[MS.rnode] || MS.rnode)}의 ` : ''}주소 <b>${esc(MS.route)}</b>를 거친 요청만<button type="button" class="btn" data-act="mproute-clear">전체 보기</button></span>` : ''}
       <button type="button" class="btn" data-act="mpflow" id="mpFlowBtn" aria-pressed="${MS.flow >= 0}">대표 흐름 보기</button>
       <span class="sp"></span><span class="mute" id="mpSum"></span></div>`;
   const legendHtml = P_ => `<div class="mp-legend" aria-label="읽는 법">
@@ -432,6 +434,7 @@
     MS.tests = r.q.get('tests') === '1';
     MS.sel = r.q.get('svc') || null;
     MS.route = r.q.get('route') || null;
+    MS.rnode = MS.route ? r.q.get('rnode') || null : null;
     MS.flow = -1;
     DEPS = new Map();
     view.innerHTML = `<div class="pad mp">${barHtml()}<div id="mpBody">${loadingHtml()}</div></div>`;
@@ -484,6 +487,7 @@
       const span = MAP_RANGES.find(([k]) => k === MS.range)[2], now = Date.now() * 1000;
       const p = new URLSearchParams({from: rangeFrom(span, now), to: String(Math.round(now))});
       if (MS.route) p.set('route', MS.route);
+      if (MS.route && MS.rnode) p.set('node', MS.rnode);
       const win = [p.get('from'), p.get('to')];
       const d = await api(`/api/service-map?${p}`).catch(err => { if (mine === seq) throw err; });  // 늦게 실패한 앞 요청은 새 지도를 덮지 않는다
       if (token !== gen || mine !== seq) return;
@@ -518,7 +522,9 @@
       if (t.closest('[data-act=mptests]')) { MS.tests = true; $('mpTests').checked = false; render().catch(fail); return; }
       const rt = t.closest('[data-route]');
       if (rt || t.closest('[data-act=mproute-clear]')) {
-        MS.route = rt && MS.route !== rt.dataset.route ? rt.dataset.route : null;
+        const same = rt && MS.route === rt.dataset.route && (!MS.rnode || MS.rnode === MS.sel);
+        MS.route = rt && !same ? rt.dataset.route : null;
+        MS.rnode = MS.route ? MS.sel : null;
         MS.flow = -1;
         const bar = view.querySelector('.mp-bar');
         if (bar) bar.outerHTML = barHtml();

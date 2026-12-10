@@ -10,6 +10,7 @@ from typing import NamedTuple
 from pydantic import BaseModel
 
 from tracer.io import preview, query_of
+from tracer.map_change import CompareInfo, Entry, NodeChange, version_change
 from tracer.map_flow import Flow, representative_flow
 from tracer.map_routes import RouteStat, node_routes, traces_with_route
 from tracer.map_security import NodeSecurity, node_security
@@ -55,6 +56,7 @@ class ServiceNode(BaseModel):
     causes: list[NodeCause] = []
     routes: list[RouteStat] = []  # 들어온 주소별. 요청을 시작한 노드는 시작한 요청별
     security: NodeSecurity | None = None  # 이 노드를 거친 들어온 요청이 없으면 None
+    change: NodeChange | None = None  # 비교할 숫자가 없으면 None
 
 
 class ServiceEdge(BaseModel):
@@ -72,6 +74,7 @@ class ServiceMap(BaseModel):
     flow: Flow | None = None
     limited: bool = False  # 기간 안 요청이 읽기 한도를 넘어 최근 것만으로 그렸다
     limit: int | None = None  # 읽기 한도(요청 수)
+    compare: CompareInfo | None = None
 
 
 def _node(s: Span, internal: set[str]) -> tuple[str, str]:
@@ -184,15 +187,15 @@ def _ms(xs: list[float]) -> tuple[float | None, float | None]:
 
 def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], internal_providers: set[str],
                       web: re.Pattern[str] | None = None, url: re.Pattern[str] | None = None,
-                      route: str | None = None) -> ServiceMap:
-    """route 를 주면 그 주소를 거친 요청만으로 그린다."""
+                      route: str | None = None, route_node: str | None = None) -> ServiceMap:
+    """route 를 주면 그 주소를 거친 요청만으로 그린다. route_node 를 주면 그 카드로 들어온 그 주소만 본다."""
     web = web or web_search_tools_from_env()
     url = url or url_read_tools_from_env()
     nm = {t.trace_id: _node_map(t, internal_providers, web, url) for t in traces}
     hs = {t.trace_id: hops(t, internal_providers, node_of=nm[t.trace_id]) for t in traces}
     if route is not None:
         # 주소 목록과 같은 기준(사용자가 보낸 요청)으로 걸러야 줄의 숫자와 다시 그린 지도가 맞는다
-        traces = traces_with_route([t for t in traces if is_user_trace(t)], hs, route)
+        traces = traces_with_route([t for t in traces if is_user_trace(t)], hs, route, route_node)
         hs = {t.trace_id: hs[t.trace_id] for t in traces}
     calls: dict[str, int] = defaultdict(int)
     kinds: dict[str, str] = {}
@@ -205,6 +208,7 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
     step_own: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     edge_ms: dict[tuple[str, str], list[float]] = defaultdict(list)
     edge_err: dict[tuple[str, str], int] = defaultdict(int)
+    entries: dict[str, list[Entry]] = defaultdict(list)  # 서비스 카드별 요청 기록(버전 비교용)
     for t in traces:
         by_id = {s.span_id: s for s in t.spans}
         kids: dict[str, list[Span]] = defaultdict(list)
@@ -220,6 +224,7 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
         rules_in: dict[str, set[str]] = defaultdict(set)
         in_ms: dict[str, float] = defaultdict(float)
         cancelled = is_cancelled(t)  # 사용자가 중단한 요청은 오류율에서 뺀다
+        inc: dict[str, list[Span]] = defaultdict(list)  # 서비스 카드로 들어온 구간
         for s in t.spans:
             name, kind = node_of[s.span_id]
             kinds[name] = kind
@@ -233,12 +238,18 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
             parent = node_of.get(s.parent_id or "")
             if parent is None or parent[0] != name:  # 이 노드로 들어오는 첫 span
                 calls[name] += 1
+                if kind == "service":
+                    inc[name].append(s)
                 if not s.in_progress:
                     node_ms[name].append(s.duration_us / 1000)
                     in_ms[name] += s.duration_us / 1000
                 if parent is not None:
                     edge_ms[(parent[0], name)].append(s.duration_us / 1000)
                     edge_err[(parent[0], name)] += bool(s.error and not cancelled)
+        for n, ss in inc.items():
+            first = min(ss, key=lambda x: x.start_us)
+            entries[n].append(Entry(first.start_us, first.version, [x.duration_us / 1000 for x in ss if not x.in_progress],
+                                    len(ss), n in errored))
         q = preview(query_of(t), 80)
         for n in seen:
             touched[n] += 1
@@ -268,9 +279,11 @@ def build_service_map(traces: list[Trace], causes: dict[str, list[Cause]], inter
             avg_ms=avg, p90_ms=p90, slow_steps=steps(n),
             slow_traces=sorted(node_traces[n], key=lambda x: -x.ms)[:TOP_TRACES],
             causes=[NodeCause(rule_id=r, requests=k) for r, k in node_rules[n].most_common()],
-            routes=routes.get(n, []), security=security.get(n)))
+            routes=routes.get(n, []), security=security.get(n),
+            change=NodeChange(version=v) if (v := version_change(entries.get(n, []))) else None))
     edges = [ServiceEdge(source=a, target=b, calls=len(v), avg_ms=round(sum(v) / len(v), 2),
                          p90_ms=round(percentile(v, 0.9), 2), errors=edge_err[(a, b)])
              for (a, b), v in edge_ms.items()]
     # 진행 중인 요청은 대표 흐름 후보가 아니므로 응답 시간이 정해져 있다
-    return ServiceMap(nodes=nodes, edges=edges, flow=representative_flow(traces, hs, lambda t: t.response_ms, route))
+    return ServiceMap(nodes=nodes, edges=edges, flow=representative_flow(traces, hs, lambda t: t.response_ms, route),
+                      compare=CompareInfo(versions=any(e.version for es in entries.values() for e in es), prev=False))

@@ -257,7 +257,8 @@ def test_jaeger_down_gives_empty_not_500(tmp_path):
         for path in ["/api/errors", "/api/metrics/llm", "/api/stats/spans"]:
             assert c.get(path).json() == []
         assert c.get("/api/security/egress").json()["external_calls"] == 0
-        assert c.get("/api/service-map").json() == {"nodes": [], "edges": [], "flow": None, "limited": False, "limit": 500}
+        assert c.get("/api/service-map").json() == {"nodes": [], "edges": [], "flow": None, "limited": False, "limit": 500,
+                                                       "compare": {"versions": False, "prev": False}}
         ov = c.get("/api/overview").json()
         assert ov["requests"] == 0 and ov["p50_ms"] is None and ov["p90_prev_ms"] is None
         assert c.get("/healthz").json()["jaeger"] is False

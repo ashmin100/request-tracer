@@ -40,6 +40,9 @@ def node_routes(hops_by_trace: dict[str, list[Hop]]) -> dict[str, list[RouteStat
     return out
 
 
-def traces_with_route(traces: list[Trace], hops_by_trace: dict[str, list[Hop]], route: str) -> list[Trace]:
-    """그 주소를 거친 요청만, 원래 순서대로."""
-    return [t for t in traces if any(h.route == route for h in hops_by_trace.get(t.trace_id, []))]
+def traces_with_route(traces: list[Trace], hops_by_trace: dict[str, list[Hop]], route: str,
+                      node: str | None = None) -> list[Trace]:
+    """그 주소를 거친 요청만, 원래 순서대로. node 를 주면 그 카드로 들어온 그 주소만 본다
+    (다른 카드에 같은 이름의 주소가 있어도 섞이지 않게)."""
+    return [t for t in traces if any(h.route == route and (node is None or h.target == node)
+                                     for h in hops_by_trace.get(t.trace_id, []))]
