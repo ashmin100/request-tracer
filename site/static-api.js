@@ -237,11 +237,40 @@
     return {...d, items};
   }
 
+  // 패키지 의존성 탭(/api/deps/*). 개요·상태·공지·패키지 상세는 떠 둔 파일, 그래프·검색은 static-deps.js 가 depmap 과 같은 계산으로 만든다
+  async function deps(m, sub, q) {
+    const D = window.demoDeps, projects = asList(m.deps), gone = detail => json({detail}, 404);
+    const lockOf = pid => load(`deps/graph/${encodeURIComponent(pid)}.json`);
+    if (sub === 'overview' || sub === 'status') return json(await load(`deps/${sub}.json`));
+    if (sub === 'search') {
+      const graphs = {};
+      for (const pid of projects) graphs[pid] = await lockOf(pid);
+      return json(D.search(graphs, q.get('q') || ''));
+    }
+    let x;
+    if ((x = /^graph\/([^/]+)$/.exec(sub))) {
+      const pid = decodeURIComponent(x[1]);
+      if (!projects.includes(pid)) return gone('등록되지 않은 프로젝트다');
+      const g = D.graph(await lockOf(pid), q.get('focus'), parseInt(q.get('depth'), 10) || 1);
+      return g ? json(g) : gone('이 프로젝트에 없는 패키지다');
+    }
+    if ((x = /^package\/([^/]+)$/.exec(sub))) {
+      const d = await load(`deps/package/${D.canon(decodeURIComponent(x[1]))}.json`);
+      return d ? json(d) : gone('어느 프로젝트에도 없는 패키지다');
+    }
+    if ((x = /^findings\/([^/]+)$/.exec(sub))) {
+      const pid = decodeURIComponent(x[1]);
+      return projects.includes(pid) ? json(await load(`deps/findings/${encodeURIComponent(pid)}.json`)) : gone('등록되지 않은 프로젝트다');
+    }
+    return gone('Not Found');
+  }
+
   async function answer(url, init, at) {
     const m = await manifest;
     if (!m) return json({detail: '정적 데모 기록(data/manifest.json)을 읽지 못했습니다'}, 503);
     const p = url.pathname, q = url.searchParams;
     if (p === '/healthz') return json({status: 'ok', jaeger: true, metrics_source: m.metrics_source});
+    if (p.startsWith('/api/deps/')) return deps(m, p.slice('/api/deps/'.length), q);
     if (!p.startsWith('/api/skills')) checkBaseline(q, at);
     let x;
     if (p === '/api/traces') return json(await traceList(m, q));
@@ -275,6 +304,11 @@
     if (p === '/api/compare') return json(await compare(m, init && typeof init.body === 'string' ? JSON.parse(init.body) : null, at));
     if (p === '/api/skills/check') return skillsCheck(m, init);
     if (p === '/api/skills/recommend') return json(await recommend(q));
+    if (p === '/api/service-map' && q.get('route')) { // 지도에서 주소를 고르면 주소(와 노드)로 거른 지도
+      const f = (m.maps || {})[`${q.get('route')}\t${q.get('node') || ''}`];
+      if (f) return json(await load(f));
+      note(at, 'map', '정적 데모: 이 주소로 거른 지도는 담지 않았습니다. 전체 지도를 보여 줍니다.');
+    }
     const fixed = m.files[p];
     if (fixed) return json(await load(fixed));
     return notFound();
