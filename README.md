@@ -22,7 +22,7 @@
   <a href="#화면-둘러보기">화면</a> ·
   <a href="#동작-구조">동작 구조</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
-  <a href="#기존-서비스에-붙이기">기존 서비스에 붙이기</a> ·
+  <a href="#도입-방법">도입 방법</a> ·
   <a href="#원인-규칙-15개">원인 규칙</a> ·
   <a href="#테스트">테스트</a>
 </p>
@@ -157,7 +157,7 @@ analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 
 시연용 웹 서버를 실제 AI 서버에 연결할 때는 비밀이 아닌 연결 정보를 `deploy/local.env`(git 제외, `deploy/local.env.example` 참고)에 두고 `deploy/start_spring_with_auth.sh` 로 띄웁니다. 토큰·비밀번호는 실행할 때마다 입력하며 파일에 남기지 않습니다.
 
-## 기존 서비스에 붙이기
+## 도입 방법
 
 각 서비스가 실행 기록을 OpenTelemetry 표준(OTLP)으로 Collector 에 보내게 합니다. 서비스마다 `OTEL_SERVICE_NAME`(화면에 나올 서비스 이름)과 `OTEL_EXPORTER_OTLP_ENDPOINT`(Collector 주소, 예: `http://127.0.0.1:4318`)를 줍니다. 서비스 사이에는 추적 번호(`traceparent` 헤더)가 따라가서 한 요청으로 이어집니다.
 
