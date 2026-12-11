@@ -96,7 +96,9 @@
         <select id="dpProj" aria-label="프로젝트">${projects.map(p => `<option value="${esc(p.id)}"${p.id === DS.project ? ' selected' : ''}>${esc(p.label || p.id)}</option>`).join('')}</select>
         <form id="dpSearch" class="dp-search" role="search"><input type="search" id="dpQ" placeholder="패키지 이름으로 찾기" aria-label="패키지 이름으로 찾기" autocomplete="off" spellcheck="false"></form>
         <span class="sp"></span>
-        ${st ? `<span class="mute" title="보안 공지는 OSV 자료를 받아 둔 것입니다">OSV 공지 자료 ${esc(day(osv && osv.modified))} 기준 · ${esc(at(st.refreshed_at))} 에 다시 읽음</span>` : ''}
+        ${st ? `<span class="mute" title="보안 공지는 OSV 자료를 받아 둔 것입니다">OSV 공지 자료 ${esc(day(osv && (osv.latest || osv.modified)))} 기준 · ${esc(at(st.refreshed_at))} 에 다시 읽음</span>` : ''}
+        ${osv && osv.stale && osv.age_days != null ? `<span class="tag ex" title="가장 최근 공지가 ${esc(osv.latest)} 것입니다. ${esc(osv.stale_days)}일이 지나면 표시합니다">${esc(osv.age_days)}일 지난 자료</span>` : ''}
+        ${osv && osv.last_error ? `<span class="tag ex" title="${esc(at(osv.checked_at))} · ${esc(osv.last_error)}">자료 받기 실패</span>` : ''}
       </div>
       <div class="dp-res" id="dpRes" hidden></div>
       <div class="kpis k5" id="dpKpis"></div>

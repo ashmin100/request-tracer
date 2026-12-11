@@ -89,6 +89,8 @@ Tracer 는 사용자 요청 하나가 브라우저, 웹 서버, AI 서버, 언�
 
 프로젝트의 lock 파일과 설치 환경을 읽어 패키지 의존 관계를 그래프로 그리고, 받아 둔 OSV 취약점 자료와 대조해 보안 공지를 붙입니다. 「주변」 보기에서 패키지를 고르면 그 패키지를 가운데 두고 1-3단계까지 그리고, 점을 두 번 누르면 이웃을 더합니다. 패키지를 고르면 직접·간접 의존, 실행용·개발용, 설치 버전, 다른 프로젝트에서 쓰는 버전을 보여 줍니다. 목록은 「보안 공지」와 「공지 있는 패키지」 두 가지입니다. 위쪽 숫자 칸은 패키지 수(실행용, 설치 버전이 lock 파일과 다른 수), 공지 있는 패키지 수, 보안 공지 수(같은 공지의 다른 ID 는 한 건), 지난 실행 뒤 새로 생긴 공지 수, 분석한 커밋입니다. 분석은 따로 도는 depmap 이 하고, analyzer 는 `/api/deps/*` 요청을 그대로 넘깁니다.
 
+OSV 자료는 `python -m depmap.osv_update` 가 받습니다. 바뀌었을 때만 받고(ETag), MD5 와 실제로 읽히는지를 확인한 뒤에만 기존 파일과 바꿉니다. 바로 전 파일은 `all.zip.prev` 로 하나 남깁니다. 폐쇄망에서는 밖에서 받아 온 파일을 `--from <파일>` 로 같은 확인을 거쳐 들입니다. 가장 최근 공지가 7일보다 오래됐거나 마지막 받기가 실패하면 화면 위쪽에 표시합니다.
+
 <img src="docs/readme/deps.webp" alt="패키지 의존성 화면. 위쪽 숫자 칸, litellm 을 가운데 둔 2단계 의존 그래프, 오른쪽에 버전과 요구 관계를 보여 주는 패키지 자세히 패널" width="100%">
 
 ### 서비스 지도
@@ -165,6 +167,7 @@ docker 없이 한 대에서 띄웁니다. 실행 파일은 `.tools/` 에만 받�
 
 ```bash
 deploy/fetch_tools.sh            # Jaeger 2.23.0, otelcol-contrib 0.166.0, Java agent 2.34.0, JDK 21
+(cd depmap && .venv/bin/python -m depmap.osv_update)   # OSV 취약점 자료(약 39MB). 바뀌었을 때만 다시 받음
 deploy/start.sh                  # Collector(4317·4318) + Jaeger(16686) + depmap(8110)
 deploy/start.sh spring front     # 시연용 웹 서버(8102) + 브라우저 화면(8103)
 analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
@@ -352,6 +355,14 @@ analyzer. `analyzer/scripts/run.sh` 는 `deploy/local.env` 가 있으면 먼저 
 | `TRACER_WEB_DIR` | 함께 내려 줄 화면 폴더 | `web/` |
 | `DEPMAP_URL` | 패키지 의존성 탭이 요청을 넘길 depmap 주소 | `http://127.0.0.1:8110` |
 
+depmap
+
+| 변수 | 뜻 | 기본 |
+|---|---|---|
+| `DEPMAP_OSV_AUTO_HOURS` | 값을 주면 depmap 이 그 시간마다 OSV 자료를 받아 바꾸고 다시 읽음. 회사 밖으로 접속하므로 켤 때만 동작 | 꺼짐 |
+| `DEPMAP_OSV_URL` | OSV 자료를 받을 주소. 사내 미러를 쓸 때 바꿈 | OSV 공식 PyPI `all.zip` |
+| `DEPMAP_OSV_STALE_DAYS` | 가장 최근 공지가 이 일수보다 오래되면 화면에 경고 | `7` |
+
 </details>
 
 ## 회사 밖으로 나간 호출 판정
@@ -426,7 +437,7 @@ AI 서버 규칙 11개(R1-R11)와 서비스 공통 규칙 4개(C1-C4)입니다. 
 - 집계는 요청 단위로만 합니다. 사용자·계정 단위 집계는 만들지 않습니다.
 - 스킬 점검은 요청 추적 기록과 잇지 않고, 사내 모델을 부르지 않습니다.
 - 추적 기록은 Jaeger 에 30일 보관한 뒤 지웁니다(`deploy/jaeger.yaml`).
-- depmap 은 대상 저장소를 읽기만 하고, 취약점은 받아 둔 OSV 자료로 대조해 외부에 요청하지 않습니다. depmap 자체 화면의 묶음 계산(함께 올릴 버전 계산)은 uv 로 PyPI 에 접속합니다. Tracer 탭에서는 부르지 않습니다.
+- depmap 은 대상 저장소를 읽기만 하고, 취약점은 받아 둔 OSV 자료로 대조해 대조 중에는 외부에 요청하지 않습니다. OSV 자료를 받을 때만 OSV 공개 저장소(또는 `DEPMAP_OSV_URL` 의 주소)에 접속하고, 패키지 목록은 보내지 않습니다. depmap 자체 화면의 묶음 계산(함께 올릴 버전 계산)은 uv 로 PyPI 에 접속합니다. Tracer 탭에서는 부르지 않습니다.
 
 ## 테스트
 
