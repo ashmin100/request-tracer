@@ -7,7 +7,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
 import { DocumentLoadInstrumentation } from '@opentelemetry/instrumentation-document-load';
 import { FetchInstrumentation } from '@opentelemetry/instrumentation-fetch';
-import { resourceFromAttributes } from '@opentelemetry/resources';
+import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchSpanProcessor, StackContextManager, TracerProvider } from '@opentelemetry/sdk-trace';
 
 // 주소에 ?otel_debug=1 을 붙이면 SDK 내부 로그를 콘솔에 남긴다.
@@ -19,7 +19,8 @@ const host = window.location.hostname;
 const collectorUrl = `http://${host}:4318/v1/traces`;
 
 const provider = new TracerProvider({
-  resource: resourceFromAttributes({ 'service.name': 'demo-front' }),
+  // 기본 자원(telemetry.sdk.language=webjs 등)을 유지한다. 분석기는 이 값으로 브라우저 구간을 가려 PC 시계 차이를 맞춘다.
+  resource: defaultResource().merge(resourceFromAttributes({ 'service.name': 'demo-front' })),
   spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter({ url: collectorUrl }), scheduledDelayMillis: 1000 })],
 });
 trace.setGlobalTracerProvider(provider);

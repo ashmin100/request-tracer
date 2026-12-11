@@ -30,16 +30,50 @@
   $('tools-toggle').addEventListener('click', () => toggle($('tools-toggle'), $('demo-panel')));
   $('demo-close').addEventListener('click', () => toggle($('tools-toggle'), $('demo-panel'), false));
 
-  // 입력창 아래에 고른 첨부·문서함·재현 스위치를 작은 표시로 보인다
+  // 입력창 아래에 고른 첨부·문서함·재현 스위치를 작은 표시로 보인다. 첨부·문서함 표시는 × 로 뺄 수 있다
+  const chip = (text, cls, selectId, value) => {
+    const el = document.createElement('span');
+    el.className = cls ? `chip ${cls}` : 'chip';
+    el.textContent = text;
+    if (selectId) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'chip-x';
+      x.textContent = '×';
+      x.setAttribute('aria-label', `${text} 빼기`);
+      x.addEventListener('click', () => {
+        [...$(selectId).options].forEach((o) => { if (o.value === value) o.selected = false; });
+        chips();
+        q.focus();
+      });
+      el.append(x);
+    }
+    return el;
+  };
   const chips = () => {
-    const sel = (id) => [...$(id).selectedOptions].map((o) => o.textContent);
-    const items = [...sel('attachment'), ...sel('docsbot').map((d) => `문서함 ${d}`)]
-      .map((t) => `<span class="chip">${t.replace(/</g, '&lt;')}</span>`);
-    if ($('opt-web').checked) items.push('<span class="chip">웹 검색</span>');
-    if ($('fault').value) items.push(`<span class="chip fault">재현: ${$('fault').value}</span>`);
-    $('chips').innerHTML = items.join('');
+    const sel = (id, prefix) => [...$(id).selectedOptions].map((o) => chip(prefix + o.textContent, '', id, o.value));
+    const items = [...sel('attachment', ''), ...sel('docsbot', '문서함 ')];
+    if ($('opt-web').checked) items.push(chip('웹 검색'));
+    if ($('fault').value) items.push(chip(`재현: ${$('fault').value}`, 'fault'));
+    $('chips').replaceChildren(...items);
   };
   ['attachment', 'docsbot', 'opt-web', 'fault'].forEach((id) => $(id).addEventListener('change', chips));
+
+  // 첨부 목록은 누를 때마다 넣고 뺀다(Ctrl 없이). 문서함은 첫 번째만 쓰므로 기본 동작 그대로 둔다
+  $('attachment').addEventListener('mousedown', (e) => {
+    const o = e.target.closest('option');
+    if (!o) return;
+    e.preventDefault();
+    o.selected = !o.selected;
+    $('attachment').focus();
+    chips();
+  });
+  const clearSelection = (...ids) => {
+    ids.forEach((id) => [...$(id).options].forEach((o) => { o.selected = false; }));
+    chips();
+  };
+  // app.js 의 submit 처리기가 첨부를 읽은 뒤에 돈다. 이전 첨부는 대화 기록으로 이어진다
+  $('chat-form').addEventListener('submit', () => { if (q.value.trim()) clearSelection('attachment'); });
 
   const recent = $('recent');
   const show = () => {
@@ -65,6 +99,7 @@
     $('thread').hidden = true;
     document.body.classList.remove('has-chat');
     recent.querySelector('.on')?.classList.remove('on');
+    clearSelection('attachment', 'docsbot');
     q.focus();
   });
 

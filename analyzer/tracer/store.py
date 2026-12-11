@@ -110,14 +110,71 @@ def _parse_span(raw: dict[str, Any], service: str, version: str | None = None) -
     )
 
 
+def _status_code(s: Span) -> str:
+    return str(s.attrs.get("http.response.status_code", s.attrs.get("http.status_code", "")))
+
+
+def _is_lookup_not_found(s: Span) -> bool:
+    """DB 에서 키로 찾거나(get) 있는지 확인(exists)한 결과가 404. 호출한 쪽이 '없으면 만든다'로 받는 정상 답이다.
+    OTel 규약은 나가는 호출의 4xx 를 오류로 표시하지만, 이 경우까지 오류로 세면 정상 요청이 오류·오류 연쇄로 보인다."""
+    system = s.attrs.get("db.system.name", s.attrs.get("db.system"))
+    op = str(s.attrs.get("db.operation.name", s.attrs.get("db.operation", "")))
+    lookup = op in ("get", "get_source") or op.rsplit(".", 1)[-1].startswith("exists")
+    missing_index = "index_not_found" in (s.error_message or "")  # 인덱스 자체가 없으면 실제 오류다
+    return system is not None and lookup and _status_code(s) == "404" and not missing_index
+
+
+def _clear_not_found(spans: list[Span]) -> list[Span]:
+    """위 경우와, 그 바로 아래에서 같은 404 를 받은 전송(HTTP) 구간을 오류에서 뺀다. 원본 기록은 바꾸지 않는다.
+    클라이언트에 따라 DB 구간에는 오류 표시가 없고 아래 HTTP 구간에만 있을 수 있어, DB 구간의 오류 여부는 보지 않는다."""
+    cleared = {s.span_id for s in spans if _is_lookup_not_found(s)}
+    return [
+        s.model_copy(update={"error": False, "error_message": None})
+        if s.span_id in cleared
+        or (s.error and s.parent_id in cleared and s.kind == "client" and _status_code(s) == "404")
+        else s
+        for s in spans
+    ]
+
+
+def _align_browser_clock(spans: list[Span], browser_ids: set[str]) -> list[Span]:
+    """브라우저(사용자 PC) 시계는 서버와 어긋날 수 있다. 브라우저가 부른 호출 안에 서버 처리 구간이 들어가도록
+    그 요청의 브라우저 구간 전체를 같은 양만큼 옮긴다. 서버 구간은 NTP 로 맞춘다고 보고 건드리지 않는다.
+    옮긴 양은 app.clock_shift_ms 로 남긴다."""
+    by_id = {s.span_id: s for s in spans}
+    shift = 0
+    for c in sorted(spans, key=lambda s: s.start_us):
+        p = by_id.get(c.parent_id or "")
+        if c.span_id in browser_ids or p is None or p.span_id not in browser_ids:
+            continue
+        if c.duration_us <= p.duration_us:  # 서버 처리를 브라우저 호출 한가운데에 둔다
+            if not (p.start_us <= c.start_us and c.end_us <= p.end_us):
+                shift = c.start_us - p.start_us - (p.duration_us - c.duration_us) // 2
+        elif not p.start_us <= c.start_us <= p.end_us:  # 응답을 다 받기 전에 끝난 호출은 시작만 맞춘다
+            shift = c.start_us - p.start_us
+        break
+    if not shift:
+        return spans
+    return [
+        s.model_copy(update={
+            "start_us": s.start_us + shift,
+            "events": [e.model_copy(update={"ts_us": e.ts_us + shift}) for e in s.events],
+            "attrs": {**s.attrs, "app.clock_shift_ms": round(shift / 1000, 1)},
+        }) if s.span_id in browser_ids else s
+        for s in spans
+    ]
+
+
 def parse_otlp_traces(body: dict[str, Any] | None) -> list[Trace]:
     """api_v3 응답(`result.resourceSpans`)을 trace 별로 묶는다. 깨진 span 은 건너뛴다."""
     result = (body or {}).get("result") or {}
     by_trace: dict[str, list[Span]] = defaultdict(list)
+    browser_ids: set[str] = set()
     for rs in result.get("resourceSpans") or []:
         res = _attrs((rs.get("resource") or {}).get("attributes"))
         service = res.get("service.name", "unknown")
         version = str(res["service.version"]) if res.get("service.version") not in (None, "") else None
+        browser = res.get("telemetry.sdk.language") == "webjs"  # OTel 브라우저 SDK 의 표준 값
         for ss in rs.get("scopeSpans") or []:
             for raw in ss.get("spans") or []:
                 try:
@@ -126,7 +183,11 @@ def parse_otlp_traces(body: dict[str, Any] | None) -> list[Trace]:
                     log.debug("깨진 span 건너뜀: %s", raw.get("spanId"))
                     continue
                 by_trace[s.trace_id].append(s)
-    return [Trace(trace_id=tid, spans=sorted(spans, key=lambda s: s.start_us)) for tid, spans in by_trace.items()]
+                if browser:
+                    browser_ids.add(s.span_id)
+    return [Trace(trace_id=tid, spans=sorted(_align_browser_clock(_clear_not_found(spans), browser_ids),
+                                             key=lambda s: s.start_us))
+            for tid, spans in by_trace.items()]
 
 
 def _rfc3339(ts_us: int) -> str:
