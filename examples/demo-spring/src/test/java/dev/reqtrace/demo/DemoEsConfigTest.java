@@ -29,12 +29,12 @@ class DemoEsConfigTest {
 
     @Test
     void 주소를_시연_변수에서만_읽는다() {
-        when(settings.demoEsUrl()).thenReturn("https://192.168.1.42:9200");
+        when(settings.demoEsUrl()).thenReturn("https://demo-es.example:9200");
         when(settings.esServerUrl()).thenReturn("https://other:9200");
 
         ElasticsearchConnectionDetails details = new DemoEsConfig().demoEsConnection(settings);
 
-        assertThat(details.getNodes()).containsExactly(new Node("192.168.1.42", 9200, Node.Protocol.HTTPS));
+        assertThat(details.getNodes()).containsExactly(new Node("demo-es.example", 9200, Node.Protocol.HTTPS));
     }
 
     @Test
