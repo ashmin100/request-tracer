@@ -22,7 +22,7 @@
   <a href="#화면-둘러보기">화면</a> ·
   <a href="#동작-구조">동작 구조</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
-  <a href="#ai-서버에-붙이기">AI 서버에 붙이기</a> ·
+  <a href="#기존-서비스에-붙이기">기존 서비스에 붙이기</a> ·
   <a href="#원인-규칙-15개">원인 규칙</a> ·
   <a href="#테스트">테스트</a>
 </p>
@@ -141,23 +141,141 @@ analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 
 시연용 웹 서버를 실제 AI 서버에 연결할 때는 비밀이 아닌 연결 정보를 `deploy/local.env`(git 제외, `deploy/local.env.example` 참고)에 두고 `deploy/start_spring_with_auth.sh` 로 띄웁니다. 토큰·비밀번호는 실행할 때마다 입력하며 파일에 남기지 않습니다.
 
-## AI 서버에 붙이기
+## 기존 서비스에 붙이기
+
+각 서비스가 실행 기록을 OpenTelemetry 표준(OTLP)으로 Collector 에 보내게 합니다. 서비스마다 `OTEL_SERVICE_NAME`(화면에 나올 서비스 이름)과 `OTEL_EXPORTER_OTLP_ENDPOINT`(Collector 주소, 예: `http://127.0.0.1:4318`)를 줍니다. 서비스 사이에는 추적 번호(`traceparent` 헤더)가 따라가서 한 요청으로 이어집니다.
+
+| 서비스 | 붙이는 방법 | 코드 수정 |
+|---|---|---|
+| Java·Spring 웹 서버 | OpenTelemetry Java agent | 없음 |
+| Python AI 서버 | `reqtrace` 패키지 | 앱을 만드는 곳 한 줄 + 모델 호출 지점 |
+| 브라우저(선택) | OpenTelemetry JS fetch 계측 | 화면 진입점 |
+
+### 웹 서버(Java·Spring)
+
+```bash
+OTEL_SERVICE_NAME=web-server \
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none \
+java -javaagent:.tools/opentelemetry-javaagent-2.34.0.jar -jar app.jar
+```
+
+들어오는 요청과 나가는 HTTP 호출이 구간으로 남고, 나가는 호출에 추적 번호가 붙습니다. agent 2.34.0 은 Java 8 이상에서 씁니다. `@Scheduled` 처럼 사용자 요청 없이 시작한 작업은 새 추적으로 시작합니다.
+
+### AI 서버(Python)
+
+Python 3.11 이상. LangChain 을 쓰지 않으면 `[web]` 만 설치합니다.
+
+```bash
+pip install "<이 저장소>/instrumentation/python[web,langchain]"
+```
 
 ```python
-from reqtrace import SpanBuilder, setup_tracing
+from reqtrace import setup_tracing
 
+app = create_app()
 setup_tracing(app)                     # OTEL_TRACING_ENABLED=true 일 때만 동작
+```
 
-builder = SpanBuilder()
+이것만으로 FastAPI 로 들어오는 요청과 httpx·requests 로 나가는 호출이 남습니다. gunicorn 처럼 워커를 fork 하는 서버는 워커마다 앱을 만들 때 `setup_tracing` 을 불러야 합니다.
+
+#### 모델·도구 호출 구간
+
+모델·도구 집계, 토큰 수, 데이터 보안(회사 밖으로 나간 호출)은 `chat <모델>`·`execute_tool <도구>` 이름의 구간(OpenTelemetry 생성형 AI 규약)과 `gen_ai.*` 속성으로 셉니다. 자동 계측만으로는 모델 호출이 `POST /v1/chat/completions` 같은 HTTP 구간으로만 남으므로, 호출 방식에 맞는 방법을 하나 고릅니다.
+
+**LangChain 에이전트를 스트리밍으로 돌릴 때(Deep Cowork)** — `astream_events` 이벤트를 넘깁니다.
+
+```python
+from reqtrace import start_builder
+
+builder = start_builder()              # 추적이 꺼져 있으면 아무것도 안 하는 빈 builder
 try:
     async for event in agent.astream_events(state, version="v2"):
         builder.observe(event)         # 모델 호출·도구·도구 안 모델 호출이 구간으로 남는다
         ...
-finally:
+except BaseException as e:
+    builder.close_all(e)               # 열린 구간을 오류로 닫는다
+    raise
+else:
     builder.close_all()
 ```
 
-경로 함수 하나를 통째로 감쌀 때는 `@trace_route("chat.stream")` 처럼 데코레이터를 씁니다. 스트리밍 응답이면 본문을 다 보낸 뒤 구간을 닫습니다. gunicorn 처럼 워커를 fork 하는 서버는 워커마다 앱을 만들 때 `setup_tracing` 을 불러야 합니다.
+**LangChain 모델을 직접 부를 때(deepcue)** — 경로 함수를 `trace_route` 로 감싸고, 모델 호출에 콜백을 넘깁니다. `invoke`·`ainvoke`·`astream` 모두 같습니다. `trace_route` 는 async 함수만 감쌉니다. 스트리밍 응답이면 본문을 다 보낸 뒤 구간을 닫습니다.
+
+```python
+from reqtrace import callback_handlers, trace_route
+
+@router.post("/search/hybrid")
+@trace_route("search.hybrid")
+async def hybrid_search(request: HybridSearchRequest):
+    ...
+    result = llm.invoke(messages, config={"callbacks": callback_handlers()})
+```
+
+**LangChain 없이 부를 때** — 호출 지점을 `span()` 으로 감싸고 규약 속성을 직접 넣습니다.
+
+```python
+from reqtrace import span
+
+with span("chat qwen3", {"gen_ai.request.model": "qwen3", "gen_ai.provider.name": "vllm"}) as s:
+    resp = client.chat.completions.create(...)
+    s.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
+    s.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
+    s.set_attribute("app.request.chars", prompt_chars)   # 데이터 보안의 보낸 글자 수
+```
+
+#### 사내 모델과 회사 밖 호출 구분
+
+데이터 보안 탭은 모델 구간의 제공자(`gen_ai.provider.name`)가 `INTERNAL_LLM_PROVIDERS`(기본 `vllm,local`)에 있으면 사내로, 없으면 회사 밖으로 셉니다. 웹 검색·웹 페이지 읽기는 도구 이름(`WEB_SEARCH_TOOLS`, `URL_READ_TOOLS`)으로 회사 밖으로 셉니다.
+
+제공자는 LangChain 이 알려 주는 값이라 `ChatOpenAI` 로 사내 vLLM 을 부르면 `openai` 가 됩니다. 이때는 요청마다 실제 제공자를 넘깁니다.
+
+```python
+def provider_of(args, kwargs):
+    cfg = kwargs["request"].llm_config
+    model = (cfg.classifier_model or cfg.answer_model or "") if cfg else ""
+    # deepcue 규칙: 모델 이름이 "/" 로 시작하면 사내 vLLM. None 이면 LangChain 값 그대로
+    return {"provider_override": "vllm" if model.startswith("/") else None}
+
+@trace_route("search.hybrid", builder_kwargs=provider_of)
+```
+
+#### 자동으로 따라가지 않는 곳
+
+- **스레드로 넘기는 작업.** 어느 요청의 일인지(추적 문맥)는 contextvars 에 있습니다. `asyncio.to_thread` 와 `contextvars.copy_context().run` 으로 넘기면 따라가지만, `ThreadPoolExecutor.submit`·`loop.run_in_executor(None, fn)`·`threading.Thread` 는 따라가지 않아 요청과 떨어진 별개 추적이 됩니다. 넘길 때 문맥을 복사합니다. 한 문맥을 여러 스레드가 동시에 쓸 수 없으므로 작업마다 따로 복사합니다.
+
+  ```python
+  futures = [executor.submit(contextvars.copy_context().run, work, item) for item in items]
+  ```
+
+- **별도 프로세스.** 프로세스 풀과 외부 프로그램(soffice 등)은 문맥을 나누지 않습니다. 부모 쪽에서 그 작업을 `span()` 으로 감싸 걸린 시간을 남깁니다.
+- **자동 계측이 없는 클라이언트.** DB 드라이버 등은 `span()` 으로 직접 감쌉니다. Elasticsearch 공식 Python 클라이언트 8.12 이하는 `es.<동작>` 이름으로 감쌉니다(쓰기는 `es_write`). analyzer 는 이름이 `es.` 로 시작하거나 `db.system` 이 `elasticsearch` 인 구간만 Elasticsearch 로 셉니다. Elasticsearch 공식 Python 클라이언트는 8.13.0 부터 자체 OpenTelemetry 계측이 들어 있어 `setup_tracing` 뒤에 따로 할 일이 없습니다.
+
+#### 서비스별 적용
+
+| | Deep Cowork | deepcue |
+|---|---|---|
+| 웹 서버 | Spring, Java agent | Spring Boot 2.7·Java 11, Java agent |
+| AI 서버 실행 | gunicorn 워커 여러 개 → 워커마다 `setup_tracing` | uvicorn 한 프로세스 → `create_app()` 뒤 한 곳 |
+| 모델 호출 | 채팅은 LangChain 에이전트 스트리밍 → `SpanBuilder`, 문서봇·학습 등 나머지 경로는 콜백 방식 | `ChatOpenAI`·`ChatGoogleGenerativeAI` 직접 호출 두 곳(`invoke`, `astream`) → 콜백 방식. VLM 추출의 `requests.post` 세 곳은 LangChain 을 거치지 않아 `span("chat <모델>")` 으로 직접 |
+| 사내 모델 구분 | 요청의 모델 분류로 `provider_override` | 모델 이름이 `/` 로 시작하면 사내 vLLM → `provider_override` |
+| Elasticsearch | 공식 클라이언트 8.12 → `es.*` 구간 직접 | 공식 클라이언트 8.13 → 자체 계측 |
+| 스레드 | `asyncio.to_thread` 로 바꾸고, 스레드 풀은 작업마다 문맥 복사 | `ThreadPoolExecutor.submit` 묶음(텍스트 추출·임베딩 파이프라인)과 답변 경로의 질의 임베딩 `run_in_executor` 에 문맥 복사. 하이브리드 검색 경로는 이미 복사함 |
+| 프로세스 | – | 텍스트 추출·청킹 프로세스 풀, soffice → 부모에서 구간으로 |
+| 결과 전달 | 같은 요청의 SSE 스트리밍 | 백그라운드 작업 뒤 Spring 콜백(httpx) → 추적 번호가 붙어 이어짐 |
+
+### 브라우저(선택)
+
+OpenTelemetry JS 의 fetch 계측을 넣으면 브라우저 요청부터 추적 번호가 이어집니다. 다른 출처(origin)의 웹 서버로 보낼 때는 `propagateTraceHeaderCorsUrls` 에 그 주소를 넣고, 웹 서버 CORS 에 `traceparent`·`tracestate` 헤더를 허용합니다. 예시는 `examples/demo-front/src/otel.js` 에 있습니다.
+
+### 도입 전에 정할 것
+
+- **원문 저장.** 질문·답변·첨부 원문은 기본으로 남기지 않습니다(`TRACE_CONTENT_ENABLED`).
+- **화면 접근.** analyzer 에는 로그인이 없습니다. `127.0.0.1` 밖으로 열 때는 앞에 사내 인증을 둡니다.
+- **저장소와 보관.** `deploy/jaeger.yaml` 은 Jaeger 한 대에 디스크로 30일 보관합니다. 요청이 많으면 Jaeger 가 지원하는 Elasticsearch 같은 저장소로 바꿉니다.
+- **기록 비율.** 모든 요청을 기록합니다. 줄이려면 OpenTelemetry 샘플링 설정(`OTEL_TRACES_SAMPLER`)을 씁니다.
+
+### 환경 변수
 
 <details>
 <summary><b>환경 변수</b></summary>
