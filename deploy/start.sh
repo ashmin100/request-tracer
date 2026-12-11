@@ -30,7 +30,9 @@ launch() { # <이름> <명령...>
 }
 
 start_jaeger() {
-  launch jaeger "$TOOLS/jaeger-2.23.0/jaeger" --config "$ROOT/deploy/jaeger.yaml"
+  # always_off: Jaeger 가 자기 조회 요청을 기록해 collector(4317)를 거쳐 자기 저장소에 쌓는 것을 막는다.
+  launch jaeger env OTEL_TRACES_SAMPLER=always_off JAEGER_DATA="$LOG/jaeger-data" \
+    "$TOOLS/jaeger-2.23.0/jaeger" --config "$ROOT/deploy/jaeger.yaml"
 }
 
 start_collector() {
