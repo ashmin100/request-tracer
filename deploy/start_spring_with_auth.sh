@@ -25,16 +25,16 @@ ask FILE_SERVER_URL "파일 서버 주소(AI 서버 요청의 file_server_url)"
 ask DEMO_ACCOUNT_ID "계정 번호 account_id"
 ask DEMO_DOMAIN_ID "도메인 번호 domain_id"
 # 시연 Spring 이 채팅방·메시지·첨부·사용 기록을 쓰는 ES. AI 서버로 넘기는 위 ES 와 따로 둔다.
-ask DEMO_ES_URL "시연 기록용 ES(42) 주소(Enter 면 https://192.168.1.42:9200)"
-DEMO_ES_URL="${DEMO_ES_URL:-https://192.168.1.42:9200}"
-ask DEMO_ES_USER "시연 기록용 ES(42) 아이디"
+ask DEMO_ES_URL "시연 기록용 ES 주소(예: http://127.0.0.1:9296)"
+[ -z "$DEMO_ES_URL" ] && { echo "시연 기록용 ES 주소가 없어 중단한다(examples/README.md 참고)." >&2; exit 1; }
+ask DEMO_ES_USER "시연 기록용 ES 아이디(인증을 끈 ES 면 Enter)"
 
 read -rsp "AI 서버 로그인 토큰(Authorization 값, 'Bearer ' 는 있어도 없어도 됨, 입력은 보이지 않음): " token; echo
 [ -z "$token" ] && { echo "토큰이 비어 있어 중단한다." >&2; exit 1; }
 
 case "$token" in Bearer\ *) ;; *) token="Bearer $token" ;; esac
-read -rsp "ES 비밀번호(없으면 Enter, 입력은 보이지 않음): " es_pass; echo
-read -rsp "시연 기록용 ES(42) 비밀번호(입력은 보이지 않음): " demo_es_pass; echo
+read -rsp "실제 ES 비밀번호(ES_USER 의 비밀번호, AI 서버가 검색에 씀, 입력은 보이지 않음): " es_pass; echo
+read -rsp "시연 기록용 ES 비밀번호(인증을 끈 ES 면 Enter, 입력은 보이지 않음): " demo_es_pass; echo
 # 비워 두면 보내지 않는다. 그러면 AI 서버가 받은 Authorization 헤더(Bearer 포함)를 파일 서버에도 그대로 쓴다.
 read -rsp "파일 서버 토큰(로그인 토큰과 같으면 Enter, 입력은 보이지 않음): " file_token; echo
 read -rsp "웹 검색 API 키(없으면 Enter, 입력은 보이지 않음): " search_key; echo

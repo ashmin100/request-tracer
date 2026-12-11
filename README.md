@@ -155,7 +155,7 @@ analyzer/scripts/run.sh          # 분석 API + 화면 → http://127.0.0.1:8104
 
 추적을 모으기 전에 화면만 보려면 `http://127.0.0.1:8104/?fixtures=1` 을 엽니다. 끌 때는 `deploy/stop.sh` 와 `analyzer/scripts/run.sh stop` 을 씁니다.
 
-시연용 웹 서버를 실제 AI 서버에 연결할 때는 비밀이 아닌 연결 정보를 `deploy/local.env`(git 제외, `deploy/local.env.example` 참고)에 두고 `deploy/start_spring_with_auth.sh` 로 띄웁니다. 토큰·비밀번호는 실행할 때마다 입력하며 파일에 남기지 않습니다.
+시연용 웹 서버는 채팅 기록을 쓸 시연 기록용 ES 주소(`DEMO_ES_URL`)가 있어야 뜹니다. `deploy/start.sh` 는 `deploy/local.env` 를 읽지 않으므로, 시연 웹 서버는 [examples/README.md](examples/README.md) 순서대로 `deploy/start_spring_with_auth.sh` 로 띄웁니다.
 
 ## 도입 방법
 
@@ -177,6 +177,25 @@ java -javaagent:.tools/opentelemetry-javaagent-2.34.0.jar -jar app.jar
 ```
 
 들어오는 요청과 나가는 HTTP 호출이 구간으로 남고, 나가는 호출에 추적 번호가 붙습니다. agent 2.34.0 은 Java 8 이상에서 씁니다. `@Scheduled` 처럼 사용자 요청 없이 시작한 작업은 새 추적으로 시작합니다.
+
+시작 명령을 바꾸기 어려우면(systemd 서비스, 컨테이너) 환경 변수로 붙입니다.
+
+```bash
+export JAVA_TOOL_OPTIONS="-javaagent:/opt/otel/opentelemetry-javaagent-2.34.0.jar"
+```
+
+위 `OTEL_*` 변수와 함께 서비스 환경에 둡니다(systemd 는 `Environment=`, 컨테이너는 환경 변수).
+
+코드 수정 없이 남는 구간입니다.
+
+| 구간 | 내용 |
+|---|---|
+| 들어오는 요청 | 브라우저·앱이 부른 API |
+| AI 서버 호출 | 나가는 HTTP 호출. 추적 번호가 붙어 AI 서버 구간과 이어진다 |
+| Elasticsearch | 공식 Java 클라이언트 호출. `db.system.name=elasticsearch` 로 남아 분석 화면이 ES 로 분류한다 |
+| DB | JDBC 쿼리 |
+
+ES·DB 서버에는 아무것도 설치하지 않습니다. 호출한 쪽(웹 서버·AI 서버)의 구간으로 보입니다.
 
 ### AI 서버(Python)
 
@@ -271,11 +290,19 @@ with span("chat qwen3", {"gen_ai.request.model": "qwen3", "gen_ai.provider.name"
 
 OpenTelemetry JS 의 fetch 계측을 넣으면 브라우저 요청부터 추적 번호가 이어집니다. 다른 출처(origin)의 웹 서버로 보낼 때는 `propagateTraceHeaderCorsUrls` 에 그 주소를 넣고, 웹 서버 CORS 에 `traceparent`·`tracestate` 헤더를 허용합니다. 예시는 `examples/demo-front/src/otel.js` 에 있습니다.
 
+### 서비스 연결과 확인
+
+1. Collector(4317·4318)는 웹 서버와 AI 서버가 모두 닿는 곳에 둡니다. 각 서비스의 `OTEL_EXPORTER_OTLP_ENDPOINT` 를 그 주소로 줍니다. 저장소의 `deploy/otelcol.yaml`·`deploy/jaeger.yaml` 은 127.0.0.1 에서만 받으므로, 다른 서버에서 보내거나 화면을 열려면 받는 주소를 그 서버가 닿는 주소로 바꿉니다.
+2. 웹 서버 → AI 서버: agent 가 `traceparent` 헤더를 붙이고 AI 서버의 `setup_tracing` 이 이어받으므로 따로 할 일이 없습니다. 중간에 프록시·게이트웨이가 있으면 이 헤더를 지우지 않는지 확인합니다.
+3. AI 서버 → ES: 클라이언트 버전에 따라 자동 계측 여부가 다릅니다. 「서비스별 적용」 표의 Elasticsearch 줄을 봅니다.
+4. 확인: Jaeger(`http://<host>:16686`) 서비스 목록에 두 서비스 이름이 보이고, 채팅 한 건이 두 서비스의 구간을 함께 가진 하나의 추적으로 열리면 연결된 것입니다. Tracer 서비스 지도에는 웹 서버 → AI 서버 → Elasticsearch 선이 그려집니다.
+
 ### 도입 전에 정할 것
 
 - **원문 저장.** 질문·답변·첨부 원문은 기본으로 남기지 않습니다(`TRACE_CONTENT_ENABLED`).
 - **화면 접근.** analyzer 에는 로그인이 없습니다. `127.0.0.1` 밖으로 열 때는 앞에 사내 인증을 둡니다.
 - **저장소와 보관.** `deploy/jaeger.yaml` 은 Jaeger 한 대에 디스크로 30일 보관합니다. 요청이 많으면 Jaeger 가 지원하는 Elasticsearch 같은 저장소로 바꿉니다.
+- **서버 시간.** 서비스가 여러 서버에 나뉘면 서버 시간을 NTP 로 맞춥니다. 시간이 어긋나면 구간 순서와 지연 계산이 틀어집니다.
 - **기록 비율.** 모든 요청을 기록합니다. 줄이려면 OpenTelemetry 샘플링 설정(`OTEL_TRACES_SAMPLER`)을 씁니다.
 
 ### 환경 변수
