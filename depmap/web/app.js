@@ -939,9 +939,11 @@
     const el = $("osv-date");
     try {
       const s = await api("/api/status");
-      const d = (s.osv && s.osv.modified) ? String(s.osv.modified).slice(0, 10) : null;
-      el.textContent = d ? `공지 자료 ${d}` : "공지 자료 날짜 모름";
-      el.title = s.refreshed_at ? `마지막으로 읽은 시각 ${s.refreshed_at}` : "";
+      const o = s.osv || {};
+      const d = (o.latest || o.modified) ? String(o.latest || o.modified).slice(0, 10) : null;
+      el.textContent = (d ? `공지 자료 ${d}` : "공지 자료 날짜 모름") +
+        (o.stale && o.age_days != null ? ` · ${o.age_days}일 지남` : "") + (o.last_error ? " · 받기 실패" : "");
+      el.title = [s.refreshed_at && `마지막으로 읽은 시각 ${s.refreshed_at}`, o.last_error].filter(Boolean).join("\n");
     } catch (e) {
       el.textContent = "공지 자료 날짜 확인 못함";
       el.title = e.message;

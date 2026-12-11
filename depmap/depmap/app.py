@@ -1,9 +1,11 @@
 """로컬 웹 서버. 127.0.0.1 에만 연다(scripts/run.sh)."""
+import logging
+import os
 import threading
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -16,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from depmap.lock import LINUX_X86_64
 from depmap.osv import load_advisories
+from depmap.osv_update import next_wait, read_meta, update
 from depmap.plan import plan
 from depmap.snapshot import ROOT, Snapshot, build, finding_key, load_projects, severity_rank
 
@@ -56,19 +59,36 @@ def _iso(ts: float) -> str:
 
 
 def create_app() -> FastAPI:
-    state = {"snaps": {}, "db": None, "refreshed_at": None}
+    state = {"snaps": {}, "db": None, "refreshed_at": None, "latest": None}
     lock = threading.Lock()
 
     def refresh():
         with lock:
             state["db"] = load_advisories(OSV_ZIP)
+            # 자료가 언제 것인지는 파일 시각이 아니라 가장 최근에 바뀐 공지로 본다(복사해 온 옛 파일도 걸러진다)
+            state["latest"] = max((a.modified for advs in state["db"].values() for a in advs), default=None)
             state["snaps"] = {c.id: build(c, state["db"]) for c in load_projects()}
             state["refreshed_at"] = _iso(datetime.now(timezone.utc).timestamp())
+
+    def auto_update(hours: float, stop: threading.Event):
+        wait = next_wait(read_meta(OSV_ZIP).get("checked_at"), hours, datetime.now(timezone.utc))
+        while not stop.wait(wait):
+            try:
+                if update(OSV_ZIP) == "updated":
+                    refresh()
+            except Exception as e:      # 이유는 메타 파일에 남고 /api/status 가 보여 준다
+                logging.getLogger("depmap").warning("OSV 자동 받기 실패: %s", e)
+            wait = hours * 3600
 
     @asynccontextmanager
     async def lifespan(_app):
         refresh()
+        stop = threading.Event()
+        hours = float(os.environ.get("DEPMAP_OSV_AUTO_HOURS") or 0)   # 회사 밖으로 접속하므로 켤 때만 돈다
+        if hours > 0:
+            threading.Thread(target=auto_update, args=(hours, stop), daemon=True).start()
         yield
+        stop.set()
 
     app = FastAPI(title="depmap", lifespan=lifespan)
 
@@ -96,7 +116,13 @@ def create_app() -> FastAPI:
     @app.get("/api/status")
     def status():
         st = OSV_ZIP.stat()
-        return {"osv": {"modified": _iso(st.st_mtime), "size": st.st_size, "packages": len(state["db"])},
+        meta = read_meta(OSV_ZIP)
+        latest = state["latest"][:10] if state["latest"] else None
+        age = (datetime.now(timezone.utc).date() - date.fromisoformat(latest)).days if latest else None
+        limit = int(os.environ.get("DEPMAP_OSV_STALE_DAYS") or 7)
+        return {"osv": {"modified": _iso(st.st_mtime), "size": st.st_size, "packages": len(state["db"]),
+                        "latest": latest, "age_days": age, "stale": age is None or age > limit, "stale_days": limit,
+                        "checked_at": meta.get("checked_at"), "last_error": meta.get("last_error")},
                 "refreshed_at": state["refreshed_at"]}
 
     @app.post("/api/refresh")
