@@ -52,8 +52,10 @@
   // 패키지 의존성(depmap)에서 받은 서비스 이름 → 프로젝트. 지도를 다 그린 뒤에 채운다
   let DEPS = new Map();
   const depTag = n => { const d = DEPS.get(n.name); return d && d.vulnerable ? `취약 패키지 ${fmtInt(d.vulnerable)}개` : ''; };
-  const tagsOf = n => [...(changeOf(n)?.tags || []), ...(depTag(n) ? [depTag(n)] : [])];
   const secOf = n => { const s = n.security || {}; return {risky: (s.high || 0) + (s.mid || 0), out: s.external_calls || 0, ...s}; };
+  const secTag = n => { const s = secOf(n); return [s.risky ? `위험 ${fmtInt(s.risky)}건` : '', s.out ? `회사 밖 ${fmtInt(s.out)}회` : ''].filter(Boolean).join(' · '); };
+  // 표시 줄에 들어가는 것 전부. 카드 높이를 이 글자 수로 정한다
+  const tagsOf = n => [...(changeOf(n)?.tags || []), ...[depTag(n), secTag(n)].filter(Boolean)];
   // 문제: 에러율 5% 이상, 주의: 에러율 1% 이상 또는 느린 원인이 잡힌 요청 20% 이상
   const status = n => ((n.error_ratio || 0) >= 0.05 ? 'bad' : (n.error_ratio || 0) >= 0.01 || (n.cause_ratio || 0) >= 0.2 ? 'warn' : '');
   const ST_TEXT = {bad: '문제', warn: '주의'};
@@ -166,13 +168,12 @@
   const meter = (v, cls, label, tip) => `<span class="mp-mt" title="${esc(tip)}"><i class="${cls}"><i style="width:${Math.min(Math.max(v || 0, 0), 1) * 100}%"></i></i>${esc(label)} <b>${v ? esc(fmtPct(v)) : '0%'}</b></span>`;
   function cardHtml(n, root, test) {
     const st = status(n);
-    const raw = rawOf(n), ds = descOf(n), ch = changeOf(n), sec = secOf(n), dt = depTag(n);
-    const secTxt = [sec.risky ? `위험 ${fmtInt(sec.risky)}건` : '', sec.out ? `회사 밖 ${fmtInt(sec.out)}회` : ''].filter(Boolean).join(' · ');
+    const raw = rawOf(n), ds = descOf(n), ch = changeOf(n), dt = depTag(n), secTxt = secTag(n);
     return `<button type="button" class="mp-card${st ? ` st-${st}` : ''}${kindOf(n) !== 'service' ? ' virt' : ''}${MS.sel === n.name ? ' sel' : ''}" data-n="${esc(n.name)}" aria-pressed="${MS.sel === n.name}">
-      <span class="mp-hd">${icon(iconOf(n))}<span class="mp-nm"><b>${esc(nameOf(n))}</b>${raw ? `<small>${esc(raw)}</small>` : ''}</span>${test.has(n.name) ? '<span class="mp-tt">시험용</span>' : ''}</span>
+      <span class="mp-hd">${icon(iconOf(n))}<span class="mp-nm"><b>${esc(nameOf(n))}</b>${raw ? `<small>${esc(raw)}</small>` : ''}</span>${st ? `<span class="mp-st" title="에러율 5% 이상: 문제, 에러율 1% 이상 또는 느린 원인 20% 이상: 주의">${esc(ST_TEXT[st])}</span>` : ''}${test.has(n.name) ? '<span class="mp-tt">시험용</span>' : ''}</span>
       ${ds ? `<span class="mp-ds" title="${esc(ds)}">${esc(ds)}</span>` : ''}
-      ${ch && ch.tags.length || dt ? `<span class="mp-chgs"${ch && ch.tags.length ? ` title="${esc(ch.v ? '이 기간에 버전이 바뀜. 카드를 누르면 바뀌기 전·후 비교' : '지난 기간과 비교해 달라짐. 카드를 누르면 비교')}"` : ''}>${(ch ? ch.tags : []).map(t => `<i class="mp-chg${t === '새 버전' ? '' : ' hot'}">${esc(t)}</i>`).join('')}${dt ? `<i class="mp-chg dep" title="보안 공지가 있는 패키지 수(개발용 포함). 카드를 누르면 아래에 패키지 의존성 링크">${esc(dt)}</i>` : ''}</span>` : ''}
-      <span class="mp-big"><b>${esc(fmtInt(n.calls))}</b>${root ? '요청 시작' : '호출'}${st ? `<span class="mp-st" title="에러율 5% 이상: 문제, 에러율 1% 이상 또는 느린 원인 20% 이상: 주의">${esc(ST_TEXT[st])}</span>` : ''}${secTxt ? `<span class="mp-sec" title="이 서비스를 거친 요청 중 보안 위험 높음·중간인 요청 수, 회사 밖으로 나간 호출 수">${esc(secTxt)}</span>` : ''}</span>
+      ${ch && ch.tags.length || dt || secTxt ? `<span class="mp-chgs"${ch && ch.tags.length ? ` title="${esc(ch.v ? '이 기간에 버전이 바뀜. 카드를 누르면 바뀌기 전·후 비교' : '지난 기간과 비교해 달라짐. 카드를 누르면 비교')}"` : ''}>${(ch ? ch.tags : []).map(t => `<i class="mp-chg${t === '새 버전' ? '' : ' hot'}">${esc(t)}</i>`).join('')}${dt ? `<i class="mp-chg dep" title="보안 공지가 있는 패키지 수(개발용 포함). 카드를 누르면 아래에 패키지 의존성 링크">${esc(dt)}</i>` : ''}${secTxt ? `<i class="mp-chg sec" title="이 서비스를 거친 요청 중 보안 위험 높음·중간인 요청 수, 회사 밖으로 나간 호출 수">${esc(secTxt)}</i>` : ''}</span>` : ''}
+      <span class="mp-big"><b>${esc(fmtInt(n.calls))}</b><span class="mp-u">${root ? '요청 시작' : '호출'}</span></span>
       <span class="mp-lat"><span>평균 <b>${esc(fmtMs(n.avg_ms))}</b></span><span title="호출 10번 중 1번은 이보다 오래 걸림">p90 <b>${esc(fmtMs(n.p90_ms))}</b></span></span>
       <span class="mp-mts">${meter(n.cause_ratio, 'c', '느린 원인', '이 서비스를 거친 요청 중 이 서비스에서 느린 원인이 잡힌 비율')}
       ${meter(n.error_ratio, 'e', '에러율', '이 서비스를 거친 요청 중 이 서비스에서 에러가 난 비율(사용자 중단 제외)')}</span>
@@ -188,9 +189,9 @@
     const avail = W - pad * 2 - zoneGap;
     const CW = Math.round(Math.min(Math.max(avail * 0.13, 146), 196));
     const G = C > 1 ? Math.floor(Math.min(Math.max((avail - C * CW) / (C - 1), 56), 160)) : 0;
-    // 설명은 두 줄까지. 바뀐 점·취약 패키지 표시가 있으면 한 줄, 표시 글자가 길어 두 줄로 넘어가면 한 줄 더 높인다
+    // 설명은 두 줄까지. 표시 줄이 있으면 한 줄, 글자가 18자를 넘을 때마다 한 줄씩 더 높인다
     const tagLen = Math.max(0, ...nodes.map(n => tagsOf(n).join('').length + tagsOf(n).length * 3));
-    const CH = 188 + (tagLen ? 24 : 0) + (tagLen > 18 ? 22 : 0), RG = 22, TOP = 34;
+    const CH = 188 + (tagLen ? 24 + (Math.ceil(tagLen / 18) - 1) * 22 : 0), RG = 22, TOP = 34;
     const rows = Math.max(1, ...layers.map(c => c.length));
     let H = TOP + rows * CH + (rows - 1) * RG + 20;
     const pos = new Map(), colOf = new Map();

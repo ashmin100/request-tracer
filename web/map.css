@@ -52,7 +52,8 @@
 .st-bad .mp-st,.mp-st.bad{color:var(--redt);background:color-mix(in srgb,var(--red) 14%,transparent)}
 .mp-tt{flex:none;font-size:10.5px;line-height:1;padding:3px 5px;border-radius:4px;border:1px dashed var(--line);color:var(--mute)}
 .mp-big{display:flex;align-items:baseline;gap:4px;margin-top:1px}
-.mp-big .mp-st{margin-left:auto;align-self:center}
+.mp-hd .mp-st{margin-top:1px}
+.mp-u{white-space:nowrap}
 .mp-big b{font:800 19px/1 var(--disp);color:var(--ink);font-variant-numeric:tabular-nums}
 .mp-lat{display:flex;gap:10px;flex-wrap:nowrap;white-space:nowrap}
 .mp-lat b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
@@ -141,10 +142,8 @@
 .mp-chg{white-space:nowrap;font:600 11px/1 var(--disp);font-style:normal;padding:3px 6px;border-radius:4px;color:var(--blue);
   background:color-mix(in srgb,var(--blue) 12%,transparent)}
 .mp-chg.hot{color:var(--ambt);background:color-mix(in srgb,var(--amber) 16%,transparent)}
-.mp-chg.dep{color:var(--ink);background:none;border:1px solid var(--line);padding:2px 5px}
+.mp-chg.dep,.mp-chg.sec{color:var(--ink);background:none;border:1px solid var(--line);padding:2px 5px}
 .mp-sec{flex:none;font:600 11px/1 var(--disp);font-style:normal;padding:3px 5px;border-radius:4px;border:1px solid var(--line);color:var(--ink);align-self:center}
-.mp-big .mp-sec{margin-left:auto}
-.mp-big .mp-st~.mp-sec{margin-left:4px}
 .mp-dsl{margin:-4px 0 12px;font-size:13px;line-height:1.5}
 
 /* 주소별 */
