@@ -68,7 +68,9 @@ button.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--side)
 .composer textarea::placeholder { color: #a3a3ab; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chips:empty { display: none; }
-.chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #f1effe; color: #4a37c8; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #f1effe; color: #4a37c8; }
+.chip-x { border: 0; background: none; color: inherit; font-size: 14px; line-height: 1; padding: 0 0 0 2px; cursor: pointer; opacity: .7; }
+.chip-x:hover, .chip-x:focus-visible { opacity: 1; }
 .chip.fault { background: #fff1e6; color: #a44a00; }
 .bar { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
 .plus-wrap { position: relative; margin-right: auto; }
