@@ -4,7 +4,7 @@
 실패하면 기존 파일을 그대로 두고 이유를 메타 파일에 남긴다. 화면의 「받기 실패」 경고가 이 값을 읽는다.
 
     python -m depmap.osv_update               # 공식 저장소(또는 DEPMAP_OSV_URL)에서 받기
-    python -m depmap.osv_update --from FILE   # 폐쇄망: 밖에서 받아 온 all.zip 들이기
+    python -m depmap.osv_update --from FILE   # 받아 둔 all.zip 파일로 바꾸기
 """
 import argparse
 import base64
@@ -126,7 +126,7 @@ def next_wait(checked_at: str | None, hours: float, now: datetime) -> float:
 def main(argv=None) -> int:
     from depmap.app import OSV_ZIP
     ap = argparse.ArgumentParser(description="OSV PyPI 덤프를 받아 바꾼다")
-    ap.add_argument("--from", dest="source", type=Path, help="밖에서 받아 온 all.zip 을 들인다(폐쇄망)")
+    ap.add_argument("--from", dest="source", type=Path, help="받아 둔 all.zip 파일로 바꾼다")
     ap.add_argument("--url", default=URL)
     args = ap.parse_args(argv)
     if args.source is not None and not args.source.is_file():
