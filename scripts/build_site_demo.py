@@ -9,6 +9,11 @@ data/ 는 실행할 때 분석 API 에서 새로 떠서 통째로 바꾼다. 다
 
   python3 scripts/build_site_demo.py --since "2026-12-02 15:30"
   python3 scripts/build_site_demo.py --traces ids.txt --compare id1,id2 --compare id3,id4
+  python3 scripts/build_site_demo.py --since "2026-12-02 15:30" --until "2026-12-02 17:07" --traces ids.txt
+
+패키지 의존성 탭 데이터(data/deps/)는 analyzer 가 넘겨주는 depmap 에서 뜬다. 주변 그래프는 패키지·단계마다 뜨면 너무 커서
+lock 의 노드·간선 전체만 뜨고 static-deps.js 가 depmap 과 같은 계산을 한다(scripts/check_site_deps.mjs 로 실제 응답과 비교).
+서비스 지도는 주소(route)·노드로 거른 결과도 조합마다 떠 둔다.
 
 data/manifest.json 의 tour 에 안내(튜토리얼)가 가리킬 대표 요청 id 를 이름 붙여 남긴다(느린 요청·원인 많은 요청 등).
 평소 기준은 화면 기본값(최근 7일·같은 구간·300건)으로만 뜬다. 결과에 비밀 모양 문자열이 있으면 data/ 를 바꾸지 않고 실패한다.
@@ -34,6 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+DEPS_WEB = ROOT / "depmap" / "web"
 OUT = ROOT / "site"
 BL = {"baseline_window": "168", "baseline_max_traces": "300"}  # app.js 의 평소 기준 기본값
 HOUR_US = 3600 * 10**6
@@ -283,7 +289,7 @@ def build_index(label: str, home_url: str) -> str:
 </style>
 """
     for old, new in (("</head>", style + "</head>"), ("<body>\n", "<body>\n" + banner),
-                     ('<script src="app.js"></script>', '<script src="static-api.js"></script>\n<script src="app.js"></script>\n<script src="tour.js"></script>\n<script src="motion.js"></script>')):
+                     ('<script src="app.js"></script>', '<script src="static-deps.js"></script>\n<script src="static-api.js"></script>\n<script src="app.js"></script>\n<script src="tour.js"></script>\n<script src="motion.js"></script>')):
         if old not in html:
             raise SystemExit(f"web/index.html 에서 끼울 자리를 찾지 못했다: {old!r}")
         html = html.replace(old, new, 1)
@@ -292,6 +298,57 @@ def build_index(label: str, home_url: str) -> str:
 
 # 공개 데모에 사내 서버 주소가 남지 않게 중립 이름으로 바꾼다
 HOST_ALIASES = {"192.168.1.51": "internal-llm", "192.168.1.84": "internal-embedding"}
+
+
+def capture_route_maps(api: Api, data: dict, win: dict) -> dict[str, str]:
+    """서비스 지도에서 주소를 고르면 화면이 route(와 고른 노드 node)를 붙여 다시 부른다. 조합마다 떠 둔다. 키는 「주소\t노드」(노드 없이 고르면 빈칸)."""
+    whole = data["service-map.json"] or {}
+    keys = {(r["route"], "") for n in whole.get("nodes") or [] for r in n.get("routes") or []}
+    keys |= {(r["route"], n["name"]) for n in whole.get("nodes") or [] for r in n.get("routes") or []}
+    out = {}
+    for i, (route, node) in enumerate(sorted(keys)):
+        out[f"{route}\t{node}"] = f"map/{i}.json"
+        data[out[f"{route}\t{node}"]] = api.get("/api/service-map", {**win, "route": route, **({"node": node} if node else {})})
+    print(f"서비스 지도 주소 조합 {len(out)}개")
+    return out
+
+
+def capture_deps(api: Api, data: dict) -> list[str]:
+    """패키지 의존성 탭 데이터. 프로젝트마다 lock 의 노드·간선 전체를 모은다: 전체 그래프(리눅스 설치 대상)에서 시작해
+    이름마다 주변 1단계를 불러 새 이름이 안 나올 때까지 넓힌다. 패키지 상세는 이름마다 한 파일."""
+    get = lambda p, q=None: api.get(f"/api/deps/{p}", q, baseline=False)  # noqa: E731
+    try:
+        ov = get("overview")
+    except (urllib.error.HTTPError, urllib.error.URLError) as e:
+        raise SystemExit(f"depmap 을 읽지 못했다(analyzer /api/deps): {e}")
+    data["deps/overview.json"], data["deps/status.json"] = ov, get("status")
+    names: set[str] = set()
+    ids = []
+    for proj in ov["projects"]:
+        pid = proj["id"]
+        q = urllib.parse.quote(pid, safe="")
+        full = get(f"graph/{q}")
+        nodes = {n["id"]: n for n in full["nodes"]}
+        edges: dict[str, dict] = {}
+        seen = {n["name"] for n in full["nodes"]}
+        todo = sorted(seen)
+        while todo:
+            g = get(f"graph/{q}", {"focus": todo.pop(), "depth": 1})
+            for n in g["nodes"]:
+                nodes.setdefault(n["id"], n)
+                if n["name"] not in seen:
+                    seen.add(n["name"])
+                    todo.append(n["name"])
+            for e in g["edges"]:
+                edges.setdefault(json.dumps(e, sort_keys=True), e)
+        data[f"deps/graph/{pid}.json"] = {"nodes": sorted(nodes.values(), key=lambda n: n["id"]), "edges": list(edges.values())}
+        data[f"deps/findings/{pid}.json"] = get(f"findings/{q}")
+        names |= seen
+        ids.append(pid)
+        print(f"의존성 {pid}: 노드 {len(nodes)}개 · 간선 {len(edges)}개")
+    for name in sorted(names):
+        data[f"deps/package/{name}.json"] = get(f"package/{urllib.parse.quote(name, safe='')}")
+    return ids
 
 
 def dump(path: Path, data) -> None:
@@ -306,6 +363,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--analyzer", default="http://127.0.0.1:8104")
     ap.add_argument("--since", help='기록 시작: "2026-12-02 15:30" 또는 "6h"(지금부터 거슬러). 기본 24h')
+    ap.add_argument("--until", help='기록 끝: --since 와 같은 형식. 기본 지금')
     ap.add_argument("--traces", type=Path, help="상세를 담을 trace id 목록 파일(한 줄에 하나, # 주석). 없으면 종류별로 고른다")
     ap.add_argument("--compare", action="append", default=[], help="회차 비교 묶음: id,id[,id]. 두 번까지")
     ap.add_argument("--faults", type=Path, default=ROOT / "log" / "e2e" / "result.txt", help="원인 스위치 e2e 결과")
@@ -317,8 +375,11 @@ def main() -> int:
     a = ap.parse_args()
 
     api = Api(a.analyzer, a.timeout)
-    now = int(time.time() * 1e6)
+    now = parse_since(a.until, int(time.time() * 1e6)) if a.until else int(time.time() * 1e6)
     since = parse_since(a.since, now)
+    if a.until:  # 평소 기준(최근 7일)도 지금이 아니라 기록 끝에서 거슬러 잰다. 안 그러면 그 뒤에 쌓인 기록이 평소 값이 된다
+        BL.pop("baseline_window")
+        BL.update(baseline_from_us=str(now - 168 * HOUR_US), baseline_to_us=str(now))
     win = {"from": since, "to": now}
     t0 = time.time()
     print(f"기간 {datetime.fromtimestamp(since / 1e6):%m-%d %H:%M} ~ {datetime.fromtimestamp(now / 1e6):%m-%d %H:%M}")
@@ -337,6 +398,8 @@ def main() -> int:
     data: dict[str, object] = {"traces.json": rows}
     for path, (name, params) in fixed.items():
         data[name] = api.get(path, params or {}, baseline=params is not None)
+    maps = capture_route_maps(api, data, win)
+    deps_projects = capture_deps(api, data)
     threads = data["threads.json"]
     thread_files: dict[str, str] = {}
     for i, th in enumerate(threads):
@@ -412,7 +475,7 @@ def main() -> int:
     manifest = {
         "taken_at_us": now, "since_us": since, "label": a.label or time.strftime("%m-%d"), "list_cap": LIST_CAP,
         "metrics_source": None, "tour": tour, "traces": traces_meta, "threads": thread_files, "compare": cmp_meta, "skills": skills_meta,
-        "files": {path: name for path, (name, _) in fixed.items()},
+        "files": {path: name for path, (name, _) in fixed.items()}, "maps": maps, "deps": deps_projects,
     }
     try:
         manifest["metrics_source"] = api.get("/healthz", baseline=False).get("metrics_source")
@@ -445,6 +508,12 @@ def main() -> int:
     (OUT / "index.html").write_text(index, encoding="utf-8")
     for f in ("app.js", "styles.css", "tooltip.js", "map.js", "map.css", "deps.js", "deps.css", "ov.js", "ov.css", "logo.png", "favicon.png"):
         shutil.copyfile(WEB / f, OUT / f)
+    assets = OUT / "deps-assets"  # 의존성 탭이 /deps-assets 에서 읽는 depmap 그래프 그리기 파일과 d3(라이선스 포함)
+    shutil.rmtree(assets, ignore_errors=True)
+    (assets / "vendor").mkdir(parents=True)
+    shutil.copyfile(DEPS_WEB / "graph.js", assets / "graph.js")
+    for f in (DEPS_WEB / "vendor").iterdir():
+        shutil.copyfile(f, assets / "vendor" / f.name)
     shutil.rmtree(OUT / "data", ignore_errors=True)
     tmp.rename(OUT / "data")
 
