@@ -143,6 +143,8 @@ a.cap:hover{border-color:var(--sub)}
 .part h3{font-size:17px;line-height:1.4;margin:0 0 6px}
 .part code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.86em;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
 .part p code{white-space:nowrap}
+.part pre{margin:0 0 8px;padding:14px 16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font:13px/1.6 "IBM Plex Mono",ui-monospace,monospace}
+.part pre code{border:0;padding:0;background:none;font-size:inherit;white-space:pre}
 .cols{display:grid;gap:16px;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));margin-top:16px}
 .box{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--panel)}
 .box p{margin:0;font-size:15px}
@@ -221,6 +223,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
       <li><a href="#verify">검증</a></li>
       <li><a href="#how">동작 원리</a></li>
       <li><a href="#spring">웹 서버 연결</a></li>
+      <li><a href="#ai">AI 서버 연결</a></li>
       <li><a href="#adopt">들일 때 정할 것</a></li>
       <li><a href="#next">추후 확장</a></li>
     </ul>
@@ -795,6 +798,34 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
   </div>
 </section>
 
+<section class="part" id="ai">
+  <div class="wrap">
+    <h2>AI 서버는 계측 패키지를 불러 추적에 들어옵니다</h2>
+    <p class="lead">AI 서버(Python 3.11 이상)는 Tracer 의 계측 패키지 <code>reqtrace</code> 를 설치하고, 앱을 만든 뒤 <code>setup_tracing(app)</code> 을 한 번 부릅니다. FastAPI 로 들어오는 요청과 httpx·requests 로 나가는 호출이 구간으로 남습니다. <code>OTEL_TRACING_ENABLED=true</code> 일 때만 동작하고, gunicorn 처럼 워커를 나누는 서버는 워커마다 부릅니다.</p>
+    <pre><code>pip install "path/to/request-tracer/instrumentation/python[web,langchain]"
+
+from reqtrace import setup_tracing
+app = create_app()
+setup_tracing(app)</code></pre>
+    <h3 class="sub">모델·도구 호출은 호출 방식에 맞춰 하나를 고릅니다</h3>
+    <p class="note">자동 계측만으로는 모델 호출이 HTTP 구간으로만 남습니다. 모델·도구 집계, 토큰 수, 회사 밖 호출은 <code>chat &lt;모델&gt;</code>·<code>execute_tool &lt;도구&gt;</code> 이름의 구간(OpenTelemetry 생성형 AI 규약)으로 셉니다.</p>
+    <div class="cols" style="--n:3">
+      <div class="box"><h3>LangChain 에이전트 스트리밍</h3><p><code>astream_events</code> 이벤트를 <code>start_builder()</code> 로 만든 기록기에 넘깁니다. 모델 호출, 도구, 도구 안 모델 호출이 구간으로 남습니다. Deep Cowork 채팅이 이 방식입니다.</p></div>
+      <div class="box"><h3>LangChain 모델 직접 호출</h3><p>경로 함수를 <code>@trace_route</code> 로 감싸고, 모델 호출에 <code>callback_handlers()</code> 를 넘깁니다. <code>invoke</code>·<code>ainvoke</code>·<code>astream</code> 모두 같습니다.</p></div>
+      <div class="box"><h3>LangChain 없이 호출</h3><p>호출 지점을 <code>span()</code> 으로 감싸 <code>chat &lt;모델&gt;</code> 구간을 만들고, 모델 이름·제공자·토큰 수·보낸 글자 수를 규약 속성으로 넣습니다.</p></div>
+    </div>
+    <details><summary>자동으로 따라가지 않는 곳 (표로 보기)</summary>
+      <div class="scroll"><table class="stack"><thead><tr><th>경우</th><th>할 일</th></tr></thead><tbody>
+        <tr><td data-l="경우">스레드로 넘기는 작업</td><td data-l="할 일"><code>asyncio.to_thread</code> 는 요청을 따라가지만, 스레드 풀(<code>submit</code>, <code>run_in_executor</code>)과 <code>threading.Thread</code> 는 따라가지 않습니다. 작업마다 <code>contextvars.copy_context().run</code> 으로 요청 문맥을 복사해 넘깁니다</td></tr>
+        <tr><td data-l="경우">결과 글로 넘긴 오류</td><td data-l="할 일">도구가 실패를 예외 대신 결과 글로 바꾸는 자리에서 <code>tool_error_swallowed(도구, 오류 종류)</code> 를 부릅니다. 오류 원문은 남기지 않습니다</td></tr>
+        <tr><td data-l="경우">별도 프로세스</td><td data-l="할 일">프로세스 풀과 외부 프로그램(soffice 등)은 문맥을 나누지 않으므로 부모 쪽에서 <code>span()</code> 으로 감쌉니다</td></tr>
+        <tr><td data-l="경우">자동 계측이 없는 클라이언트</td><td data-l="할 일">DB 드라이버 등은 <code>span()</code> 으로 감쌉니다. Elasticsearch 파이썬 클라이언트 8.12 이하는 <code>es.&lt;동작&gt;</code> 이름으로 감싸고, 8.13.0 부터는 클라이언트가 스스로 구간을 남깁니다</td></tr>
+        <tr><td data-l="경우">브라우저(선택)</td><td data-l="할 일">OpenTelemetry JS 의 fetch 계측을 넣고, 웹 서버 CORS 에 <code>traceparent</code>·<code>tracestate</code> 헤더를 허용합니다</td></tr>
+      </tbody></table></div>
+    </details>
+  </div>
+</section>
+
 <section class="part" id="adopt">
   <div class="wrap">
     <h2>실제 서비스에 들일 때 정할 것</h2>
@@ -818,7 +849,7 @@ footer{color:var(--sub);font-size:14px;padding:0 0 48px}
     <details><summary>그대로 붙는 곳과 더할 곳 (표로 보기)</summary>
       <div class="scroll"><table class="stack"><thead><tr><th>구분</th><th>해당 부분</th></tr></thead><tbody>
         <tr><td data-l="구분">그대로 붙음</td><td data-l="해당 부분">FastAPI 요청, 임베딩·그림 인식 서버 호출, 웹 서버로 보내는 결과 알림, Elasticsearch 호출(파이썬 클라이언트 8.13.0 이 구간을 스스로 남김), 공통 원인 규칙 4개(느린 DB 쿼리, 외부 호출 대기, 평소보다 느림, 오류 연쇄)</td></tr>
-        <tr><td data-l="구분">연결 코드 필요</td><td data-l="해당 부분">검색 답변의 모델 호출(LangChain 콜백 연결), 사내 모델 제공자 이름, 서버 안 계산(임베딩 계산, 글자 뽑기, 군집화, 학습)을 감싸는 구간</td></tr>
+        <tr><td data-l="구분">연결 코드 필요</td><td data-l="해당 부분">검색 답변의 모델 호출 두 곳(LangChain 콜백 연결), 그림 인식(VLM) 추출이 모델을 HTTP 로 직접 부르는 세 곳(모델 호출 구간으로 감쌈), 사내 모델 제공자 이름(모델 이름이 <code>/</code> 로 시작하면 사내), 스레드 풀 작업의 문맥 복사, 텍스트 추출 프로세스 풀과 서버 안 계산(임베딩 계산, 군집화, 학습)을 감싸는 구간</td></tr>
         <tr><td data-l="구분">응답 뒤 작업</td><td data-l="해당 부분">「접수됐다」고 먼저 답하고 뒤에서 도는 벡터화·학습 작업은 같은 추적 안에서 「응답 뒤 작업」으로 나뉘어, 요청 목록의 응답 시간과 「평소」 값에 섞이지 않습니다</td></tr>
         <tr><td data-l="구분">새 원인 규칙</td><td data-l="해당 부분">Deep Cowork 규칙은 대부분 맞지 않습니다. 임베딩 서버 지연, 벡터 검색 지연, 결과 알림 실패, 작업 시간 초과 같은 후보는 실제 기록으로 재 본 뒤 정합니다</td></tr>
         <tr><td data-l="구분">확장할 때 정할 것</td><td data-l="해당 부분">질문 한 건이 검색 요청과 답변 요청 둘로 들어옵니다. 두 요청을 한 추적으로 묶는 방법은 이 서버를 부르는 쪽과 함께 정합니다</td></tr>
