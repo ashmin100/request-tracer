@@ -164,7 +164,8 @@
     const el = document.getElementById('demoNote');
     if (el) { el.hidden = true; el.innerHTML = ''; }
   });
-  const traceLinks = m => Object.entries(m.traces).map(([id, t]) => `<a href="#/trace/${esc(id)}">${esc(t.label)}</a>`).join(' · ');
+  const picked = m => Object.entries(m.traces).filter(([, t]) => t.pick !== false); // 고르지 않은 요청은 상세만 담는다
+  const traceLinks = m => picked(m).map(([id, t]) => `<a href="#/trace/${esc(id)}">${esc(t.label)}</a>`).join(' · ');
 
   /* ---------- 응답 ---------- */
   const json = (data, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
@@ -354,7 +355,7 @@
     if (!m) return;
     const list = document.getElementById('demoPickList');
     if (list) {
-      list.innerHTML = Object.entries(m.traces).map(([id, t]) => `<li><a href="#/trace/${esc(id)}">${esc(t.label)}</a>${t.preview ? ` <span>${esc(t.preview)}</span>` : ''}</li>`).join('');
+      list.innerHTML = picked(m).map(([id, t]) => `<li><a href="#/trace/${esc(id)}">${esc(t.label)}</a>${t.preview ? ` <span>${esc(t.preview)}</span>` : ''}</li>`).join('');
       list.addEventListener('click', e => { if (e.target.closest('a')) document.getElementById('demoPicks').open = false; });
     }
     const view = document.getElementById('view');
