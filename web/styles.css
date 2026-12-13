@@ -384,6 +384,7 @@ tr.row td.nmcell{overflow-wrap:anywhere}
 .chain div::before{content:"";position:absolute;left:1px;top:6px;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:2px solid var(--red);background:color-mix(in srgb,var(--red) 16%,var(--bg));z-index:1}
 .chain div::after{content:"";position:absolute;left:6px;top:12px;bottom:-6px;width:2px;background:var(--red)}
 .chain div:last-child{padding-bottom:3px}.chain div:last-child::after{display:none}
+.chain-n{margin-top:10px;font-size:12.5px;font-weight:600;color:var(--mute)}
 .swal{display:inline-block;font:600 11px/1 var(--disp);padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--amber) 22%,transparent);color:var(--ambt);white-space:nowrap}
 .swal.cnl{background:color-mix(in srgb,var(--slate) 20%,transparent);color:var(--mute)}
 .box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}

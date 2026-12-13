@@ -79,7 +79,7 @@ Tracer 는 사용자 요청 하나가 브라우저, 웹 서버, AI 서버, 언�
 - **세는 것.** 실패로 끝난 구간(오류가 부모로 번졌으면 처음 난 곳 하나)과, 도구가 예외 대신 결과 글로 넘긴 오류(`tool.error_swallowed` 표시)입니다. 사용자가 중단한 요청과 사전 검사 차단은 실패로 세지 않습니다.
 - **묶는 기준.** 서비스·구간 이름·처리 방식과 오류 지문이 같으면 한 묶음입니다. 지문은 메시지의 숫자·경로·주소·따옴표 안 값을 자리표시로 바꾼 것이라 `timeout after 30s` 와 `timeout after 45s` 가 한 묶음이 됩니다.
 - **자동 분석.** 묶음마다 건수와 요청 수, 3건 이상이 10분 안에 몰렸으면 그 간격, 잡힌 원인 규칙, 어느 도구 안에서 났는지를 문장으로 붙입니다.
-- **오류가 이어진 경로.** 가장 최근 건의 오류 구간에서 부모를 따라 맨 위 구간(요청 시작)까지 올라갑니다. 같은 주소가 서비스 경계 양쪽에 나오므로 「보낸 호출」·「받은 요청」으로 구분합니다.
+- **오류가 이어진 경로.** 건마다 오류 구간에서 부모를 따라 맨 위 구간(요청 시작)까지 올라갑니다. 같은 묶음이라도 어느 도구 안에서 났는지, 어느 입구로 들어왔는지에 따라 경로가 다를 수 있어서, 경로마다 건수를 붙여 많은 순으로 보여 줍니다(3가지를 넘으면 나머지는 접음). 같은 주소가 서비스 경계 양쪽에 나오므로 「보낸 호출」·「받은 요청」으로 구분합니다.
 
 <img src="docs/readme/errors.webp" alt="오류 화면. 오류 묶음 목록과 오류가 이어진 경로" width="100%">
 
@@ -464,7 +464,7 @@ depmap
 ## 테스트
 
 ```bash
-(cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 543개
+(cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 547개
 (cd instrumentation/python && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)   # 계측 패키지 102개
 (cd depmap && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run python -m pytest -q)          # depmap 56개(PyPI 접속 4개는 DEPMAP_NETWORK=1 일 때만)
 examples/e2e_faults.sh                                                              # 서버를 모두 띄운 뒤 실행

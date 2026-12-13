@@ -139,3 +139,51 @@ def test_chain_shows_path_for_bare_http_client_spans():
     chain = _chain_text(t, t.spans[2], "RuntimeError")
     assert chain[1] == "POST /api/chat/text-stream (보낸 호출)"
     assert chain[2] == "POST /api/chat-agent/stream (받은 요청)"
+
+
+def _fetch_fail(tid, t0, tool):
+    return tr(
+        sp("POST /chat", t0, t0 + 5, id=f"{tid}r", kind="server"),
+        sp(f"execute_tool {tool}", t0 + 1, t0 + 3, id=f"{tid}t", parent=f"{tid}r"),
+        sp("file.fetch_text", t0 + 1, t0 + 2, id=f"{tid}f", parent=f"{tid}t", kind="client", error=True, msg="HTTP 404"),
+        trace_id=tid,
+    )
+
+
+def test_group_lists_each_path_with_count_most_common_first():
+    # 같은 오류가 서로 다른 도구 안에서 났다. 마지막 건(summary)만 보여 주면 더 많은 쪽이 가려진다
+    traces = [_fetch_fail("a", 0, "load_file_content"), _fetch_fail("b", 60, "load_file_content"),
+              _fetch_fail("c", 120, "summary")]
+    [g] = group_errors(traces, {})
+    assert [(p.count, p.path[1]) for p in g.chains] == [(2, "execute_tool load_file_content"), (1, "execute_tool summary")]
+    assert g.chain == g.chains[0].path  # 대표 경로는 가장 많은 경로
+    assert "경로가 2가지" in g.analysis and "2건" in g.analysis
+
+
+def test_single_path_group_keeps_one_chain():
+    [g] = group_errors([_trace("a", 0), _trace("b", 60)], {})
+    assert len(g.chains) == 1 and g.chains[0].count == 2 and g.chains[0].path == g.chain
+    assert "가지" not in g.analysis
+
+
+def test_paths_sharing_next_step_do_not_read_as_diverging_there():
+    # 두 경로 모두 바로 위가 같은 도구이고 맨 위 입구만 다르다
+    def t(tid, t0, entry):
+        return tr(
+            sp(entry, t0, t0 + 5, id=f"{tid}r", kind="server"),
+            sp("execute_tool summary", t0 + 1, t0 + 3, id=f"{tid}t", parent=f"{tid}r"),
+            sp("file.fetch_text", t0 + 1, t0 + 2, id=f"{tid}f", parent=f"{tid}t", kind="client", error=True, msg="HTTP 404"),
+            trace_id=tid,
+        )
+    [g] = group_errors([t("a", 0, "POST /chat"), t("b", 60, "POST /chat"), t("c", 120, "POST /agent")], {})
+    assert len(g.chains) == 2
+    assert "오류가 execute_tool summary 쪽으로 이어졌다. 경로는 2가지다(가장 많은 경로 2건)." in g.analysis
+
+
+def test_path_count_is_said_even_when_most_common_path_is_the_origin_alone():
+    def root_err(tid, t0):
+        return tr(sp("file.fetch_text", t0, t0 + 1, id=f"{tid}f", kind="client", error=True, msg="HTTP 404"), trace_id=tid)
+    traces = [root_err("a", 0), root_err("b", 60), _fetch_fail("c", 120, "summary")]
+    [g] = group_errors(traces, {})
+    assert len(g.chains) == 2 and len(g.chain) == 1
+    assert "경로가 2가지" in g.analysis
