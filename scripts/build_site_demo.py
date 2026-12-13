@@ -353,6 +353,18 @@ def capture_deps(api: Api, data: dict) -> list[str]:
     return ids
 
 
+def map_trace_ids(data: dict) -> set[str]:
+    """서비스 지도(주소 조합 포함)가 누를 수 있게 가리키는 요청. 질문 없는 추적(서버 기동 등)도 들어 있어 요청 목록에 없을 수 있다."""
+    out = set()
+    for name, v in data.items():
+        if name == "service-map.json" or name.startswith("map/"):
+            for n in (v or {}).get("nodes") or []:
+                out |= {t["trace_id"] for t in n.get("slow_traces") or [] if t.get("trace_id")}
+            if ((v or {}).get("flow") or {}).get("trace_id"):
+                out.add(v["flow"]["trace_id"])
+    return out
+
+
 def other_meta(row: dict) -> dict:
     """고르지 않은 요청의 메타. 안내 줄의 「상세가 담긴 요청」 목록에는 넣지 않는다(pick: false)."""
     return {"label": "", "kinds": [], "pick": False, "preview": (row.get("query_preview") or row.get("root_name") or "")[:60]}
@@ -427,6 +439,7 @@ def refresh_analysis(api: Api) -> int:
     """지금 data/ 의 기간·요청은 그대로 두고, 원인 규칙이 들어가는 자료만 다시 받는다.
 
     다시 받는 것: 요청 목록, 현황, 오류, 서비스 지도(주소 조합 포함), 대화, 요청 상세, 회차 비교.
+    지도가 가리키는 요청 중 상세가 없는 것은 더한다.
     두는 것: 스킬 점검(다시 받으면 GitHub 를 다시 읽는다), 패키지 의존성, 서버 로그 줄, 구간 분포, 보안·지표.
     """
     folder = OUT / "data"
@@ -436,7 +449,7 @@ def refresh_analysis(api: Api) -> int:
     BL.update(baseline_from_us=str(now - 168 * HOUR_US), baseline_to_us=str(now))
     win = {"from": since, "to": now}
     rows = sorted(list_traces(api, since, now), key=lambda r: -r["started_us"])
-    if {r["trace_id"] for r in rows} != set(manifest["traces"]):
+    if not {r["trace_id"] for r in rows} <= set(manifest["traces"]):
         print("요청 목록이 담긴 상세와 달라 멈춘다(data/ 는 그대로). 기록이 지워졌거나 기간이 다르다", file=sys.stderr)
         return 1
     data: dict[str, object] = {"traces.json": rows}
@@ -453,6 +466,9 @@ def refresh_analysis(api: Api) -> int:
         return 1
     for tid, meta in manifest["traces"].items():
         data[meta["file"]] = api.get(f"/api/traces/{tid}")
+    for tid in sorted(map_trace_ids(data) - set(manifest["traces"])):
+        manifest["traces"][tid] = capture_trace(api, tid, other_meta({}), data)
+        print(f"  지도가 가리키는 요청 상세 더함 {tid[:8]}")
     for c in manifest["compare"]:
         data[c["file"]] = api.post("/api/compare", {"trace_ids": c["ids"]})
     tour = tour_picks(rows)
@@ -471,6 +487,7 @@ def refresh_analysis(api: Api) -> int:
     for f in (x for x in tmp.rglob("*") if x.is_file()):
         f.replace(folder / f.relative_to(tmp))
     shutil.rmtree(tmp)
+    dump(folder / "manifest.json", manifest)
     print(f"원인 자료 {len(data)}개 다시 받음 · API 호출 {api.calls}회")
     return 0
 
@@ -573,6 +590,8 @@ def main() -> int:
     for r in rows:
         if r["trace_id"] not in traces_meta:
             traces_meta[r["trace_id"]] = capture_trace(api, r["trace_id"], other_meta(r), data, details.get(r["trace_id"]))
+    for tid in sorted(map_trace_ids(data) - set(traces_meta)):
+        traces_meta[tid] = capture_trace(api, tid, other_meta({}), data)
 
     cmp_meta = []
     for i, c in enumerate(presets):
