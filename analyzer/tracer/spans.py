@@ -59,6 +59,14 @@ def is_http_client(s: Span) -> bool:
     return s.kind == "client" and any(k in s.attrs for k in keys)
 
 
+_MODEL_API = re.compile(r"/(chat/)?completions$|/messages$|:(stream)?generateContent$")
+
+
+def is_model_api(s: Span) -> bool:
+    """모델 API 로 나간 HTTP 호출(OpenAI 호환·Anthropic·Gemini 경로). 모델 호출 구간과 같은 일이다."""
+    return is_http_client(s) and bool(_MODEL_API.search(display_name(s)))
+
+
 def is_asgi_internal(s: Span) -> bool:
     """FastAPI 자동 계측이 SSE 조각마다 만드는 내부 구간."""
     return s.name.endswith((" http send", " http receive"))

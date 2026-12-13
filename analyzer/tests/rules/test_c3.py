@@ -58,3 +58,23 @@ def test_llm_spans_are_not_c3():
     b = Baseline({"duration:ai-server:chat qwen": [1300.0] * 5})
     t = tr(*base_spans(20), sp("chat qwen", 1, 17.3, parent="run", kind="client"))
     assert only(run_rules(t, b, []), "C3") == []
+
+
+def test_does_not_fire_off_critical_path():
+    # es.search 가 느려도 같은 시간에 더 늦게 끝난 모델 호출을 기다렸다면, es.search 를 줄여도 전체는 그대로다
+    t = tr(*base_spans(5), sp("es.search", 1, 2.2, parent="run"), sp("chat qwen", 1, 4.9, parent="run", kind="client"))
+    assert only(run_rules(t, B, []), "C3") == []
+
+
+def test_fires_on_critical_path_after_parallel_work():
+    t = tr(*base_spans(5), sp("chat qwen", 0.2, 0.9, parent="run", kind="client"), sp("es.search", 1, 2.2, id="q", parent="run"))
+    [c] = only(run_rules(t, B, []), "C3")
+    assert c.span_id == "q"
+
+
+def test_model_api_http_calls_are_not_c3():
+    # 모델 호출의 HTTP 구간도 모델 호출과 같다. 생성 속도·대기열 규칙이 맡는다
+    b = Baseline({"duration:ai-server:POST /v1/chat/completions@10.0.0.5:8000": [350.0] * 5})
+    t = tr(*base_spans(10), sp("POST", 1, 5.2, parent="run", kind="client",
+                               attrs={"url.full": "http://10.0.0.5:8000/v1/chat/completions"}))
+    assert only(run_rules(t, b, []), "C3") == []
