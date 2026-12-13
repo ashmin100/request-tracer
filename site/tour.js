@@ -71,7 +71,7 @@
       prep: () => treeView('causes'),
       target: () => [$('.tsum'), $('.mini')].filter(Boolean),
       title: '22.4초 동안 구간 141개를 거쳤어요',
-      body: '맨 위 줄에 전체 시간과 평소 시간(21.0초)이 나와요. 아래 그림은 구간 141개를 시간순으로 펼친 거예요.',
+      body: '맨 위 줄에 전체 시간과 평소 시간(가운데값 21.0초)이 나와요. 아래 그림은 구간 141개를 시간순으로 펼친 거예요.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -166,7 +166,7 @@
       prep: () => showSkill('#skResult .skcnt'),
       target: () => (/playwright-cli/.test(($('#skResult .sksum') || {}).textContent || '') ? [$('#skResult .sksum'), $('#skResult .skcnt'), $('#skResult .skauto')].filter(shown) : null),
       title: '확인 없이 실행되는 명령부터 보여 줘요',
-      body: 'Playwright CLI 스킬은 파일 34개에서 위험 중간 6건이 나왔어요. 그중 1개는 사람이 승인하지 않아도 실행되는 명령이라 맨 위에 따로 모았어요.',
+      body: 'Playwright CLI 스킬은 파일 36개에서 위험 중간 8건이 나왔어요. 그중 3개는 사람이 승인하지 않아도 실행되는 명령이라 맨 위에 따로 모았어요.',
     },
     {
       route: '#/skills',
