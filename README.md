@@ -192,7 +192,7 @@ AI 서버 규칙 11개(R1-R11)와 서비스 공통 규칙 6개(C1-C6)입니다. 
 | C3 평소보다 느림 | 임계 경로(요청이 끝나기까지 실제로 기다린 구간 사슬) 위의 구간이 200ms 이상이고 같은 이름 구간 평소 중앙값의 3배 이상(표본 5개 이상일 때만). 모델 호출은 R1·R3 이 맡음 | 낮음 |
 | C4 오류 연쇄 | 자식 구간 오류가 부모 오류로 이어진 경로. 처음 난 오류에 표시 | 높음 |
 | C5 같은 호출 반복 | 같은 부모 아래 같은 DB 쿼리(값만 다른 문장)나 같은 HTTP 호출이 겹치지 않고 6번 이상, 합계 50ms 초과. 모델 API 호출은 제외 | 중간 |
-| C6 순서대로 기다린 호출 | 같은 부모 아래 서로 다른 HTTP 호출 3개 이상을 하나씩 기다려, 동시에 보냈다면 2초 이상 줄었을 때. DB 쿼리는 구간마다 30ms 이상, 줄일 시간 100ms 이상 | 낮음 |
+| C6 순서대로 기다린 호출 | 같은 부모 아래 서로 다른 HTTP 호출 3개 이상을 하나씩 기다려, 동시에 보냈다면 2초 이상 줄었을 때. DB 쿼리는 구간마다 30ms 이상, 줄일 시간 100ms 이상. 모델 API 호출은 제외 | 낮음 |
 
 </details>
 
@@ -464,7 +464,7 @@ depmap
 ## 테스트
 
 ```bash
-(cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 541개
+(cd analyzer && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)                # 분석 API 543개
 (cd instrumentation/python && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run pytest -q)   # 계측 패키지 102개
 (cd depmap && UV_PROJECT_ENVIRONMENT=$PWD/.venv uv run python -m pytest -q)          # depmap 56개(PyPI 접속 4개는 DEPMAP_NETWORK=1 일 때만)
 examples/e2e_faults.sh                                                              # 서버를 모두 띄운 뒤 실행

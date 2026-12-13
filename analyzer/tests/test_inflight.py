@@ -151,3 +151,15 @@ def test_cut_synthesized_span_not_in_baseline_or_stats():
     assert "duration:ai-server:chat qwen" not in Baseline.from_traces([m]).records
     with TestClient(app_with([t], now_s=9 + 601)) as c:
         assert all(s["name"] != "chat qwen" for s in c.get("/api/stats/spans").json())
+
+
+def test_overview_counts_only_user_requests_like_the_list():
+    # 서버 기동 때 DB 만들기·페이지 로드·OPTIONS 만 있는 추적은 요청 목록처럼 현황에서도 세지 않는다
+    boot = tr(sp("CREATE TABLE demo.users", 0, 0.01, kind="client", service="demo-spring", attrs={"db.system": "h2"}),
+              trace_id="4" * 32)
+    page = tr(sp("documentLoad", 0, 0.3, service="demo-front"), trace_id="5" * 32)
+    pre = tr(sp("OPTIONS", 0, 0.002, kind="server", service="demo-spring", attrs={"http.request.method": "OPTIONS"}),
+             trace_id="6" * 32)
+    with TestClient(app_with([finished(), boot, page, pre], now_s=12.5)) as c:
+        assert len(c.get("/api/traces").json()) == 1
+        assert c.get("/api/overview").json()["requests"] == 1

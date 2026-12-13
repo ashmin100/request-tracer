@@ -54,3 +54,10 @@ def test_db_queries_under_30ms_are_ignored():
 def test_same_call_repeated_is_left_to_c5():
     t = tr(*base_spans(9), *[call(i, 0.2 + i * 1.3, 1.4 + i * 1.3, path="same") for i in range(6)])
     assert run(t) == []
+
+
+def test_model_api_calls_are_not_counted():
+    # 에이전트는 앞 답을 보고 다음 모델 호출을 정하므로, 모델 API 를 차례로 부르는 것은 원인이 아니다
+    t = tr(*base_spans(6), call(0, 0.2, 1.4, path="v1/chat/completions"), call(1, 1.5, 2.7),
+           call(2, 2.8, 4.0, path="v1/chat/completions"), call(3, 4.1, 5.3))
+    assert run(t) == []

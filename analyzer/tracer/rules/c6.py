@@ -3,11 +3,12 @@
 동시에 보냈다면 줄일 수 있었던 시간(합계 - 가장 긴 것)으로 판정한다. 기준은 Sentry Consecutive HTTP
 (3개 이상, 2000ms 이상)·Consecutive DB Queries(구간마다 30ms 이상, 100ms 이상) 기본값. 호출끼리 앞 결과를
 쓰는지는 기록으로 알 수 없어 "확인해 볼 곳"으로만 알린다. 같은 호출을 반복한 줄은 C5 가 맡는다.
+모델 API 호출은 뺀다. 에이전트는 앞 답을 보고 다음 호출을 정하므로 차례로 부르는 게 정상이다.
 """
 
 from tracer.rules.base import Cause, RuleContext
 from tracer.rules.c5 import repeat_key
-from tracer.spans import fmt_dur, is_db, is_http_client, is_llm
+from tracer.spans import fmt_dur, is_db, is_http_client, is_llm, is_model_api
 
 RULE_ID = "C6"
 
@@ -27,7 +28,7 @@ def check(ctx: RuleContext) -> list[Cause]:
     cfg = ctx.cfg
     groups: dict[tuple[str | None, str], list] = {}
     for s in ctx.trace.spans:
-        if is_llm(s):
+        if is_llm(s) or is_model_api(s):
             continue
         if is_http_client(s) and not is_db(s):
             groups.setdefault((s.parent_id, "http"), []).append(s)
