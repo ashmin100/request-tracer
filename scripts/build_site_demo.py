@@ -10,11 +10,13 @@ data/ 는 실행할 때 분석 API 에서 새로 떠서 통째로 바꾼다. 다
   python3 scripts/build_site_demo.py --since "2026-12-02 15:30"
   python3 scripts/build_site_demo.py --traces ids.txt --compare id1,id2 --compare id3,id4
   python3 scripts/build_site_demo.py --since "2026-12-02 15:30" --until "2026-12-02 17:07" --traces ids.txt
+  python3 scripts/build_site_demo.py --fill-details   # 지금 data/ 에 빠진 요청 상세만 더한다
 
 패키지 의존성 탭 데이터(data/deps/)는 analyzer 가 넘겨주는 depmap 에서 뜬다. 주변 그래프는 패키지·단계마다 뜨면 너무 커서
 lock 의 노드·간선 전체만 뜨고 static-deps.js 가 depmap 과 같은 계산을 한다(scripts/check_site_deps.mjs 로 실제 응답과 비교).
 서비스 지도는 주소(route)·노드로 거른 결과도 조합마다 떠 둔다.
 
+요청 상세는 목록의 모든 요청을 담는다. 그중 종류별로 고른 요청(--traces 가 없을 때)만 로그 줄과 안내 줄 목록에 들어간다.
 data/manifest.json 의 tour 에 안내(튜토리얼)가 가리킬 대표 요청 id 를 이름 붙여 남긴다(느린 요청·원인 많은 요청 등).
 평소 기준은 화면 기본값(최근 7일·같은 구간·300건)으로만 뜬다. 결과에 비밀 모양 문자열이 있으면 data/ 를 바꾸지 않고 실패한다.
 표준 라이브러리만 쓴다.
@@ -351,6 +353,76 @@ def capture_deps(api: Api, data: dict) -> list[str]:
     return ids
 
 
+def other_meta(row: dict) -> dict:
+    """고르지 않은 요청의 메타. 안내 줄의 「상세가 담긴 요청」 목록에는 넣지 않는다(pick: false)."""
+    return {"label": "", "kinds": [], "pick": False, "preview": (row.get("query_preview") or row.get("root_name") or "")[:60]}
+
+
+def capture_trace(api: Api, tid: str, meta: dict, data: dict, d: dict | None = None,
+                  logs: tuple[list[str], list[str]] | None = None) -> dict:
+    """요청 한 건의 상세와 구간별 평소 분포(logs 를 주면 로그 줄도)를 data 에 넣고 meta 에 파일 이름을 적는다."""
+    d = d or api.get(f"/api/traces/{tid}")
+    meta["file"] = f"trace/{tid}.json"
+    data[meta["file"]] = d
+    if logs:
+        default_files, all_files = logs
+        meta["logs"] = f"logs/{tid}.json"
+        try:
+            data[meta["logs"]] = {
+                "default_files": default_files,
+                "default": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(default_files), "archive": 0}, baseline=False),
+                "all": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(all_files), "archive": 1}, baseline=False),
+            }
+        except urllib.error.HTTPError as e:
+            print(f"  로그 못 읽음 {tid[:8]}: HTTP {e.code}")
+            del meta["logs"]
+    keys = sorted({(s["name"], s.get("service") or "") for s in d.get("spans") or [] if not s.get("in_progress")})
+
+    def dist(k):
+        p = {"name": k[0], "trace_id": tid, **({"service": k[1]} if k[1] else {})}
+        try:
+            return f"{k[0]}\t{k[1]}", api.get("/api/stats/spans/distribution", p)
+        except urllib.error.HTTPError:
+            return f"{k[0]}\t{k[1]}", None
+    with ThreadPoolExecutor(4) as ex:
+        meta["dist"] = f"spandist/{tid}.json"  # dist/ 는 .gitignore 에 걸린다
+        data[meta["dist"]] = {k: v for k, v in ex.map(dist, keys) if v is not None}
+    return meta
+
+
+def fill_details(api: Api) -> int:
+    """지금 data/ 는 그대로 두고, 목록에 있는데 상세가 없는 요청만 받아 더한다. 로그 줄은 받지 않는다."""
+    folder = OUT / "data"
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    rows = json.loads((folder / "traces.json").read_text(encoding="utf-8"))
+    now = manifest["taken_at_us"]  # 처음 뜰 때처럼 평소 기준을 기록 끝에서 7일로 잰다
+    BL.pop("baseline_window", None)
+    BL.update(baseline_from_us=str(now - 168 * HOUR_US), baseline_to_us=str(now))
+    new: dict[str, object] = {}
+    added = [r for r in rows if r["trace_id"] not in manifest["traces"]]
+    for r in added:
+        manifest["traces"][r["trace_id"]] = capture_trace(api, r["trace_id"], other_meta(r), new)
+        print(f"  {r['trace_id'][:8]} {r.get('root_name') or ''}")
+    if not added:
+        print("빠진 상세 없음")
+        return 0
+    tmp = OUT / "data.fill"
+    shutil.rmtree(tmp, ignore_errors=True)
+    for name, v in new.items():
+        dump(tmp / name, v)
+    hits = secret_hits(tmp)
+    if hits:
+        print("비밀 모양 문자열이 있어 멈춘다(data/ 는 그대로):", *hits[:30], sep="\n  ", file=sys.stderr)
+        return 1
+    for f in (x for x in tmp.rglob("*") if x.is_file()):
+        (folder / f.relative_to(tmp)).parent.mkdir(parents=True, exist_ok=True)
+        f.replace(folder / f.relative_to(tmp))
+    shutil.rmtree(tmp)
+    dump(folder / "manifest.json", manifest)
+    print(f"상세 {len(added)}건 더함 · API 호출 {api.calls}회")
+    return 0
+
+
 def dump(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -372,9 +444,12 @@ def main() -> int:
     ap.add_argument("--max-mb", type=float, default=15.0)
     ap.add_argument("--scan", type=int, default=40, help="웹 검색·스킬 요청을 찾으려고 상세를 열어 볼 최근 채팅 요청 수")
     ap.add_argument("--timeout", type=float, default=180)
+    ap.add_argument("--fill-details", action="store_true", help="지금 data/ 를 두고 목록에 있는데 상세가 없는 요청만 더한다")
     a = ap.parse_args()
 
     api = Api(a.analyzer, a.timeout)
+    if a.fill_details:
+        return fill_details(api)
     now = parse_since(a.until, int(time.time() * 1e6)) if a.until else int(time.time() * 1e6)
     since = parse_since(a.since, now)
     if a.until:  # 평소 기준(최근 7일)도 지금이 아니라 기록 끝에서 거슬러 잰다. 안 그러면 그 뒤에 쌓인 기록이 평소 값이 된다
@@ -433,35 +508,16 @@ def main() -> int:
     default_files = sorted({f for s in services for f in s.get("files_default") or []})
     all_files = sorted({f for s in services for f in s.get("files_allowed") or []})
     traces_meta: dict[str, dict] = {}
+    logs = (default_files, all_files) if src.get("enabled") and all_files else None
     for tid, kinds in chosen.items():
-        d = details.get(tid) or api.get(f"/api/traces/{tid}")
-        meta = {"label": label_of(kinds), "kinds": kinds, "file": f"trace/{tid}.json",
-                "preview": ((by_id.get(tid) or {}).get("query_preview") or d.get("root_name") or "")[:60]}
-        data[meta["file"]] = d
-        if src.get("enabled") and all_files:
-            meta["logs"] = f"logs/{tid}.json"
-            try:
-                data[meta["logs"]] = {
-                    "default_files": default_files,
-                    "default": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(default_files), "archive": 0}, baseline=False),
-                    "all": api.get(f"/api/traces/{tid}/logs", {"files": ",".join(all_files), "archive": 1}, baseline=False),
-                }
-            except urllib.error.HTTPError as e:
-                print(f"  로그 못 읽음 {tid[:8]}: HTTP {e.code}")
-                del meta["logs"]
-        keys = sorted({(s["name"], s.get("service") or "") for s in d.get("spans") or [] if not s.get("in_progress")})
-
-        def dist(k, tid=tid):
-            p = {"name": k[0], "trace_id": tid, **({"service": k[1]} if k[1] else {})}
-            try:
-                return f"{k[0]}\t{k[1]}", api.get("/api/stats/spans/distribution", p)
-            except urllib.error.HTTPError:
-                return f"{k[0]}\t{k[1]}", None
-        with ThreadPoolExecutor(4) as ex:
-            meta["dist"] = f"spandist/{tid}.json"  # dist/ 는 .gitignore 에 걸린다
-            data[meta["dist"]] = {k: v for k, v in ex.map(dist, keys) if v is not None}
+        meta = capture_trace(api, tid, {"label": label_of(kinds), "kinds": kinds}, data, details.get(tid), logs)
+        meta["preview"] = ((by_id.get(tid) or {}).get("query_preview") or data[meta["file"]].get("root_name") or "")[:60]
         traces_meta[tid] = meta
-        print(f"  {tid[:8]} {meta['label']:<28} 구간 이름 {len(keys)}개")
+        print(f"  {tid[:8]} {meta['label']:<28} 구간 이름 {len(data[meta['dist']])}개")
+    # 고르지 않은 요청도 상세는 담는다. 안 담으면 목록·데이터 보안·지도에서 눌렀을 때 「찾을 수 없음」이 뜬다
+    for r in rows:
+        if r["trace_id"] not in traces_meta:
+            traces_meta[r["trace_id"]] = capture_trace(api, r["trace_id"], other_meta(r), data, details.get(r["trace_id"]))
 
     cmp_meta = []
     for i, c in enumerate(presets):

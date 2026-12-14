@@ -1,0 +1,1 @@
+{"POST /api/demo/login\tdemo-spring":{"name":"POST /api/demo/login","count":1,"p50_ms":3.8,"p90_ms":3.8,"min_ms":3.8,"max_ms":3.8,"bins":[{"lo_ms":3.8,"hi_ms":3.8,"n":1}],"basis":"지정 기간 · 1건","note":null}}
