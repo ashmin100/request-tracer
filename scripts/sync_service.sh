@@ -20,7 +20,8 @@ trap 'echo "중간에 멈췄다. 지금 service 브랜치에 있다. 합치는 �
 if ! out="$(git merge --no-ff --no-commit main 2>&1)" && [ -z "$(git diff --name-only --diff-filter=U)" ]; then
   echo "$out" >&2; git merge --abort 2>/dev/null || true; git switch -q "$back"; exit 1
 fi
-git rm -rq --ignore-unmatch -- "${DEMO_ONLY[@]}"
+# main 에서 새로 생긴 데모 파일은 합치는 중에 "새로 추가할 파일"로 올라가 있어 -f 없이는 git rm 이 멈춘다
+git rm -rqf --ignore-unmatch -- "${DEMO_ONLY[@]}"
 
 left="$(git diff --name-only --diff-filter=U)"
 if [ -n "$left" ]; then
