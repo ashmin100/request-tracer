@@ -46,7 +46,7 @@
 
   /* ---------- 단계 ----------
      route: 옮길 해시 · ready: prep 전에 기다릴 선택자 · prep: 화면 상태 맞추기
-     target: 가리킬 요소(하나 또는 배열, 없으면 화면 가운데 카드) · note: 본문 아래 작은 글 */
+     target: 가리킬 요소(하나 또는 배열, 없으면 화면 가운데 카드) · more: 「자세히」를 펼치면 보이는 글 · note: 본문 아래 작은 글 */
   const STEPS = [
     {
       title: '느린 요청, 어디서 멈췄는지 찾아봐요',
@@ -64,6 +64,7 @@
       },
       title: '같은 질문을 보낸 요청이 3건 있어요',
       body: '한 줄이 질문 한 번이에요. 「첨부 파일을 세 줄로」로 찾으면 3건이 남고, 22.4초 걸린 요청에 「저장 대기」가 붙어 있어요. 이 요청을 열어 볼게요.',
+      more: '검색은 질문 내용과 요청 번호에서 찾아요. 원인 칸에는 원인 규칙 17개 중 걸린 것이 붙어요. 29.3초 요청은 「모델 서버 대기열」, 15.7초 요청은 저장 자체가 4.6초 걸린 「저장 대기」예요. 22.4초 요청은 저장 자체는 빨랐는데 기다린 시간이 길어서 따라가 볼게요.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -72,6 +73,7 @@
       target: () => [$('.tsum'), $('.mini')].filter(Boolean),
       title: '22.4초 동안 구간 141개를 거쳤어요',
       body: '맨 위 줄에 전체 시간과 평소 시간(가운데값 21.0초)이 나와요. 아래 그림은 구간 141개를 시간순으로 펼친 거예요.',
+      more: '평소 시간은 같은 경로로 들어온 요청 시간의 가운데값이에요. 비교할 기간과 묶음은 위쪽 「평소: 최근 7일 · 같은 구간 · 300건」에서 바꿔요. 서비스 2는 웹 서버와 AI 서버예요. 토큰 25.4k / 353 은 모델에 넣은 입력과 받은 출력이고, 입력 중 23.5k 는 모델 서버 캐시에서 읽었어요.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -94,6 +96,7 @@
       },
       title: '요약 도구 안에서 15초가 비어 있어요',
       body: '요약 도구는 17.1초 걸렸는데 안쪽 모델 호출은 1.9초 만에 끝났어요. 빗금 칠한 15.0초 동안은 기록된 작업이 없어요.',
+      more: '막대 하나가 구간 하나의 시작과 길이예요. 빗금 줄 「하위 기록 없는 시간」은 구간 안에서 아래 구간이 하나도 덮지 않은 빈칸이 1초 이상이고 부모 구간 길이의 30% 이상일 때 그려요. 이 빈칸이 끝난 뒤에 사용량 저장(es.write, 81ms)이 나와요.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -102,6 +105,7 @@
       target: () => { const p = $('#p-causes'); return p && p.children.length ? [p.closest('.side').querySelector('.tabs'), p] : null; },
       title: '저장 앞에서 15초 기다렸어요',
       body: '원인 카드가 「저장 대기 15.08초」를 짚었어요. 저장 자체(ES 쓰기)는 0.08초였으니, 느린 건 저장이 아니라 저장을 기다린 시간이에요. 카드를 누르면 그 구간으로 가요.',
+      more: '원인 카드는 규칙에 걸린 구간에 원인 이름과 근거 숫자를 붙여요. 이 카드는 도구 안 마지막 모델 호출이 끝난 뒤 도구가 끝날 때까지 15.08초가 비었고, 그 사이 ES 쓰기는 0.08초였다는 뜻이에요. 아래 「외부 호출 대기」 카드는 모델 서버 응답을 310ms 기다린 것으로, 전체 시간에 비하면 작아요.',
     },
     {
       route: `#/trace/${TRACE}`,
@@ -110,36 +114,42 @@
       target: () => { const d = $('#spDist'); return d && d.querySelector('svg') ? d : null; },
       title: '평소의 3배 넘게 걸렸어요',
       body: '같은 구간의 최근 7일 기록은 보통 4.9초(p50), 느린 편이 16.5초(p90)인데 이번은 17.1초예요.',
+      more: 'p50 은 기록을 시간순으로 줄 세웠을 때 가운데 값, p90 은 느린 쪽 10%가 시작되는 값이에요. 같은 이름(execute_tool summary) 구간의 최근 7일 기록 17건으로 그렸어요. 이번 17.1초는 그중 가장 느렸던 16.6초보다도 길어요.',
     },
     {
       route: `#/compare?ids=${CMP.join(',')}`,
       target: () => { const t = $('#view .scroll'); return t ? [t, t.nextElementSibling].filter(Boolean) : null; },
       title: '같은 질문도 회차마다 원인이 달라요',
       body: '이번 요청은 모델이 가장 빨랐는데도 22.4초 걸렸어요. 다른 회차는 ES 저장(6.1초)이나 메인 모델 호출(16.6초)에서 시간을 썼어요.',
+      more: '구간을 준비·파싱·도구 안 LLM·ES 저장·메인 LLM·답 붙잡기로 묶어 회차마다 더했어요. 이번 요청은 도구 안 LLM 1.9초, 메인 LLM 3.3초로 셋 중 가장 짧아요. 1회는 ES 저장이 6.1초, 3회는 모델 서버 대기열 때문에 도구 안 LLM 8.4초·메인 LLM 16.6초였어요.',
     },
     {
       route: '#/errors',
       target: () => ($('#egs .eg') ? [$('#efil'), $('#egs'), $('#edet')].filter(shown) : null),
       title: '비슷한 오류는 한데 모아 보여 줘요',
       body: '같은 종류 오류를 묶고, 어느 구간 오류가 요청 실패로 번졌는지 경로로 보여 줘요. 도구가 실패를 결과 글로 넘긴 경우도 「결과로 넘김」으로 따로 표시해요.',
+      more: '메시지의 숫자·경로만 다른 오류는 같은 종류로 묶어요. 이 기록엔 4종 7건이 있어요. agent.run 3건은 「결과로 넘김」이에요. 도구 오류를 예외로 던지지 않고 결과 글로 넘겨 에이전트가 계속 진행한 경우라, 화면엔 오류가 안 보이고 시간만 길어져요. 오류 경로는 같은 길로 번진 건수와 함께 보여요.',
     },
     {
       route: '#/security',
       target: () => $('.sec > :first-child:not(.loading)'),
       title: '회사 밖으로 나간 호출과 민감한 값을 세요',
       body: '요청마다 외부 호출과 이메일·전화번호 같은 값을 세어 위험 등급을 매겨요. 이 기록엔 외부 호출이 없었고, 저장 전에 가린 값이 12건이에요.',
+      more: '회사 밖 호출은 외부 AI 모델에 보낸 요청, 웹 검색, 웹 페이지 읽기를 세요. 위험 등급은 회사 밖으로 나갔는지와 민감한 값이 있었는지 두 가지로 정해요. 가린 값 12건은 모두 한 요청에서 나왔고 회사 안에서만 처리돼 그 요청은 「중간」, 나머지 27건은 「낮음」이에요. 값 자체는 남기지 않고 개수만 세요.',
     },
     {
       route: '#/map',
       target: () => { const b = $('#mpBody'); return b && b.querySelector('#map') ? b : null; },
       title: '어느 서비스가 느린지 한눈에 봐요',
       body: '서비스를 요청 흐름 순으로 놓고 카드마다 호출 수·p90·에러율을 적어요. 이 기록에선 AI 서버 카드의 에러율이 13.3%라 「문제」로 표시돼요. 느린 원인이 잡힌 요청도 86.7%예요.',
+      more: '에러율 5% 이상이면 「문제」, 1% 이상이거나 느린 원인이 잡힌 요청이 20% 이상이면 「주의」로 표시해요. 사내 모델·ES·파일 서버·DB 처럼 직접 추적하지 않는 곳은 부른 쪽 기록으로 카드를 만들어요. 카드를 누르면 그 서비스에서 오래 걸린 구간과 요청이 나와요.',
     },
     {
       route: '#/deps',
       target: () => { const k = $('#dpKpis'); return k && k.children.length ? k : null; },
       title: '쓰고 있는 패키지의 취약점도 봐요',
       body: '추적 기록과 별개로, 저장소의 uv.lock 을 OSV 공개 취약점 자료와 맞춰 봐요. 이 저장소는 패키지 254개 중 14개에 보안 공지가 걸려 있어요.',
+      more: 'OSV 는 구글이 운영하는 공개 취약점 자료 모음이에요. Deep Cowork AI 서버 develop_104 의 커밋 0b10e381 에 있는 uv.lock 에서 패키지를 읽어(실행용 250개, 개발용 포함 254개), 버전마다 공지 범위에 드는지 비교해요. 보안 공지는 163건이고, 설치 버전이 잠금 파일과 다른 패키지 24개는 따로 알려 줘요.',
     },
     {
       // 공지가 가장 많은 직접 의존 패키지. 주소의 pkg 로 열면 deps.js 가 오른쪽 칸에 자세히를 그린다
@@ -147,6 +157,7 @@
       target: () => ((($('#dpSide .dp-dh b') || {}).textContent || '') === 'pillow' ? $('#dpSide') : null),
       title: '고쳐진 버전과 영향 범위를 같이 봐요',
       body: 'pillow 는 직접 쓰는 패키지이고 코드 12곳에서 import 해요. 공지마다 고쳐진 버전이 나오고, 이 패키지를 요구하는 패키지도 함께 보여요.',
+      more: 'pillow 10.4.0 에는 공지 54건(CRITICAL 4·HIGH 34·MODERATE 16)이 걸려 있고, 공지의 수정 버전 중 가장 높은 13.0.0 이상을 권장 목표로 보여 줘요. 오른쪽 「이 패키지를 요구하는 것」에는 우리 프로젝트와 함께 docling·easyocr·matplotlib 같은 패키지가 나와요.',
     },
     {
       route: '#/skills',
@@ -167,6 +178,7 @@
       target: () => (/playwright-cli/.test(($('#skResult .sksum') || {}).textContent || '') ? [$('#skResult .sksum'), $('#skResult .skcnt'), $('#skResult .skauto')].filter(shown) : null),
       title: '확인 없이 실행되는 명령부터 보여 줘요',
       body: 'Playwright CLI 스킬은 파일 36개에서 위험 중간 8건이 나왔어요. 그중 3개는 사람이 승인하지 않아도 실행되는 명령이라 맨 위에 따로 모았어요.',
+      more: '점검 규칙 29개로, 파일 지우기·원격에 올리기·확인 없는 실행 같은 위험한 모양과 맞는 줄을 찾는 패턴 검사예요. 이 스킬의 8건은 확인 없이 실행되는 명령 3건, 파일을 지우는 코드 3건, 원격 저장소에 올리는 지시 2건이에요. 확인 없이 실행되는 3개는 SKILL.md 의 allowed-tools 에 적힌 Bash 명령이에요.',
     },
     {
       route: '#/skills',
@@ -175,12 +187,14 @@
       target: () => $('#skResult .skfile'),
       title: '어느 파일 몇째 줄인지 근거를 붙여요',
       body: '항목마다 파일·줄 번호·코드·이유가 나와요. 고치지는 않고, 설치할지는 읽어 본 사람이 정해요.',
+      more: '점검은 파일을 실행하거나 설치하지 않고 내용만 읽어요. 패턴 검사라 문장을 바꿔 쓴 지시는 놓칠 수 있고, 결과가 없다고 안전하다는 뜻은 아니에요. 그래서 판정 대신 근거를 보여 주고, 확인 없이 실행되는 항목부터 직접 읽어 보길 권해요.',
       note: '오른쪽 아래 「튜토리얼 다시 보기」로 언제든 다시 볼 수 있어요.',
     },
   ];
 
   /* ---------- 화면 조각 ---------- */
   let idx = -1, token = 0, raf = 0, cur = null, glide = 0, back = null; // back: 안내를 열기 전 포커스
+  let moreOpen = false; // 「자세히」를 한 번 펼치면 다음 단계에서도 펼쳐 둔다
   const ui = document.createElement('div');
   ui.className = 'tour';
   ui.hidden = true;
@@ -188,7 +202,7 @@
     <div class="tour-hole"></div>
     <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourBody">
       <div class="tour-head"><span class="tour-count"></span><button type="button" class="tour-x" aria-label="닫기">×</button></div>
-      <div class="tour-in"><h2 id="tourTitle"></h2><p id="tourBody"></p><p class="tour-note"></p></div>
+      <div class="tour-in"><h2 id="tourTitle"></h2><p id="tourBody"></p><details class="tour-more"><summary>자세히</summary><p></p></details><p class="tour-note"></p></div>
       <div class="tour-foot">
         <button type="button" class="tour-btn tour-prev"></button><button type="button" class="tour-btn pri tour-next"></button>
       </div>
@@ -235,17 +249,27 @@
     box(bL, 0, h.t, h.l, h.b - h.t); box(bR, h.r, h.t, W - h.r, h.b - h.t);
     box(hole, h.l, h.t, h.r - h.l, h.b - h.t);
   }
-  // 카드: 아래 → 위 → 오른쪽 → 왼쪽 순으로 화면 안에 들어가는 첫 자리. 없으면 오른쪽 아래 구석. 좁은 화면은 CSS 가 아래 시트로 둔다
+  // 카드: 아래 → 위 → 오른쪽 → 왼쪽 순으로 화면 안에 들어가는 첫 자리. 다 안 맞으면(「자세히」를 펼쳐 길어진 경우 등)
+  // 대상 아래·위 중 넓은 쪽에 높이를 줄여 두고 카드 안에서 스크롤한다. 그것도 좁으면 오른쪽 아래 구석. 좁은 화면은 CSS 가 아래 시트로 둔다
+  const MIN_FIT = 220; // 높이를 줄여 둘 때 남겨야 하는 최소 높이
   function placeCard(h) {
-    if (narrow.matches) { card.style.left = card.style.top = ''; return; }
-    const w = card.offsetWidth, ph = card.offsetHeight, W = innerWidth, H = innerHeight, top = topEdge() + EDGE;
+    if (narrow.matches) { card.style.left = card.style.top = card.style.maxHeight = ''; return; }
+    const w = card.offsetWidth, ph = card.scrollHeight + 2, W = innerWidth, H = innerHeight, top = topEdge() + EDGE; // + 2: 위아래 테두리
     const clampX = x => Math.min(Math.max(x, EDGE), W - w - EDGE), clampY = y => Math.min(Math.max(y, top), H - ph - EDGE);
-    let p = null;
+    let p = null, maxH = '';
     if (h) {
       const tries = [[clampX(h.l), h.b + GAP], [clampX(h.l), h.t - GAP - ph], [h.r + GAP, clampY(h.t)], [h.l - GAP - w, clampY(h.t)]];
       p = tries.find(([x, y]) => x >= EDGE && y >= top && x + w <= W - EDGE && y + ph <= H - EDGE);
+      if (!p) {
+        const below = H - EDGE - (h.b + GAP), above = h.t - GAP - top;
+        if (Math.max(below, above) >= MIN_FIT) {
+          maxH = `${Math.floor(Math.max(below, above))}px`;
+          p = below >= above ? [clampX(h.l), h.b + GAP] : [clampX(h.l), top];
+        }
+      }
     }
-    if (!p) p = h ? [W - w - EDGE * 2, H - ph - EDGE * 2] : [(W - w) / 2, (H - ph) / 2];
+    card.style.maxHeight = maxH;
+    if (!p) p = h ? [W - w - EDGE * 2, H - card.offsetHeight - EDGE * 2] : [(W - w) / 2, (H - card.offsetHeight) / 2];
     card.style.left = `${Math.round(p[0])}px`;
     card.style.top = `${Math.round(p[1])}px`;
   }
@@ -292,6 +316,10 @@
     q('#tourBody').textContent = s.body;
     q('.tour-note').textContent = s.note || '';
     q('.tour-note').hidden = !s.note;
+    const more = q('.tour-more');
+    more.hidden = !s.more;
+    more.querySelector('p').textContent = s.more || '';
+    more.open = moreOpen;
     q('.tour-count').textContent = `${i + 1} / ${STEPS.length}`;
     q('.tour-prev').textContent = i === 0 ? '닫기' : '이전';
     q('.tour-next').textContent = i === 0 ? '시작하기' : last ? '직접 둘러보기' : '다음';
@@ -356,11 +384,12 @@
   q('.tour-next').addEventListener('click', () => go(idx + 1));
   q('.tour-prev').addEventListener('click', () => (idx === 0 ? end() : go(idx - 1)));
   q('.tour-x').addEventListener('click', end);
+  q('.tour-more').addEventListener('toggle', e => { moreOpen = e.target.open; });
   again.addEventListener('click', start);
   window.addEventListener('keydown', e => {
     if (idx < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'Tab') { // 안내 중에는 포커스가 카드 버튼 안에서만 돈다
-      const fs = [...card.querySelectorAll('button')], i = fs.indexOf(document.activeElement), n = fs.length;
+    if (e.key === 'Tab') { // 안내 중에는 포커스가 카드의 버튼·「자세히」 안에서만 돈다
+      const fs = [...card.querySelectorAll('button, summary')].filter(shown), i = fs.indexOf(document.activeElement), n = fs.length;
       fs[i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? n - 1 : 1)) % n].focus();
       e.preventDefault();
       return;
