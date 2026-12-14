@@ -14,12 +14,21 @@
 .tour-x:focus-visible{outline:2px solid var(--blue)}
 .tour-card h2{font:800 22px/1.4 var(--disp);letter-spacing:-.02em;margin:0 0 10px;word-break:keep-all}
 .tour-card p{font-size:15px;line-height:1.65;margin:0;max-width:none;word-break:keep-all;color:color-mix(in srgb,var(--ink) 82%,var(--bg))}
+/* 「자세히」: 본문 아래 접힌 설명. 펼치면 카드 안에서 스크롤된다 */
+.tour-more{margin-top:12px}
+.tour-more summary{display:inline-flex;align-items:center;gap:4px;cursor:pointer;list-style:none;padding:2px 0;font-size:13px;font-weight:600;color:var(--mute);border-radius:6px}
+.tour-more summary::-webkit-details-marker{display:none}
+.tour-more summary::after{content:'';width:6px;height:6px;margin-left:2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+.tour-more[open] summary::after{transform:translateY(1px) rotate(-135deg)}
+.tour-more summary:hover{color:var(--ink)}
+.tour-more summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tour-card .tour-more p{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--panel);font-size:13.5px;line-height:1.65;color:color-mix(in srgb,var(--ink) 78%,var(--bg))}
 .tour-card .tour-note{margin-top:10px;font-size:13px;line-height:1.6;color:var(--mute)}
 .tour-wait .tour-in{opacity:.45}
-.tour-foot{display:flex;align-items:center;gap:8px;margin-top:22px}
-.tour-btn{cursor:pointer;height:46px;padding:0 18px;border:0;border-radius:12px;background:var(--panel);color:var(--ink);font:700 15px/1 var(--disp);white-space:nowrap}
+.tour-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:22px}
+.tour-btn{cursor:pointer;height:46px;min-width:96px;padding:0 20px;border:0;border-radius:12px;background:var(--panel);color:var(--ink);font:700 15px/1 var(--disp);white-space:nowrap}
 .tour-btn:hover{background:color-mix(in srgb,var(--panel) 80%,var(--ink) 6%)}
-.tour-btn.pri{flex:1;background:var(--blue);color:#fff}
+.tour-btn.pri{background:var(--blue);color:#fff}
 .tour-btn.pri:hover{background:color-mix(in srgb,var(--blue) 86%,#000)}
 .tour-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
@@ -29,6 +38,7 @@
   .tour-card h2{font-size:17px}
   .tour-card p{font-size:14px;line-height:1.65}
   .tour-foot{margin-top:16px}
+  .tour-btn{flex:1} /* 좁은 화면은 손가락으로 누르기 쉽게 버튼이 너비를 나눠 갖는다 */
   /* 페이지 끝의 대상도 아래 시트 위로 올라오게 스크롤할 자리를 둔다 */
   .tour-open .main{padding-bottom:50vh}
 }
