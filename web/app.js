@@ -19,6 +19,7 @@ const RULES = {
   R1: '생성 속도 저하', R2: '저장 대기', R3: '모델 서버 대기열', R4: '큰 파일 파싱', R5: '답 붙잡기',
   R6: '답 되돌림', R7: '첫 토큰 없음', R8: '도구 오류 반복', R9: '모델 입력 한도 초과', R10: '에이전트 준비 지연',
   C1: '느린 DB 쿼리', C2: '외부 호출 대기', C3: '평소보다 느림', C4: '오류 연쇄', R11: '도구가 오류를 결과로 넘김',
+  C5: '같은 호출 반복', C6: '순서대로 기다린 호출',
 };
 const SERVICE_LABEL = {'demo-front': '브라우저', 'demo-spring': '웹 서버'};
 const svcLabel = s => SERVICE_LABEL[s] || s;
@@ -1241,13 +1242,24 @@ ROUTES.errors = async (r, token) => {
   };
   view.oninput = e => { if (e.target.id === 'efQ') { EF.q = e.target.value; changed(); } };
 };
+// 같은 묶음이라도 건마다 오류가 이어진 경로가 다를 수 있어, 경로마다 건수를 붙인다(많은 순, 3가지 넘으면 접음)
+function errChains(e) {
+  const paths = (e.chains || []).length ? e.chains : (e.chain || []).length ? [{ count: e.count, path: e.chain }] : [];
+  if (!paths.length) return '';
+  const one = p => `<div class="chain">${p.path.map(c => `<div>${esc(c)}</div>`).join('')}</div>`;
+  if (paths.length === 1) return `<b style="font-size:13px">오류가 이어진 경로</b>${one(paths[0])}`;
+  const item = p => `<div class="chain-n">${fmtInt(p.count)}건</div>${one(p)}`;
+  const rest = paths.slice(3);
+  return `<b style="font-size:13px">오류가 이어진 경로 ${paths.length}가지</b>${paths.slice(0, 3).map(item).join('')}`
+    + (rest.length ? `<details><summary class="mute" style="font-size:13px">나머지 ${rest.length}가지 보기</summary>${rest.map(item).join('')}</details>` : '');
+}
 function errDetail(e) {
   return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
       <span>${e.rule_id ? `<span class="rid" title="규칙 ${esc(e.rule_id)}">${esc(RULES[e.rule_id] || e.rule_id)}</span>` : '<span class="mute">걸린 규칙 없음</span>'}</span>
       <span class="mute">처음 ${esc(fmtTime(e.first_us))} · 마지막 ${esc(fmtTime(e.last_us))}</span></div>
     <h3 style="margin-top:10px">자동 분석</h3>
     <p style="font-size:14px">${esc(e.analysis || '분석 결과 없음')}</p>
-    ${(e.chain || []).length ? `<b style="font-size:13px">오류가 이어진 경로</b><div class="chain">${e.chain.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : ''}
+    ${errChains(e)}
     ${(e.trace_ids || []).length ? `<b style="font-size:13px">이 묶음의 요청</b><div class="links" style="margin-top:6px">${e.trace_ids.slice(0, 12).map(t => `<a href="#/trace/${encodeURIComponent(t)}">${esc(String(t).slice(0, 12))}</a>`).join('')}</div>` : ''}
     <div class="note" style="margin-top:12px">메시지는 숫자·경로·사용자 입력을 지운 형태만 묶는다. 원문은 해당 요청의 구간에서 500자 제한으로만 본다.</div>`;
 }

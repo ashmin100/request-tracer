@@ -829,7 +829,8 @@ def build_router() -> APIRouter:
                        bp: BaselineQ = DEFAULT_BASELINE) -> Overview:
         a = an(request)
         start, end = window(from_, to, 24 * HOUR_US)
-        traces = [t for t in await a.search(start_us=start, end_us=end, limit=1000) if not t.in_progress]
+        # 요청 목록과 같이 사용자가 보낸 요청만 센다(서버 기동·페이지 로드·OPTIONS 만 있는 추적 제외)
+        traces = [t for t in await a.search(start_us=start, end_us=end, limit=1000) if not t.in_progress and is_user_trace(t)]
         causes = await a.causes_for(traces, bp)
         rule_counts: Counter[str] = Counter()
         for cs in causes.values():
@@ -861,7 +862,7 @@ def build_router() -> APIRouter:
         n_err = sum(any(s.error for s in t.spans) and not is_cancelled(t) for t in traces)
         totals = [t.response_ms for t in traces]
         prev = [] if start <= ALL_FROM else [  # 전체 기간: 직전 기간이 없다
-            t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000) if not t.in_progress]
+            t for t in await a.search(start_us=start - (end - start), end_us=start, limit=1000) if not t.in_progress and is_user_trace(t)]
         prev_totals = [t.response_ms for t in prev]
         return Overview(
             requests=n_req, error_requests=n_err, error_ratio=round(n_err / n_req, 4) if n_req else 0.0,

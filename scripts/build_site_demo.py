@@ -353,6 +353,18 @@ def capture_deps(api: Api, data: dict) -> list[str]:
     return ids
 
 
+def map_trace_ids(data: dict) -> set[str]:
+    """서비스 지도(주소 조합 포함)가 누를 수 있게 가리키는 요청. 질문 없는 추적(서버 기동 등)도 들어 있어 요청 목록에 없을 수 있다."""
+    out = set()
+    for name, v in data.items():
+        if name == "service-map.json" or name.startswith("map/"):
+            for n in (v or {}).get("nodes") or []:
+                out |= {t["trace_id"] for t in n.get("slow_traces") or [] if t.get("trace_id")}
+            if ((v or {}).get("flow") or {}).get("trace_id"):
+                out.add(v["flow"]["trace_id"])
+    return out
+
+
 def other_meta(row: dict) -> dict:
     """고르지 않은 요청의 메타. 안내 줄의 「상세가 담긴 요청」 목록에는 넣지 않는다(pick: false)."""
     return {"label": "", "kinds": [], "pick": False, "preview": (row.get("query_preview") or row.get("root_name") or "")[:60]}
@@ -423,6 +435,63 @@ def fill_details(api: Api) -> int:
     return 0
 
 
+def refresh_analysis(api: Api) -> int:
+    """지금 data/ 의 기간·요청은 그대로 두고, 원인 규칙이 들어가는 자료만 다시 받는다.
+
+    다시 받는 것: 요청 목록, 현황, 오류, 서비스 지도(주소 조합 포함), 대화, 요청 상세, 회차 비교.
+    지도가 가리키는 요청 중 상세가 없는 것은 더한다.
+    두는 것: 스킬 점검(다시 받으면 GitHub 를 다시 읽는다), 패키지 의존성, 서버 로그 줄, 구간 분포, 보안·지표.
+    """
+    folder = OUT / "data"
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    now, since = manifest["taken_at_us"], manifest["since_us"]
+    BL.pop("baseline_window", None)
+    BL.update(baseline_from_us=str(now - 168 * HOUR_US), baseline_to_us=str(now))
+    win = {"from": since, "to": now}
+    rows = sorted(list_traces(api, since, now), key=lambda r: -r["started_us"])
+    if not {r["trace_id"] for r in rows} <= set(manifest["traces"]):
+        print("요청 목록이 담긴 상세와 달라 멈춘다(data/ 는 그대로). 기록이 지워졌거나 기간이 다르다", file=sys.stderr)
+        return 1
+    data: dict[str, object] = {"traces.json": rows}
+    for path in ("/api/overview", "/api/errors", "/api/service-map", "/api/threads"):
+        data[manifest["files"][path]] = api.get(path, win)
+    old_threads = manifest["threads"]
+    for th in data[manifest["files"]["/api/threads"]]:
+        if th["chatroom_id"] not in old_threads:
+            print(f"대화 목록이 달라 멈춘다: {th['chatroom_id']}", file=sys.stderr)
+            return 1
+        data[old_threads[th["chatroom_id"]]] = api.get(f"/api/threads/{urllib.parse.quote(th['chatroom_id'], safe='')}", win)
+    if capture_route_maps(api, data, win) != manifest["maps"]:
+        print("서비스 지도 주소 조합이 달라 멈춘다", file=sys.stderr)
+        return 1
+    for tid, meta in manifest["traces"].items():
+        data[meta["file"]] = api.get(f"/api/traces/{tid}")
+    for tid in sorted(map_trace_ids(data) - set(manifest["traces"])):
+        manifest["traces"][tid] = capture_trace(api, tid, other_meta({}), data)
+        print(f"  지도가 가리키는 요청 상세 더함 {tid[:8]}")
+    for c in manifest["compare"]:
+        data[c["file"]] = api.post("/api/compare", {"trace_ids": c["ids"]})
+    tour = tour_picks(rows)
+    if tour != manifest["tour"]:
+        print("튜토리얼이 가리키는 요청이 바뀐다:", {k: (manifest["tour"].get(k), v) for k, v in tour.items() if manifest["tour"].get(k) != v},
+              "\n튜토리얼 문구를 함께 확인해야 해서 멈춘다(data/ 는 그대로)", file=sys.stderr)
+        return 1
+    tmp = OUT / "data.refresh"
+    shutil.rmtree(tmp, ignore_errors=True)
+    for name, v in data.items():
+        dump(tmp / name, v)
+    hits = secret_hits(tmp)
+    if hits:
+        print("비밀 모양 문자열이 있어 멈춘다(data/ 는 그대로):", *hits[:30], sep="\n  ", file=sys.stderr)
+        return 1
+    for f in (x for x in tmp.rglob("*") if x.is_file()):
+        f.replace(folder / f.relative_to(tmp))
+    shutil.rmtree(tmp)
+    dump(folder / "manifest.json", manifest)
+    print(f"원인 자료 {len(data)}개 다시 받음 · API 호출 {api.calls}회")
+    return 0
+
+
 def dump(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -445,11 +514,14 @@ def main() -> int:
     ap.add_argument("--scan", type=int, default=40, help="웹 검색·스킬 요청을 찾으려고 상세를 열어 볼 최근 채팅 요청 수")
     ap.add_argument("--timeout", type=float, default=180)
     ap.add_argument("--fill-details", action="store_true", help="지금 data/ 를 두고 목록에 있는데 상세가 없는 요청만 더한다")
+    ap.add_argument("--refresh-analysis", action="store_true", help="지금 data/ 의 기간·요청을 두고 원인 규칙이 들어가는 자료만 다시 받는다")
     a = ap.parse_args()
 
     api = Api(a.analyzer, a.timeout)
     if a.fill_details:
         return fill_details(api)
+    if a.refresh_analysis:
+        return refresh_analysis(api)
     now = parse_since(a.until, int(time.time() * 1e6)) if a.until else int(time.time() * 1e6)
     since = parse_since(a.since, now)
     if a.until:  # 평소 기준(최근 7일)도 지금이 아니라 기록 끝에서 거슬러 잰다. 안 그러면 그 뒤에 쌓인 기록이 평소 값이 된다
@@ -518,6 +590,8 @@ def main() -> int:
     for r in rows:
         if r["trace_id"] not in traces_meta:
             traces_meta[r["trace_id"]] = capture_trace(api, r["trace_id"], other_meta(r), data, details.get(r["trace_id"]))
+    for tid in sorted(map_trace_ids(data) - set(traces_meta)):
+        traces_meta[tid] = capture_trace(api, tid, other_meta({}), data)
 
     cmp_meta = []
     for i, c in enumerate(presets):

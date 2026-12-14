@@ -115,7 +115,7 @@
       route: `#/compare?ids=${CMP.join(',')}`,
       target: () => { const t = $('#view .scroll'); return t ? [t, t.nextElementSibling].filter(Boolean) : null; },
       title: '같은 질문도 회차마다 원인이 달라요',
-      body: '이번 요청은 모델이 가장 빨랐는데도 22.4초 걸렸어요. 다른 회차는 ES 저장(6.1초)이나 모델 서버 대기열(16.6초)에서 시간을 썼어요.',
+      body: '이번 요청은 모델이 가장 빨랐는데도 22.4초 걸렸어요. 다른 회차는 ES 저장(6.1초)이나 메인 모델 호출(16.6초)에서 시간을 썼어요.',
     },
     {
       route: '#/errors',
@@ -133,7 +133,7 @@
       route: '#/map',
       target: () => { const b = $('#mpBody'); return b && b.querySelector('#map') ? b : null; },
       title: '어느 서비스가 느린지 한눈에 봐요',
-      body: '서비스를 요청 흐름 순으로 놓고 카드마다 호출 수·p90·에러율을 적어요. 이 기록에선 AI 서버 카드의 느린 원인 비율이 86.7%라 「문제」로 표시돼요.',
+      body: '서비스를 요청 흐름 순으로 놓고 카드마다 호출 수·p90·에러율을 적어요. 이 기록에선 AI 서버 카드의 에러율이 13.3%라 「문제」로 표시돼요. 느린 원인이 잡힌 요청도 86.7%예요.',
     },
     {
       route: '#/deps',
