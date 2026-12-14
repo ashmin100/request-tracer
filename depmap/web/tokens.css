@@ -1,0 +1,14 @@
+/* 색 값은 @blueprintjs/colors 5.1.16 (Apache-2.0, web/vendor/LICENSE-blueprint-colors.txt) 에서 가져왔다. */
+:root {
+  --bg-0: #111418;  --bg-1: #1C2127;  --bg-2: #252A31;  --bg-3: #2F343C;  --bg-4: #383E47;  --line: #404854;
+  --fg-mute: #738091; --fg-2: #ABB3BF; --fg-1: #D3D8DE; --fg-0: #F6F7F9;
+  --accent: #4C90F0; --accent-strong: #2D72D2; --accent-soft: #8ABBFF;
+  /* 심각도 0(공지 없음)-4(CRITICAL) */
+  --sev-0: #5F6B7C; --sev-1: #D1980B; --sev-2: #EC9A3C; --sev-3: #E76A6E; --sev-4: #DB2C6F;
+  --new: #13C9BA;            /* 지난 실행 뒤 새로 생긴 공지 */
+  --ok: #32A467;
+  --kind-root: #F6F7F9; --kind-direct: #8ABBFF; --kind-transitive: #738091;
+  --radius: 3px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}

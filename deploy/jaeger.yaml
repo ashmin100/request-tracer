@@ -1,4 +1,4 @@
-# Jaeger v2 (2.23.0) 시연용 설정: 메모리 저장, Collector 에서만 OTLP 를 받는다.
+# Jaeger v2 (2.23.0) 시연용 설정: 디스크 저장(30일), Collector 에서만 OTLP 를 받는다.
 # Collector 가 4317/4318 을 쓰므로 Jaeger 의 OTLP 수신은 14317/14318 로 옮긴다.
 service:
   extensions: [jaeger_storage, jaeger_query]
@@ -18,16 +18,23 @@ service:
 extensions:
   jaeger_query:
     storage:
-      traces: memstore
+      traces: disk
     http:
       endpoint: 127.0.0.1:16686
     grpc:
       endpoint: 127.0.0.1:16685
   jaeger_storage:
     backends:
-      memstore:
-        memory:
-          max_traces: 100000
+      # 기록을 디스크에 두어 Jaeger 를 다시 띄워도 남게 한다. 30일(720h)이 지난 기록은 지워진다.
+      # JAEGER_DATA 는 deploy/start.sh 가 log/jaeger-data 로 넘긴다.
+      disk:
+        badger:
+          directories:
+            keys: ${env:JAEGER_DATA}/keys
+            values: ${env:JAEGER_DATA}/values
+          ephemeral: false
+          ttl:
+            spans: 720h
 
 receivers:
   otlp:
@@ -42,4 +49,4 @@ processors:
 
 exporters:
   jaeger_storage_exporter:
-    trace_storage: memstore
+    trace_storage: disk

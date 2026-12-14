@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -81,10 +82,17 @@ public class HistoryStep {
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("id", file.getId());
         meta.put("direction", "upload");
-        meta.put("filename", file.getFilename());
+        meta.put("filename", nameWithoutExt(file.getFilename(), file.getFileExt()));
         meta.put("fileExt", file.getFileExt());
         meta.put("regDate", file.getRegDate().toString());
         return meta;
+    }
+
+    /** AI 서버가 filename 과 fileExt 를 "이름.확장자" 로 합치므로, 이름 끝의 확장자는 떼고 보낸다. */
+    private static String nameWithoutExt(String name, String ext) {
+        boolean endsWithExt = ext != null && !ext.isEmpty()
+                && name.toLowerCase(Locale.ROOT).endsWith("." + ext.toLowerCase(Locale.ROOT));
+        return endsWithExt ? name.substring(0, name.length() - ext.length() - 1) : name;
     }
 
     /** parentId 에서 시작해 부모를 따라 올라간 뒤, 오래된 것부터 돌려준다. 순환이나 없는 부모에서 멈춘다. */

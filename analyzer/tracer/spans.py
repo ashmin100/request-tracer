@@ -59,6 +59,14 @@ def is_http_client(s: Span) -> bool:
     return s.kind == "client" and any(k in s.attrs for k in keys)
 
 
+_MODEL_API = re.compile(r"/(chat/)?completions$|/messages$|:(stream)?generateContent$")
+
+
+def is_model_api(s: Span) -> bool:
+    """모델 API 로 나간 HTTP 호출(OpenAI 호환·Anthropic·Gemini 경로). 모델 호출 구간과 같은 일이다."""
+    return is_http_client(s) and bool(_MODEL_API.search(display_name(s)))
+
+
 def is_asgi_internal(s: Span) -> bool:
     """FastAPI 자동 계측이 SSE 조각마다 만드는 내부 구간."""
     return s.name.endswith((" http send", " http receive"))
@@ -138,6 +146,16 @@ def is_cancelled(t: Trace) -> bool:
             if any(w in text for w in _CANCEL_WORDS):
                 return True
     return False
+
+
+def is_user_request(s: Span) -> bool:
+    """들어온 요청(server 구간) 중 브라우저의 CORS 사전 확인(OPTIONS)은 빼고 센다."""
+    return s.kind == "server" and text(s, "http.request.method") != "OPTIONS" and not s.name.startswith("OPTIONS ")
+
+
+def is_user_trace(t: Trace) -> bool:
+    """사용자가 보낸 요청이 있는 추적. 서버 기동 때 DB 만들기, 페이지 로드, OPTIONS 만 있는 추적은 아니다."""
+    return t.in_progress or t.incomplete or any(is_user_request(s) for s in t.spans)
 
 
 def route_of(t: Trace) -> str | None:

@@ -61,7 +61,7 @@ class HistoryStepTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> sent = (List<Map<String, Object>>) ((Map<String, Object>) h.messages().get(2)
                 .get("metadata")).get("files");
-        assertThat(sent).extracting(f -> f.get("filename")).containsExactly("now.csv");
+        assertThat(sent).extracting(f -> f.get("filename")).containsExactly("now");
     }
 
     @Test
@@ -73,5 +73,14 @@ class HistoryStepTest {
 
         assertThatThrownBy(() -> new HistoryStep(messages, files).build("room", 1L, null, "q", "질문", List.of("f9")))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void fileMetaSendsNameWithoutExtension() {
+        // AI 서버는 filename 과 fileExt 를 "이름.확장자" 로 합친다. 이름에 확장자가 남으면 "x.pdf.pdf" 가 된다.
+        assertThat(HistoryStep.fileMeta(new ChatFile("f1", 1L, "인구동향_3분기.PDF", 10)))
+                .containsEntry("filename", "인구동향_3분기").containsEntry("fileExt", "pdf");
+        assertThat(HistoryStep.fileMeta(new ChatFile("f2", 1L, "문서1", 10)))
+                .containsEntry("filename", "문서1").containsEntry("fileExt", "");
     }
 }

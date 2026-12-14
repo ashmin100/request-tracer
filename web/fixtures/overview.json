@@ -19,5 +19,49 @@
   "R4": 9,
   "R6": 6,
   "C1": 4
- }
+ },
+ "error_requests": 15,
+ "error_groups": 3,
+ "services": [
+  {
+   "name": "demo-front",
+   "kind": "service",
+   "requests": 220,
+   "p50_ms": 9100,
+   "p90_ms": 21400,
+   "error_rate": 0.0
+  },
+  {
+   "name": "demo-spring",
+   "kind": "service",
+   "requests": 220,
+   "p50_ms": 8900,
+   "p90_ms": 21100,
+   "error_rate": 0.0
+  },
+  {
+   "name": "aichatter",
+   "kind": "service",
+   "requests": 212,
+   "p50_ms": 8600,
+   "p90_ms": 20800,
+   "error_rate": 0.071
+  },
+  {
+   "name": "vllm",
+   "kind": "llm",
+   "requests": 640,
+   "p50_ms": 3100,
+   "p90_ms": 8200,
+   "error_rate": 0.003
+  },
+  {
+   "name": "elasticsearch",
+   "kind": "es",
+   "requests": 418,
+   "p50_ms": 240,
+   "p90_ms": 880,
+   "error_rate": 0.0
+  }
+ ]
 }

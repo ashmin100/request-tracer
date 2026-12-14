@@ -49,6 +49,11 @@ def fingerprint(message: str | None) -> str:
     return s[:FINGERPRINT_MAX]
 
 
+class ChainPath(BaseModel):
+    count: int
+    path: list[str]
+
+
 class ErrorGroup(BaseModel):
     fingerprint: str
     service: str
@@ -63,7 +68,8 @@ class ErrorGroup(BaseModel):
     tool_name: str | None
     rule_id: str | None
     analysis: str
-    chain: list[str]
+    chain: list[str]  # 가장 많은 경로
+    chains: list[ChainPath]  # 같은 묶음이라도 건마다 경로가 다를 수 있다. 많은 순
     trace_ids: list[str]
 
 
@@ -136,7 +142,8 @@ def _collect(traces: list[Trace]) -> list[_Hit]:
     return hits
 
 
-def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chain: list[str]) -> str:
+def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chains: list[ChainPath]) -> str:
+    chain = chains[0].path
     n = len(g)
     reqs = len({h.trace.trace_id for h in g})
     parts = [f"{n}건, 요청 {reqs}개에서 발생했다."]
@@ -146,8 +153,18 @@ def _analysis(g: list[_Hit], handling: str, rule: Cause | None, chain: list[str]
         parts.append("사용자가 중단한 요청에서 났다. 요청 실패로 세지 않는다.")
     elif handling == "swallowed":
         parts.append("도구 오류를 예외로 던지지 않고 결과 글로 넘겨 에이전트가 계속 진행했다. 화면에는 오류가 안 보이고 시간만 길어진다.")
+    elif len(chains) > 1 and len(chain) == 1:
+        parts.append(f"오류가 이어진 경로가 {len(chains)}가지다(가장 많은 경로 {chains[0].count}건).")
+    elif len(chains) > 1:
+        nxt = chain[1].split(' · ')[0]
+        if all(len(c.path) > 1 and c.path[1].split(' · ')[0] == nxt for c in chains):  # 갈리는 곳은 더 위
+            parts.append(f"오류가 {nxt} 쪽으로 이어졌다. 경로는 {len(chains)}가지다(가장 많은 경로 {chains[0].count}건).")
+        else:
+            parts.append(f"오류가 이어진 경로가 {len(chains)}가지다. 가장 많은 {chains[0].count}건은 {nxt} 쪽으로 이어졌다.")
     elif len(chain) > 1:
         parts.append(f"오류가 {chain[1].split(' · ')[0]} 쪽으로 이어졌다.")
+    if handling != "failed" and len(chains) > 1:
+        parts.append(f"경로가 {len(chains)}가지로 갈린다(가장 많은 경로 {chains[0].count}건).")
     span_s = (max(h.ts_us for h in g) - min(h.ts_us for h in g)) / 1e6
     if n >= 3 and span_s <= 600:
         parts.append(f"{fmt_dur(span_s)} 사이에 몰려 났다.")
@@ -196,12 +213,15 @@ def group_errors(
         rule_id = Counter(c.rule_id for c in specific).most_common(1)[0][0] if specific else None
         rule = next((c for c in reversed(span_causes) if c.rule_id == rule_id), None)
         latest = g[-1]
-        chain = _chain_text(latest.trace, latest.span, fp)
+        # 많은 순, 같으면 최근 순(g 는 시각 순이라 뒤에서부터 센다)
+        paths = Counter(tuple(_chain_text(h.trace, h.span, fp)) for h in reversed(g))
+        chains = [ChainPath(count=n, path=list(p)) for p, n in paths.most_common()]
+        chain = chains[0].path
         out.append(ErrorGroup(
             fingerprint=fp, service=service, span_name=name, count=len(g),
             first_us=g[0].ts_us, last_us=latest.ts_us, buckets=buckets, swallowed=handling == "swallowed",
             handling=handling, span_kind="tool" if handling == "swallowed" else _span_kind(latest.span),
-            tool_name=latest.tool, rule_id=rule_id, analysis=_analysis(g, handling, rule, chain), chain=chain,
+            tool_name=latest.tool, rule_id=rule_id, analysis=_analysis(g, handling, rule, chains), chain=chain, chains=chains,
             trace_ids=list(dict.fromkeys(h.trace.trace_id for h in reversed(g)))[:20],
         ))
     return sorted(out, key=lambda e: (-e.count, -e.last_us))

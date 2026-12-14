@@ -7,6 +7,11 @@ LOG_DIR="$(cd "$HERE/.." && pwd)/log"
 PID_FILE="$LOG_DIR/analyzer.pid"
 mkdir -p "$LOG_DIR"
 
+# 로그 폴더(LOG_SOURCES) 같은 비밀이 아닌 연결 정보. 웹 서버 실행 스크립트와 같은 파일을 읽는다.
+# 이전 프로세스를 끄기 전에 읽어, 파일에 문제가 있으면 떠 있는 analyzer 를 그대로 둔 채 멈춘다
+ENV_FILE="$(cd "$HERE/.." && pwd)/deploy/local.env"
+if [[ -f "$ENV_FILE" ]]; then set -a; . "$ENV_FILE"; set +a; fi
+
 if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   kill "$(cat "$PID_FILE")"
   for _ in $(seq 20); do kill -0 "$(cat "$PID_FILE")" 2>/dev/null || break; sleep 0.2; done

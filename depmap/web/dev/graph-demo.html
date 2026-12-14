@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>graph.js 시험 화면</title>
+<link rel="stylesheet" href="/static/tokens.css">
+<style>
+  html, body { margin: 0; height: 100%; background: var(--bg-0); color: var(--fg-1); font: 13px var(--font-ui); }
+  body { display: flex; flex-direction: column; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: var(--bg-1); border-bottom: 1px solid var(--line); align-items: center; }
+  #bar button, #bar a { background: var(--bg-3); color: var(--fg-1); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 8px; font: inherit; cursor: pointer; text-decoration: none; }
+  #log { margin-left: auto; color: var(--fg-mute); font-family: var(--font-mono); }
+  #graph { flex: 1; min-height: 0; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <a href="?">전체</a>
+  <a href="?focus=yarl&depth=2">yarl 주변 2단계</a>
+  <button data-act="vuln">취약만 보기</button>
+  <button data-act="nodev">개발용 숨기기</button>
+  <button data-act="all">모두 보기</button>
+  <button data-act="hl">취약 패키지 강조</button>
+  <button data-act="unhl">강조 해제</button>
+  <button data-act="sel">yarl 선택</button>
+  <button data-act="unsel">선택 해제</button>
+  <button data-act="fit">맞추기</button>
+  <button data-act="new">새 공지 표시 흉내</button>
+  <span id="log"></span>
+</div>
+<div id="graph"></div>
+<script src="/static/vendor/d3-dispatch.min.js"></script>
+<script src="/static/vendor/d3-quadtree.min.js"></script>
+<script src="/static/vendor/d3-timer.min.js"></script>
+<script src="/static/vendor/d3-force.min.js"></script>
+<script src="/static/vendor/d3-selection.min.js"></script>
+<script src="/static/vendor/d3-color.min.js"></script>
+<script src="/static/vendor/d3-interpolate.min.js"></script>
+<script src="/static/vendor/d3-ease.min.js"></script>
+<script src="/static/vendor/d3-transition.min.js"></script>
+<script src="/static/vendor/d3-drag.min.js"></script>
+<script src="/static/vendor/d3-zoom.min.js"></script>
+<script src="/static/graph.js"></script>
+<script>
+  const log = document.getElementById('log');
+  const events = (window.__events = []);
+  const note = (k, v) => { events.push([k, v]); log.textContent = k + ': ' + v; };
+  const g = (window.__g = DepGraph.create(document.getElementById('graph'), {
+    onSelect: id => note('선택', id),
+    onHover: id => note('가리킴', id),
+    onExpand: id => {
+      note('펼치기', id);
+      // 이웃 1단계를 받아 지금 데이터에 합친다(setData 병합 확인용).
+      const name = id.slice(0, id.lastIndexOf('@'));
+      fetch('/api/graph/deep-cowork-ai?focus=' + encodeURIComponent(name) + '&depth=1').then(r => r.json()).then(d => {
+        const ids = new Set(data.nodes.map(n => n.id)), keys = new Set(data.edges.map(e => e.source + '>' + e.target));
+        data = window.__data = { nodes: data.nodes.concat(d.nodes.filter(n => !ids.has(n.id))),
+                                 edges: data.edges.concat(d.edges.filter(e => !keys.has(e.source + '>' + e.target))) };
+        g.setData(data);
+        note('펼침 뒤 점 수', data.nodes.length);
+      });
+    },
+  }));
+  const qs = new URLSearchParams(location.search);
+  const url = '/api/graph/deep-cowork-ai' + (qs.get('focus') ? '?focus=' + encodeURIComponent(qs.get('focus')) + '&depth=' + (qs.get('depth') || 1) : '');
+  let data = null;
+  fetch(url).then(r => r.json()).then(d => { data = window.__data = d; g.setData(d); window.__ready = true; });
+  const yarl = () => data && (data.nodes.find(n => n.name === 'yarl') || {}).id;
+  document.getElementById('bar').addEventListener('click', ev => {
+    const act = ev.target.dataset && ev.target.dataset.act;
+    if (!act) return;
+    if (act === 'vuln') g.setVisible(n => n.severity > 0 || n.kind === 'root');
+    if (act === 'nodev') g.setVisible(n => !n.dev);
+    if (act === 'all') g.setVisible(null);
+    if (act === 'hl') g.setHighlight(new Set(data.nodes.filter(n => n.severity >= 2).map(n => n.id)));
+    if (act === 'unhl') g.setHighlight(null);
+    if (act === 'sel') g.select(yarl());
+    if (act === 'unsel') g.select(null);
+    if (act === 'fit') g.fit();
+    if (act === 'new') {
+      data = { nodes: data.nodes.map(n => (n.severity > 0 ? { ...n, new: true } : n)), edges: data.edges };
+      g.setData(data);
+    }
+  });
+</script>
+</body>
+</html>

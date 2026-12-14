@@ -246,3 +246,18 @@ def test_default_source_evidence_reports_samples_actually_found():
     assert ev["baseline_samples"] == 0 and ev["baseline_source"] == "default"
     assert ev["baseline_group_requested"] == [] and ev["baseline_group_used"] == []
     assert "baseline_from_us" in ev and "baseline_to_us" in ev
+
+
+def test_stats_spans_with_from_to_uses_that_period_over_baseline(now_us):
+    # 현황은 고른 기간(from/to)으로 구간을 센다. 화면이 평소 기준(baseline_*)을 늘 덧붙여도 기간·상한·나누기를 바꾸지 않는다
+    traces = [req(f"a{i}", "POST /api/chat", 1.2, now_us - i * MIN_US) for i in range(3)]
+    traces += [req(f"b{i}", "POST /api/other", 0.3, now_us - i * MIN_US) for i in range(2)]
+    store = FakeStore(traces)
+    frm = now_us - 3600 * 10**6
+    with TestClient(create_app(store=store, web_dir=None)) as c:
+        n = len(store.calls)
+        rows = c.get("/api/stats/spans", params={"name": "es.search", "from": frm, "to": now_us, "baseline_window": 168,
+                                                 "baseline_group": "route", "baseline_max_traces": 300}).json()
+        call = store.calls[n]
+        assert (call["start_us"], call["end_us"], call["limit"]) == (frm, now_us, 1000)
+        assert [(r["route"], r["count"]) for r in rows] == [(None, 5)]

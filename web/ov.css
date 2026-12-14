@@ -1,0 +1,98 @@
+/* 현황. 평소 값은 무채색, 색은 이상(--red)·살펴볼 것(--amber)에만 쓴다 */
+.ov{display:flex;flex-direction:column;gap:14px}
+.ov-bar{display:flex;align-items:center;gap:10px}
+.ov .ok{--lv:var(--slate)}.ov .warn{--lv:var(--amber)}.ov .bad{--lv:var(--red)}.ov .na{--lv:var(--line)}
+
+/* 지금 상태: 이 화면에서 유일하게 큰 요소 */
+.ov-state{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);border:1px solid var(--line);border-left:6px solid var(--lv);border-radius:10px;background:var(--panel);overflow:hidden}
+.ov-lamp{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px 18px;border-right:1px solid var(--line)}
+.ov-lamp i{width:12px;height:12px;border-radius:50%;background:var(--lv);box-shadow:0 0 0 4px color-mix(in srgb,var(--lv) 22%,transparent)}
+.ov-lamp b{font:800 22px/1.2 var(--disp);margin-top:6px}
+.ov-lamp span{font-size:12px;color:var(--mute)}
+.ov-items{list-style:none;margin:0;padding:6px 0}
+.ov-items li{display:grid;grid-template-columns:10px minmax(0,auto) minmax(0,1fr) auto;align-items:baseline;gap:10px;padding:7px 18px;font-size:14px}
+.ov-items li+li{border-top:1px solid var(--line)}
+.ov-items li i{width:8px;height:8px;border-radius:2px;background:var(--lv);align-self:center}
+.ov-items li span{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.ov-items li a{font-size:13px;color:var(--blue);text-decoration:none;white-space:nowrap}
+.ov-items li a:hover{text-decoration:underline}
+
+/* 숫자 다섯 칸: 위 테두리 색이 상태. 평소엔 회색 */
+.ov-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ov-kpi{padding:10px 14px 12px;border-top:3px solid var(--lv,var(--line));display:flex;flex-direction:column;gap:2px;min-width:0}
+.ov-kpi.ok{--lv:var(--line)}
+.ov-kpi+.ov-kpi{border-left:1px solid var(--line)}
+.ov-kpi span{font-size:12px;color:var(--mute)}
+.ov-kpi b{font:800 24px/1.15 var(--disp);font-variant-numeric:tabular-nums}
+.ov-kpi small{font-size:12px;color:var(--mute)}
+.ov-kpi.warn small{color:var(--ambt,var(--amber))}.ov-kpi.bad small{color:var(--redt)}
+
+.ov-panel{border:1px solid var(--line);border-radius:10px;padding:10px 14px 12px;min-width:0}
+.ov-ph{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:8px;font-size:14px}
+.ov-ph .mute{font-size:12px}
+.ov-ph a{text-decoration:none}.ov-ph a:hover{text-decoration:underline}
+.ov-two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+
+/* 시간축 */
+.ov-fig{min-height:240px}
+.ov-fig svg{display:block}
+.ov-fig .g{stroke:var(--line)}
+.ov-fig .yl{font:11px var(--mono);fill:var(--mute);text-anchor:end}
+.ov-fig .xl{font:11px var(--mono);fill:var(--mute);text-anchor:middle}
+.ov-fig .lane{font-size:12px;fill:var(--mute)}
+.ov-fig .pt{fill:color-mix(in srgb,var(--slate) 70%,transparent);stroke:var(--bg);stroke-width:1.5}
+.ov-fig .pt.bad{fill:var(--red)}
+.ov-fig .pt:hover{stroke:var(--ink)}
+.ov-fig .run{fill:none;stroke:var(--blue);stroke-width:1.5}
+.ov-fig .wait{fill:none;stroke:var(--amber);stroke-width:1.5}
+.ov-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin-top:4px}
+.ov-leg i{display:inline-block;margin-right:5px;vertical-align:middle}
+.ov-leg i.pt{width:9px;height:9px;border-radius:50%;background:var(--slate)}.ov-leg i.pt.bad{background:var(--red)}
+.ov-leg i.ln{width:14px;height:2px}.ov-leg i.run{background:var(--blue)}.ov-leg i.wait{background:var(--amber)}
+
+/* 표: 촘촘하게, 숫자는 자리 맞춤, 오류 난 줄만 색 */
+.ov-t{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+.ov-t th{font-weight:600;font-size:12px;color:var(--mute);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--bg)}
+.ov-t td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-t .num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px}
+.ov-t th.num{font-family:inherit}
+.ov-t th:first-child{width:auto}
+.ov-t .ov-wide{width:28%}
+.ov-t .ov-err{width:64px}
+.ov-t tr.bad .ov-err{color:var(--redt);font-weight:600}
+.ov-t .ov-dot{display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--line);margin-right:7px;vertical-align:middle}
+.ov-t tr.bad .ov-dot{background:var(--red)}
+.ov-t tbody tr:hover{background:var(--panel)}
+.ov-bar1{display:inline-block;width:calc(100% - 64px);height:6px;margin-right:8px;vertical-align:middle;background:var(--panel);border-radius:1px}
+.ov-bar1 i{display:block;width:var(--w);height:100%;background:var(--slate);border-radius:1px}
+.ov-sp th button{all:unset;cursor:pointer}.ov-sp th button:hover{color:var(--ink)}.ov-sp th button:focus-visible{outline:2px solid var(--blue)}
+.ov-sp td.ov-name{font-family:var(--mono);font-size:12px}
+.ov-sp col,.ov-sp th:nth-child(2){width:96px}
+.ov-sp th:nth-child(3),.ov-sp th:nth-child(4){width:72px}
+.ov-scroll{max-height:440px;overflow:auto;border-top:1px solid var(--line)}
+.ov-scroll thead th{position:sticky;top:0;z-index:1}
+
+.ov-rules{display:flex;flex-direction:column}
+.ov-rules div{display:grid;grid-template-columns:128px minmax(0,1fr) 28px;align-items:center;gap:10px;padding:4px 0;font-size:13px}
+.ov-rules span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-rules i{display:block;height:8px;width:var(--w);background:var(--slate);border-radius:1px}
+.ov-rules b{text-align:right;font:600 12px var(--mono)}
+
+/* 서비스 표가 오류율까지 한눈에 들어오지 않는 폭이면 두 칸을 위아래로 */
+@media (max-width:1100px){.ov-two{grid-template-columns:1fr}}
+@media (max-width:900px){
+  .ov-state{grid-template-columns:1fr}.ov-lamp{border-right:0;border-bottom:1px solid var(--line)}
+  .ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-kpi+.ov-kpi{border-left:0}
+  .ov-items li{grid-template-columns:10px minmax(0,1fr) auto}.ov-items li span{grid-column:2}
+}
+/* 좁은 화면: 표는 열 폭을 내용에 맞추고 표만 옆으로 스크롤 */
+@media (max-width:640px){
+  .ov-t{table-layout:auto;min-width:560px}
+  .ov-t .ov-wide{width:auto}.ov-bar1{width:48px}
+}
+
+/* 서비스 표: 이름 길이가 제각각이라 열 폭을 내용에 맞추고, 넘치면 표만 옆으로 스크롤 */
+.ov-x{overflow-x:auto}
+.ov-t.ov-svc{table-layout:auto}
+.ov-svc .ov-bar1{width:72px}
+.ov-more{font-size:12px;margin:6px 0 0}

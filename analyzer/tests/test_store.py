@@ -197,3 +197,97 @@ async def test_all_failed_is_down():
     store = _store(handler)
     assert await store.search() == []
     assert store.status == "down" and store.last_ok is False
+
+
+def _otlp(*spans):
+    def attr(k, v):
+        return {"key": k, "value": {"stringValue": v}}
+    raw = [{"traceId": "t1", "spanId": sid, "parentSpanId": parent, "name": name, "kind": kind,
+            "startTimeUnixNano": "1000", "endTimeUnixNano": "2000",
+            "status": {"code": 2} if err else {}, "attributes": [attr(k, v) for k, v in attrs.items()]}
+           for sid, parent, name, kind, err, attrs in spans]
+    return {"result": {"resourceSpans": [{"resource": {"attributes": [attr("service.name", "web")]},
+                                          "scopeSpans": [{"spans": raw}]}]}}
+
+
+def test_db_lookup_not_found_is_not_an_error():
+    # 키로 찾기·있는지 확인한 결과 404 는 "없음" 이라는 정상 답이다. 그 아래 전송 구간도 같은 404 면 함께 오류가 아니다.
+    [t] = parse_otlp_traces(_otlp(
+        ("app", "", "save room", 1, False, {}),
+        ("es", "app", "get", 3, True, {"db.system.name": "elasticsearch", "db.operation.name": "get",
+                                       "http.status_code": "404"}),
+        ("http", "es", "GET", 3, True, {"http.request.method": "GET", "http.status_code": "404", "error.type": "404"}),
+        ("ex", "app", "indices.exists", 3, True, {"db.system": "opensearch", "db.operation": "indices.exists",
+                                                  "http.response.status_code": "404"}),
+    ))
+    assert [s.error for s in t.spans] == [False] * 4
+    assert all(s.error_message is None for s in t.spans)
+
+
+def test_other_404_and_lookup_failures_stay_errors():
+    [t] = parse_otlp_traces(_otlp(
+        ("search", "", "search", 3, True, {"db.system.name": "elasticsearch", "db.operation.name": "search",
+                                           "http.status_code": "404"}),
+        ("get500", "", "get", 3, True, {"db.system.name": "elasticsearch", "db.operation.name": "get",
+                                        "http.status_code": "500"}),
+        ("file", "", "file.fetch_text", 3, True, {"http.request.method": "GET", "http.status_code": "404"}),
+        ("http", "get500", "GET", 3, True, {"http.request.method": "GET", "http.status_code": "404"}),
+    ))
+    assert [s.error for s in t.spans] == [True] * 4
+
+
+def test_lookup_404_cleared_even_if_db_span_not_marked_and_real_misses_kept():
+    [t] = parse_otlp_traces(_otlp(
+        # 클라이언트에 따라 DB 구간은 오류 표시 없이 끝나고, 아래 HTTP 구간만 404 오류일 수 있다
+        ("es", "", "get", 3, False, {"db.system.name": "elasticsearch", "db.operation.name": "get",
+                                     "http.response.status_code": 404}),
+        ("http", "es", "GET", 3, True, {"http.request.method": "GET", "http.status_code": 404}),
+        # 인덱스가 없음은 실제 오류다
+        ("noidx", "", "get", 3, True, {"db.system.name": "elasticsearch", "db.operation.name": "get",
+                                       "http.status_code": "404", "error.type": "index_not_found_exception"}),
+        ("idxget", "", "indices.get", 3, True, {"db.system.name": "elasticsearch",
+                                                "db.operation.name": "indices.get", "http.status_code": "404"}),
+    ))
+    assert {s.span_id: s.error for s in t.spans} == {"es": False, "http": False, "noidx": True, "idxget": True}
+
+
+def _two_resources(browser_spans, server_spans, browser_lang="webjs"):
+    def attr(k, v):
+        return {"key": k, "value": {"stringValue": v}}
+
+    def raw(sid, parent, name, kind, start_ms, end_ms):
+        return {"traceId": "t1", "spanId": sid, "parentSpanId": parent, "name": name, "kind": kind,
+                "startTimeUnixNano": str(start_ms * 1_000_000), "endTimeUnixNano": str(end_ms * 1_000_000),
+                "events": [{"name": "mark", "timeUnixNano": str(start_ms * 1_000_000)}]}
+
+    def res(name, lang, spans):
+        attrs = [attr("service.name", name)] + ([attr("telemetry.sdk.language", lang)] if lang else [])
+        return {"resource": {"attributes": attrs}, "scopeSpans": [{"spans": [raw(*s) for s in spans]}]}
+
+    return {"result": {"resourceSpans": [res("front", browser_lang, browser_spans), res("web", "java", server_spans)]}}
+
+
+def test_browser_clock_moved_so_server_span_sits_inside_browser_call():
+    # PC 시계가 서버보다 늦어 서버 처리 구간(10142-11000ms)이 브라우저 호출 구간(9000-10114ms) 밖으로 나간 경우
+    [t] = parse_otlp_traces(_two_resources(
+        [("root", "", "chat.submit", 1, 8990, 10300), ("call", "root", "POST", 3, 9000, 10114)],
+        [("srv", "call", "POST /api/chat", 2, 10142, 11000), ("ai", "srv", "POST", 3, 10150, 10990)],
+    ))
+    s = {x.span_id: x for x in t.spans}
+    assert (s["srv"].start_us, s["ai"].start_us) == (10_142_000, 10_150_000)  # 서버 구간은 그대로
+    assert s["call"].start_us <= s["srv"].start_us and s["srv"].end_us <= s["call"].end_us
+    assert s["call"].start_us - 9_000_000 == s["root"].start_us - 8_990_000  # 브라우저 구간은 같은 양만큼
+    assert s["call"].events[0].ts_us == s["call"].start_us
+    assert s["call"].attrs["app.clock_shift_ms"] == s["root"].attrs["app.clock_shift_ms"] == 1014.0
+
+
+def test_clock_not_moved_when_inside_or_not_browser():
+    inside = _two_resources([("call", "", "POST", 3, 9000, 12000)], [("srv", "call", "POST /x", 2, 9500, 11000)])
+    other = _two_resources([("call", "", "POST", 3, 9000, 10000)], [("srv", "call", "POST /x", 2, 10500, 11000)],
+                           browser_lang="python")
+    for body in (inside, other):
+        [t] = parse_otlp_traces(body)
+        assert [x.start_us for x in t.spans] == sorted(x.start_us for x in t.spans)
+        assert all("app.clock_shift_ms" not in x.attrs for x in t.spans)
+    [t] = parse_otlp_traces(other)
+    assert t.spans[0].start_us == 9_000_000
